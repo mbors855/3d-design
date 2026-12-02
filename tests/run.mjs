@@ -1282,4 +1282,46 @@ await test('v78 contacten over een steg: alleen het deel van de kroon dat na het
   assert.ok(kept > 0.005 && kept < 0.035, 'met uitsparing: 0,02 mm tussen wat overblijft, niet ' + kept.toFixed(3) + ' ' + JSON.stringify(rep.pairs));
   assert.ok(crownDistance(c, d) < 0, 'in de uitsparing mogen ze elkaar raken (dat deel valt weg)');
 });
+// ---------- v79 ----------
+await test('v79 kamuiteinden: een hangend tuber (geleidelijk 2,6 mm hoger) blijft erbij, een sprong (wang) niet', async () => {
+  const base = []; for (let i = 0; i <= 40; i++) base.push(+(-1 + i * 0.05).toFixed(2));
+  const mk = f => ({ profiles: base.map(t => ({ t, h: f(t), missing: false })), stats: {} });
+  // binnen [−0,8, 0,8] op kamhoogte 0; links (t > 0,6) loopt het tuber geleidelijk op tot 2,6 mm en daarna weer af
+  const tuber = mk(t => t <= 0.6 ? 0 : Math.min(2.6, (t - 0.6) * 10) - (t > 0.9 ? (t - 0.9) * 20 : 0));
+  A.trimCrestEnds(tuber, { tLo: -0.8, tHi: 0.8, up: 2, down: 2, jump: 1.2 });
+  assert.equal(tuber.profiles.filter(p => p.trimmed).length, 0, 'tuber afgesneden: ' + tuber.profiles.filter(p => p.trimmed).map(p => p.t).join(' '));
+  const cheek = mk(t => t > 0.83 ? 3.5 : 0); // de straal raakt ineens de wang
+  A.trimCrestEnds(cheek, { tLo: -0.8, tHi: 0.8, up: 2, down: 2, jump: 1.2 });
+  const cut = cheek.profiles.filter(p => p.trimmed).map(p => p.t);
+  assert.deepEqual(cut, [0.85, 0.9, 0.95, 1], 'wang: ' + cut.join(' '));
+});
+await test('v79 gaten dichten: smalle gebogen spleet wordt dichtgeritst (korte driehoeken, kleinste oppervlak)', async () => {
+  const { minAreaTriangulation } = await import(J + 'mesh.js');
+  // spleet van 4,8 × 0,6 mm, 2 mm diep gebogen (zoals bij het frenulum): twee evenwijdige randen, heen en terug
+  const pos = [], loop = [], n = 24;
+  for (let i = 0; i <= n; i++) { const x = 4.8 * i / n, z = -2 * Math.sin(Math.PI * i / n); pos.push(x, 0, z); }
+  for (let i = n; i >= 0; i--) { const x = 4.8 * i / n, z = -2 * Math.sin(Math.PI * i / n); pos.push(x, 0.6, z + 0.1); }
+  for (let i = 0; i < pos.length / 3; i++) loop.push(i);
+  const P = Float32Array.from(pos), tris = minAreaTriangulation(P, loop);
+  assert.equal(tris.length, loop.length - 2);
+  let longest = 0; for (const t of tris) for (let k = 0; k < 3; k++) { const a = t[k] * 3, b = t[(k + 1) % 3] * 3; longest = Math.max(longest, Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2])); }
+  assert.ok(longest < 1.2, 'langste rib ' + longest.toFixed(2) + ' mm (waaier over de spleet?)');
+  // elke rand van de lus precies één keer gebruikt (gesloten vulling)
+  const used = new Map(); for (const t of tris) for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3], key = Math.min(a, b) + ':' + Math.max(a, b); used.set(key, (used.get(key) ?? 0) + 1); }
+  for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; assert.equal(used.get(Math.min(a, b) + ':' + Math.max(a, b)), 1); }
+});
+await test('v79 basisschil: rand onderin een overhangende omslagplooi geeft geen plooi (v78: 474 snijdende paren)', async () => {
+  const { shell } = await import(J + 'shell.js'), { selfIntersections } = await import(J + 'meshcheck.js'), { weld } = await import(J + 'mesh.js');
+  // kam met een labiale wand die overhangt; de scan houdt op de bodem van het vestibulum op (rand)
+  const prof = [[-12, 0], [-8, 2], [-4, 4], [-1, 5], [1, 4.6], [2.2, 3.4], [2.6, 1.8], [2.3, 0], [1.8, -1.6], [1.6, -2.8], [1.9, -3.6], [2.6, -4.0], [3.4, -4.1]];
+  const P = []; for (let i = 1; i < prof.length; i++) { const [a, b] = [prof[i - 1], prof[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3)); for (let k = 0; k < n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } P.push(prof.at(-1));
+  const xs = []; for (let x = -15; x <= 15.0001; x += 0.4) xs.push(x);
+  const v = (i, j) => [xs[i], P[j][0], P[j][1]], tri = [];
+  for (let i = 1; i < xs.length; i++) for (let j = 1; j < P.length; j++) { const a = v(i - 1, j - 1), b = v(i, j - 1), c = v(i, j), d = v(i - 1, j); tri.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  const rep = {}, out = shell(Float32Array.from(tri), { gap: 0, wall: 2.2 }, rep);
+  assert.ok(rep.rimTilted > 0, 'randframe niet gekanteld');
+  const si = selfIntersections(weld(out, 1e-5));
+  assert.equal(si.pairs, 0, si.pairs + ' snijdende driehoekparen (plooi bij de rand)');
+  const q = quality(weld(out, 1e-6)); assert.equal(q.open, 0); assert.equal(q.nonManifold, 0);
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

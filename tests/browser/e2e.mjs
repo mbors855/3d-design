@@ -50,6 +50,7 @@ for (const c of cases) {
   else await page.click('#demoBtn');
   await page.waitForFunction(() => window.ddcad.S.scan && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 });
   for (const [id, v] of Object.entries(c.settings || {})) await set(id, v);
+  if (c.evalBefore) await page.evaluate(new Function(`return (async () => { ${c.evalBefore} })();`));
   if (c.partMode) await page.evaluate(m => window.ddcad.setPartMode(0, m), c.partMode);
   await page.evaluate(async () => { document.getElementById('autoAll').click(); await new Promise(r => setTimeout(r, 300)); while (window.ddcad.S.autoRunning) await new Promise(r => setTimeout(r, 250)); });
   // extra stappen (bv. instelling wijzigen en opnieuw bouwen)
@@ -61,7 +62,12 @@ for (const c of cases) {
   // kost in de pagina zelf seconden en telde eerst mee)
   const appLongs = await page.evaluate(() => (window.__long || []).slice().sort((a, b) => b - a));
   if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(`${outdir}/${c.name}.cpuprofile`, JSON.stringify(profile)); }
-  if (c.evalAfter) { const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`)); console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r)); }
+  if (c.evalAfter) {
+    const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`));
+    // r.__files = { naam: base64 van een Float32Array } → naar de uitvoermap (tussenresultaten buiten de app bekijken)
+    if (r && typeof r === 'object' && r.__files) { for (const [k, b] of Object.entries(r.__files)) writeFileSync(`${outdir}/${c.name}__${k}.f32`, Buffer.from(b, 'base64')); delete r.__files; }
+    console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r));
+  }
   const res = await page.evaluate(async () => {
     const { weld, quality } = await import('./js/mesh.js'); const { selfIntersections } = await import('./js/meshcheck.js');
     const S = window.ddcad.S, out = { plates: {} };

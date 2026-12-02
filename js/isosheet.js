@@ -65,7 +65,7 @@ export function* isoSurface({ ref, level, h, seeds, inside = null, due = () => f
   // hoeft dan niet de hele scan af te zoeken
   const pushCell = (i, j, k, b) => { const kk = key(i, j, k); if (!cellState.has(kk)) { cellState.set(kk, -1); queue.push(i, j, k, b); } };
   for (let s = 0; s < seeds.length; s += 3) pushCell(Math.floor((seeds[s] - ox) / h), Math.floor((seeds[s + 1] - oy) / h), Math.floor((seeds[s + 2] - oz) / h), Infinity);
-  const cv = new Float64Array(8);
+  const cv = new Float64Array(8), lip = 2.5 * h;
   let head = 0;
   while (head < queue.length) {
     if (((head / 4) & 1023) === 0 && due()) yield label;
@@ -77,6 +77,10 @@ export function* isoSurface({ ref, level, h, seeds, inside = null, due = () => f
       cv[c] = v; if (v < mn) mn = v; if (v > mx) mx = v;
     }
     if (!(mn < 0 && mx >= 0) || mx > 1e8) { cellState.set(kk, 0); continue; }
+    // v79: de afstand verandert hooguit even hard als de plaats (1-Lipschitz): in een echte doorsneden cel liggen alle
+    // hoekwaarden binnen de celdiagonaal (√3·h) van het niveau. Grotere sprongen zijn de tekenwissel voorbij de rand van
+    // een open oppervlak (+d naast −d): geen iso-oppervlak, maar het vullen kon daarlangs eindeloos doorlopen.
+    if (mn < -lip || mx > lip) { cellState.set(kk, 0); continue; }
     if (inside) {
       const x = ox + (i + 0.5) * h, y = oy + (j + 0.5) * h, z = oz + (k + 0.5) * h;
       if (!inside(x, y, z, footFace.get(key(i, j, k)))) { cellState.set(kk, 0); continue; }

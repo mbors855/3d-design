@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 79: prothesebasis zonder plooi in de omslagplooi, gaten in de scan netjes dicht
+
+De monoblock van de echte bovenkaak had **1.473 elkaar snijdende driehoekparen**. Ze kwamen uit de basisschil (1.172), niet uit het tandvlees of de elementen, en hadden twee oorzaken.
+
+- **Rand onderin een overhangende omslagplooi** (`js/shell.js`: `tiltRimFrame`). De scan houdt op de bodem van het vestibulum op en de wand erboven hangt over (ondersnijding). Langs de randnormaal (omhoog) bleef de afstand tot die wand klein, dus de bovenste randring kwam 6 mm hoog te liggen. De buitenkant (2,2 mm van de wand) liep er buitenlangs: een plooi langs het hele labiale front. Waar de dikte langs de randnormaal pas boven 1,3 × de wanddikte bereikt wordt, kantelt het randframe nu naar buiten (stappen van 7,5°, hooguit 75°, langs de rand gladgemaakt). De rand vult dan de bodem van de omslagplooi en sluit aan op de buitenkant langs de wand.
+- **Vullen voorbij de rand liep weg** (`js/isosheet.js`). Voorbij de rand van een open oppervlak wisselt de getekende afstand van teken (+d naast −d). Die cellen leken doorsneden, waardoor het vullen daarlangs eindeloos kon doorlopen. Een echte doorsneden cel heeft alle hoekwaarden binnen de celdiagonaal van het niveau (de afstand is 1-Lipschitz); de rest wordt nu overgeslagen.
+- **Gaten in de scan** (`js/mesh.js`: `minAreaTriangulation`). Bij het frenulum zat een smalle, gebogen spleet in de scan (4,7 × 0,7 mm, 2 mm diep). Het platgeslagen oorknippen gaf daar lange waaiers die door de wanden ernaast staken (108 paren in het pasvlak). Gaten tot 200 randpunten worden nu met de kleinste oppervlakte in 3D gevuld; zo'n spleet wordt dichtgeritst met korte driehoekjes.
+
+**Kamlengte bij een hangend tuber** (`js/anatomy.js`: `trimCrestEnds`). Na het verbeterde dichten van de gaatjes koos de echte bovenkaak ineens 12 elementen in plaats van 14. Links liep het tuber geleidelijk 2–3 mm op en daarna weer af. De regel 'meer dan 2 mm boven de mediane kamhoogte = niet meer op de kam' sneed het daardoor net wel of net niet af: 47,6 of 52,3 mm beschikbare kamlengte, dus zonder of met 7-en, afhankelijk van een paar gedichte gaatjes. In de bovenkaak telt omhoog nu pas als afwijking bij een sprong (meer dan 1,2 mm ten opzichte van het vorige profiel, bijvoorbeeld wang of tong) of ver erboven (meer dan 5 mm). In de onderkaak blijft de oplopende retromolaire pad het einde van de kam.
+
+**Tandvlees als één gesloten lichaam** (`js/gingiva.js`, `js/mesh.js`: `largestComponent`). Bij die opstelling gaf het anatomische tandvlees bij de dunne plooi van het frenulum een los vlekje van 12 facetten en 6 omgekeerde facetten. Het samenvoegen weigerde het tandvlees, waardoor de prothese terugviel op de band: 7.284 niet-manifold randen en 161.557 snijdende paren. Nu blijft alleen het grootste deel over en wordt de oriëntatie gelijkgetrokken.
+
+| Echte bovenkaak | v78 | v79 |
+|---|---|---|
+| Basisschil: snijdende driehoekparen | 1.172 | 0 |
+| Monoblock: snijdende driehoekparen | 1.473 | 64, allemaal in een dunne plooi van de scan zelf (de scan heeft er 81; Controle telt ze bij de scan) |
+| Opstelling | 14 elementen, 98 % (bij kleine scanverschillen 12) | 14 elementen, 99 %, stabiel |
+
 ### Nieuw in 78: contactpunten op de echte kronen
 
 De elementen werden langs de boog op hun mesiodistale breedte gezet. Met de echte kroonvorm op een gebogen boog gaf dat **spleten tot 1 mm** in het front (hoektand–premolaar) en **indringing tot 1 mm** tussen premolaren en molaren (15↔16). Losse elementen pasten dan niet zonder slijpen in de sockets.

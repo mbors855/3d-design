@@ -205,6 +205,12 @@ function* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkTh
   const h = quick ? clamp(level / 4, 0.4, 2) : clamp(level / 5, 0.3, 1.6);
   const r = quick ? 0 : clamp(round ?? 0, 0, wall * 0.45), segs = r > 0.05 ? 4 : 0;
   const seal = report.rimSeal || 0;
+  // v79: rand onderin een overhangende omslagplooi (de scan houdt op de bodem van het vestibulum op, de wand erboven
+  // hangt over). Langs de randnormaal (omhoog) bleef de afstand tot die wand klein: de bovenste randring kwam 6 mm hoog,
+  // terwijl de buitenkant (2,2 mm van de wand) er buitenlangs liep — een plooi (echte bovenkaak: 1172 snijdende paren).
+  // Daar kantelt het randframe naar buiten tot de dikte binnen 1,3 × (ruimte + dikte) bereikt wordt: de rand vult dan
+  // de omslagplooi en sluit aan op de buitenkant langs de wand.
+  if (!sheetGap && !quick) report.rimTilted = tiltRimFrame(ref, As, rn, rt, cum, total, r, level);
   const gapFace = (face) => face < 0 ? gap : (gapAt[f[face * 3]] + gapAt[f[face * 3 + 1]] + gapAt[f[face * 3 + 2]]) / 3;
   // dichtstbijzijnd punt op de (gladde) randlijn: BVH over de randstukjes (als platte driehoeken a-b-b)
   const rimSoup = new Float32Array(nr * 9);
@@ -351,11 +357,50 @@ function* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkTh
   if (report.debug) {
     report.outerSoup = soupOf(outer.mesh, false); report.innerSoup = parts[0]; if (inner) report.innerPatch = soupOf(inner.mesh, false);
     report.probe = (x, y, z) => ({ u: uAt(x, y, z), r, h });
+    report.rings = rings; report.outerLoop = outer.loop; report.qN = qN; report.qT = qT; report.qH = qH;
   }
   report.vertices = vCount;
   mark('samenstellen');
   report.ms = Math.round(performance.now() - t0);
   return concatSoups(parts);
+}
+
+// v79: randframe (rn omhoog, rt naar buiten) per randpunt naar buiten kantelen waar de buitenkant langs rn pas veel te hoog
+// bereikt wordt (bodem van een overhangende plooi). Hoek per randpunt: de kleinste (stappen van 7,5°, hooguit 75°)
+// waarbij de hoogte tot het iso-niveau ≤ 1,3 × level is; daarna verbreed (± 1,5 mm) en gladgemaakt (Gauss 1,5 mm),
+// zodat de rand niet wringt. Past rn en rt ter plekke aan; geeft het aantal gekantelde randpunten.
+function tiltRimFrame(ref, As, rn, rt, cum, total, r, level) {
+  const nr = As.length / 3, need = new Float64Array(nr * 3), lim = 1.3 * level, lv = () => level;
+  let any = 0;
+  for (let i = 0; i < nr; i++) {
+    const o = i * 3, h0 = heightToLevel(ref, As[o] - r * rt[o], As[o + 1] - r * rt[o + 1], As[o + 2] - r * rt[o + 2], rn[o], rn[o + 1], rn[o + 2], lv, level + 6);
+    if (h0 == null || h0 <= lim) continue; // null: geen iso-niveau langs de normaal (bv. buiten bereik) — zo laten
+    for (let k = 1; k <= 10; k++) {
+      const th = k * Math.PI / 24, c = Math.cos(th), sn = Math.sin(th);
+      const nx = c * rn[o] + sn * rt[o], ny = c * rn[o + 1] + sn * rt[o + 1], nz = c * rn[o + 2] + sn * rt[o + 2];
+      const tx = c * rt[o] - sn * rn[o], ty = c * rt[o + 1] - sn * rn[o + 1], tz = c * rt[o + 2] - sn * rn[o + 2];
+      const hk = heightToLevel(ref, As[o] - r * tx, As[o + 1] - r * ty, As[o + 2] - r * tz, nx, ny, nz, lv, level + 6);
+      if (hk != null && hk <= lim) { need[o] = th; any++; break; }
+    }
+  }
+  if (!any) return 0;
+  // verbreden (max over ± 1,5 mm), dan Gauss over 1,5 mm
+  const wide = new Float64Array(nr * 3);
+  for (let i = 0; i < nr; i++) {
+    let m = need[i * 3];
+    for (const dir of [1, -1]) for (let k = 1; k < nr / 2; k++) { const j = ((i + dir * k) % nr + nr) % nr; let d = dir > 0 ? cum[j] - cum[i] : cum[i] - cum[j]; if (d < 0) d += total; if (d > 1.5) break; m = Math.max(m, need[j * 3]); }
+    wide[i * 3] = m;
+  }
+  const sm = gaussLoop(wide, cum, total, 1.5);
+  let n = 0;
+  for (let i = 0; i < nr; i++) {
+    const th = sm[i * 3]; if (!(th > 1e-3)) continue; n++;
+    const o = i * 3, c = Math.cos(th), sn = Math.sin(th);
+    const nx = c * rn[o] + sn * rt[o], ny = c * rn[o + 1] + sn * rt[o + 1], nz = c * rn[o + 2] + sn * rt[o + 2];
+    const tx = c * rt[o] - sn * rn[o], ty = c * rt[o + 1] - sn * rn[o + 1], tz = c * rt[o + 2] - sn * rn[o + 2];
+    rn[o] = nx; rn[o + 1] = ny; rn[o + 2] = nz; rt[o] = tx; rt[o + 1] = ty; rt[o + 2] = tz;
+  }
+  return n;
 }
 
 // Iso-oppervlak opschonen en gladmaken: grootste stuk, geen vlinderpunten/oren, gaatjes dicht, een paar rondes

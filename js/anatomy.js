@@ -121,14 +121,19 @@ export function analyseJaw(cast, frame, { form = 'oval', extend = 8 } = {}) {
   const an1 = analyseArch(cast, frame, { form }), c1 = crestArch(an1, { extend });
   if (!c1) return { an: an1, crest: null };
   const tLo = extend / c1.sMid - 1, tHi = (c1.length_ - extend - c1.sMid) / (c1.length_ - c1.sMid);
-  const an = trimCrestEnds(analyseArch(cast, frame, { arch: c1 }), { tLo, tHi, up: frame.jaw === 'upper' ? 2 : 1.2, down: frame.jaw === 'upper' ? 2 : 0.8, cast });
+  const an = trimCrestEnds(analyseArch(cast, frame, { arch: c1 }), { tLo, tHi, up: frame.jaw === 'upper' ? 2 : 1.2, down: frame.jaw === 'upper' ? 2 : 0.8, jump: frame.jaw === 'upper' ? 1.2 : null, cast });
   const crest = crestArch(an);
   return crest ? { an, crest } : { an: an1, crest: crestArch(an1) };
 }
 
 /** Profielen buiten [tLo, tHi] die niet meer op kamhoogte liggen als 'missing' markeren: van binnen naar buiten
- *  lopen; vanaf het eerste profiel dat afwijkt hoort alles verder naar buiten er niet meer bij. */
-export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, cast = null } = {}) {
+ *  lopen; vanaf het eerste profiel dat afwijkt hoort alles verder naar buiten er niet meer bij.
+ *  v79: omhoog telt pas als afwijking bij een sprong (> jump mm t.o.v. het vorige profiel) of ver boven de kam
+ *  (> up + 3 mm). Een hangend tuber loopt geleidelijk 2–3 mm op en daarna weer af; met alleen 'boven de mediaan + 2 mm'
+ *  viel het bij de echte bovenkaak net wel of net niet af (47,6 of 52,3 mm kamlengte links: zonder of met 7-en),
+ *  afhankelijk van hoe een paar kleine gaatjes in de scan gedicht waren. Een wang of tong ernaast geeft een sprong.
+ *  Alleen met 'jump' (bovenkaak); in de onderkaak blijft de oplopende retromolaire pad het einde van de kam. */
+export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, jump = null, cast = null } = {}) {
   const P = an.profiles;
   for (const side of [-1, 1]) {
     const inside = p => side < 0 ? p.t >= tLo : p.t <= tHi;
@@ -136,9 +141,13 @@ export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, cast = 
     if (ref.length < 3) continue;
     const level = ref[Math.floor(ref.length / 2)];
     const outward = P.filter(p => !inside(p)).sort((a, b) => side * (a.t - b.t));
-    let cut = false;
+    const last = P.filter(p => !p.missing && inside(p)).sort((a, b) => side * (b.t - a.t))[0];
+    let cut = false, prev = last ? last.h : level;
     for (const p of outward) {
-      if (!cut && !p.missing && (p.h < level - down || p.h > level + up)) cut = true;
+      if (!cut && !p.missing) {
+        if (p.h < level - down || (jump == null ? p.h > level + up : p.h > level + up + 3 || (p.h > level + up && p.h - prev > jump))) cut = true;
+        else prev = p.h;
+      }
       if (cut && !p.missing) { p.missing = true; p.trimmed = true; }
     }
   }

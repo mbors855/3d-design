@@ -13,7 +13,7 @@
 // Het lichaam stopt 1,6 mm binnen de basisrand, halverwege de basiswand en een paar mm voorbij de elementen; daar ligt
 // het binnen de basis, dus na het samenvoegen is van die snijvlakken niets te zien.
 import { TriBVH } from './bvh.js';
-import { weld, vertexNormals } from './mesh.js';
+import { weld, vertexNormals, largestComponent, orient, flipAll } from './mesh.js';
 import { isoField, taubin } from './isofield.js';
 
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -343,6 +343,13 @@ export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, o
   for (const t of T) for (const s of [1, -1]) starts.push({ p: [0, 1, 2].map(k => t.o[k] + t.ax[k] * (over * 0.3) + t.bu[k] * t.vc), d: t.bu.map(v => v * s), len: 14 });
   const r = yield* isoField({ field, h, lo, hi, starts, due, label: 'tandvlees' });
   taubin(r.positions, r.indices, { iterations: 2 }); // v75: rastertrapje weg (verplaatsing < 0,05 mm)
+  // v79: één gesloten lichaam. Bij een dunne plooi in de scan (frenulum) kwam er een los vlekje van 12 facetten bij en
+  // lagen 6 facetten verkeerd om: het samenvoegen weigerde het tandvlees en de prothese viel terug op de band
+  // (7.284 niet-manifold randen). Grootste deel houden en de oriëntatie gelijk trekken (naar buiten).
+  const lc = largestComponent({ positions: r.positions, indices: r.indices });
+  let m = orient(lc.mesh).mesh;
+  { const P = m.positions, F = m.indices; let v = 0; for (let i = 0; i < F.length; i += 3) { const a = F[i] * 3, b = F[i + 1] * 3, c = F[i + 2] * 3; v += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]); } if (v < 0) m = flipAll(m); }
+  report.dropped = lc.dropped;
   report.stats = r.stats; report.ms = performance.now() - t0; report.teeth = T.map(t => ({ fdi: t.fdi, over: t.over }));
-  return r;
+  return { positions: m.positions, indices: m.indices, stats: r.stats };
 }

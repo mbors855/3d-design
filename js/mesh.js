@@ -193,6 +193,18 @@ export function components(mesh) {
   return roots.size;
 }
 
+/** v79: alleen het grootste samenhangende deel (in facetten) houden. Geeft { mesh (compact), dropped (facetten) }. */
+export function largestComponent(mesh) {
+  const nv = mesh.positions.length / 3, f = mesh.indices, parent = new Int32Array(nv).map((_, i) => i);
+  const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let i = 0; i < f.length; i += 3) { const a = find(f[i]), b = find(f[i + 1]); parent[b] = a; parent[find(f[i + 2])] = a; }
+  const count = new Map(); for (let i = 0; i < f.length; i += 3) { const r = find(f[i]); count.set(r, (count.get(r) ?? 0) + 1); }
+  if (count.size <= 1) return { mesh, dropped: 0 };
+  let best = -1, bn = -1; for (const [r, n] of count) if (n > bn) { bn = n; best = r; }
+  const keep = []; for (let i = 0; i < f.length; i += 3) if (find(f[i]) === best) keep.push(f[i], f[i + 1], f[i + 2]);
+  return { mesh: compact({ positions: mesh.positions, indices: Uint32Array.from(keep) }), dropped: f.length / 3 - bn };
+}
+
 export function quality(mesh) {
   const p = mesh.positions, f = mesh.indices, n = [0, 0, 0];
   let area = 0, volume = 0, degenerate = 0;
@@ -303,6 +315,28 @@ export function flipAll(mesh) {
 }
 
 // Triangulatie van een randlus: oor-knippen in het best passende vlak, anders een waaier vanuit het zwaartepunt.
+// v79: kleinste-oppervlak-triangulatie van een randlus in 3D (dynamisch programmeren, O(n³); Liepa 2003 zonder de
+// hoekterm). Het platgeslagen oorknippen gaf bij een smalle, gebogen spleet in de scan (bij het frenulum: 4,7 × 0,7 mm,
+// 2 mm diep) lange waaiers die door de wanden ernaast staken: 108 snijdende paren in het pasvlak van de echte bovenkaak.
+// De kleinste oppervlakte rits zo'n spleet dicht met korte driehoeken. Geeft driehoeken in de volgorde van de lus.
+export function minAreaTriangulation(positions, loop) {
+  const n = loop.length; if (n < 3) return null; if (n === 3) return [[loop[0], loop[1], loop[2]]];
+  const X = new Float64Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) X[i * 3 + k] = positions[loop[i] * 3 + k];
+  const area = (a, b, c) => {
+    const ux = X[b * 3] - X[a * 3], uy = X[b * 3 + 1] - X[a * 3 + 1], uz = X[b * 3 + 2] - X[a * 3 + 2], vx = X[c * 3] - X[a * 3], vy = X[c * 3 + 1] - X[a * 3 + 1], vz = X[c * 3 + 2] - X[a * 3 + 2];
+    return 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  };
+  const W = new Float64Array(n * n), K = new Int32Array(n * n).fill(-1);
+  for (let len = 2; len < n; len++) for (let i = 0; i + len < n; i++) {
+    const j = i + len; let best = Infinity, bk = -1;
+    for (let k = i + 1; k < j; k++) { const w = W[i * n + k] + W[k * n + j] + area(i, k, j); if (w < best) { best = w; bk = k; } }
+    W[i * n + j] = best; K[i * n + j] = bk;
+  }
+  const tris = [], stack = [0, n - 1];
+  while (stack.length) { const j = stack.pop(), i = stack.pop(); if (j - i < 2) continue; const k = K[i * n + j]; tris.push([loop[i], loop[k], loop[j]]); stack.push(i, k, k, j); }
+  return tris;
+}
+
 function triangulateLoop(positions, loop) {
   const n = loop.length, P = i => [positions[loop[i] * 3], positions[loop[i] * 3 + 1], positions[loop[i] * 3 + 2]];
   const pts = loop.map((_, i) => P(i));
@@ -369,6 +403,9 @@ export function fillHoles(mesh, { keepLargest = false, maxEdges = Infinity } = {
   for (const loop of target) {
     // Rand a→b bestaat in de mesh; de vulling gebruikt b→a.
     const rev = loop.slice().reverse();
+    // v79: kleine gaten met de kleinste-oppervlak-triangulatie in 3D (zie minAreaTriangulation)
+    const small = rev.length <= 200 ? minAreaTriangulation(mesh.positions, rev) : null;
+    if (small) { for (const t of small) idx.push(...t); continue; }
     const { tris, extra } = triangulateLoop(mesh.positions, rev);
     if (tris) for (const t of tris) idx.push(...t);
     else {

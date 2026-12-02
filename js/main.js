@@ -1330,6 +1330,7 @@ async function buildBasis() {
   ensureWorkableScan();
   const surface = surfaceFor('basis'), gap = num('basisGap'), wall = num('basisWall'), reverse = $('basisReverse').checked, rep = {};
   await tick('Basis opbouwen…');
+  if (window.__keepParts) window.__basisIn = { surface, gap, wall, reverse }; // tests: invoer van de basisschil
   const base = await shellAsync(surface, { gap, wall, reverse, checkThin: true }, rep, () => tick());
   await loadManifold();
   const parts = [base], notes = [];
@@ -1398,6 +1399,7 @@ async function buildBasis() {
       const anatNow = gingivaAnat && parts[gingivaFallback.index] === gingivaAnat.soup, r = {};
       // v74: een paar niet-manifold randen (samenvallende punten na het samenvoegen) worden plaatselijk hersteld;
       // v76: samenvoegen, meten en herstellen in de worker (csg.healedResult)
+      if (window.__keepParts) (window.__builds ??= []).push({ parts: [...parts], teeth: (anatNow ? teethIn : teeth).map(t => t.soup), cut, makers: anatNow ? makersThin : makers }); // tests: invoer van elke poging
       const m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60 }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
       const q = r.quality;
       const clipped = r.clip >= 0 || !makers.length;
