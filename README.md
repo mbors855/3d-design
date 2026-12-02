@@ -18,6 +18,41 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 76: opstelling in verhouding met de kaak, en niet meer bevriezen
+
+Gemeld: *"De elementen moeten in verhouding staan met de kaak en de situatie. Stl file lukte niet en de scan bevroor."*
+
+**Middellijn uit de symmetrie van de kaak** (`js/analysis.js`: `symmetryAxis`, `autoLandmarks`)
+- Het midden (M) en de richting van de middellijn komen uit de spiegelsymmetrie van het hoogteveld (verhemelte, kam, plooi), niet meer uit 'het meest zijdelingse kampunt langs de hoofdas'. Op een echte bovenkaak lag M **7–8 mm** naast het midden (hoofdas 15° gedraaid), op de demokaken 3 mm: de hele opstelling liep scheef en stak aan één kant voorbij het tuber.
+- R en L liggen op dezelfde hoogte langs de middellijn, elk op de **eigen kamtop**: het hoogste duidelijke maximum met naar buiten een daling. Niet zomaar het hoogste punt: bij een ongelijk geresorbeerde kaak lag de buccale scanrand hoger dan de lage kam.
+- `archFrame` legt O óp de middellijn en laat het occlusievlak **niet zijdelings kantelen** met een ongelijke kamhoogte (dat was 6–10°). Zet je R, M of L zelf, dan bepalen die punten de middellijn, zoals voorheen.
+
+**Kam tot het echte einde** (`js/anatomy.js`: `analyseJaw`, `trimCrestEnds`): de tweede ronde volgt de gemeten kam 8 mm voorbij de uiteinden; wat daar niet meer op kamhoogte ligt (insnoering achter het tuber, retromolaire pad, van de kam af) telt niet mee. Een aan één kant langer gescande boog wordt niet meer afgekapt.
+
+**Tandmaat en aantal uit de kaak** (`fitDentition`), voor alle tandvormen (ook de bibliotheek):
+- De opstelling past op de gemeten kam met het **tuber vrij** (BK, 4 mm vóór het einde) of de **retromolaire pad vrij** (OK, 2 mm). Links en rechts dezelfde maat; de kortste kant telt.
+- Past 1–7 met minstens 92 %: alle elementen, maat = beschikbare / benodigde lengte (hoogstens 105 %). Anders **zonder 7-en** en 1–6 zo groot als past (hoogstens 100 %), nooit kleiner dan 88 %; wat dan nog niet past, meldt de statiek.
+- *Tandmaat %* komt erbovenop; de tegenkaak krijgt dezelfde maat. Uit te zetten met het vinkje *Tandmaat en aantal in verhouding met de kaak*.
+
+**Niet meer bevriezen**
+- Het zware rekenwerk loopt in een **eigen thread** (`js/csg-worker.js`, aangeroepen via `js/csg-async.js`): samenvoegen en aftrekken van lepel, beetplaat en basis (Manifold), meten en herstellen van het resultaat, de zelfdoorsnijdingscontrole bij *Controle* en het vereenvoudigen van een zware scan bij het openen. De weefselblokken worden pas gemaakt als de thread erom vraagt. Lukt de thread niet (oude browser, laden mislukt), dan gaat alles gewoon in de pagina, zoals voorheen.
+- Tandvlees en kap worden in stappen berekend (de browser krijgt elke 40 ms de beurt), het afstandsveld van het pasvlak ook; het iso-oppervlak buiten de huid wordt eerst bijgesneden (minder driehoeken).
+- Bij *Scan voorbereiden* tussenstappen tussen bijsnijden, rand strak maken en anatomie; de controle liep na ⚡ dubbel (nu één keer); het zoeken naar de symmetrie-as is 2× sneller.
+
+| Langste blokkade van de pagina (⚡ Alles automatisch, prothese, Chrome) | v75 | v76 |
+|---|---|---|
+| Echte bovenkaak, 153.000 facetten | 7,5 s | 0,9 s |
+| Zware labscan, 615.000 facetten (wordt vereenvoudigd) | > 7 s | 1,7 s |
+| Tandvlees (demokaak, CPU 4× trager) | 30,7 s | < 1 s |
+
+| Gemeten (⚡ Alles automatisch in Chrome) | v75 | v76 |
+|---|---|---|
+| Echte bovenkaak (kopie-prothese als scan): midden | 7,3 mm naast het midden | ± 1 mm |
+| — opstelling | 14 elementen 100 %, scheef, één kant voorbij het tuber | 14 elementen 92 %, symmetrisch, tuber vrij |
+| Demo bovenkaak (kleine boog) | 12 elementen 100 %, M 3 mm naast | 12 elementen 88 %, M op het midden |
+| Demo onderkaak over steg | 12 elementen 100 %, scheef | 12 elementen 93 %, symmetrisch, pad vrij |
+| Middellijn bij gedraaide kaak, één kant 6 mm korter gescand (test) | 5–10 mm, 8–55° | 0 mm, < 1° |
+
 ### Nieuw in 75: de kap over de steg is glad en afgerond
 
 De kap over de steg (lepel, beetplaat) was een prisma op een raster van 0,2 mm: rechte, verticale wanden met fijne trapjes ('streepjes'), een scherpe hoek waar hij op de plaat stond en vlak bij de plaatrand een dun randje plaat onder een wand van 6 à 8 mm. Dat moest analoog worden afgewerkt.
@@ -435,6 +470,7 @@ js/intaglio.js              weefselzijde uit gesloten product
 js/sculpt.js                penselen (vrij bewerken)
 js/anatomy.js               plooi, frenula, omtrek, weefselzones, scan richting ideaal
 js/shell.js, mesh.js, csg.js, construct.js, contour.js, analysis.js, setup.js, teeth.js
+js/csg-worker.js, csg-async.js  zware bewerkingen (Manifold, vereenvoudigen, zelfdoorsnijding) in een eigen thread (v76)
 js/prep.js                  scan voorbereiden (analyse, reparatie, aanvullen)
 js/trim.js                  exacte uitsnede langs de omtrek (insteekas)
 js/wax.js                   waslaag (ondersnijdingen), penselen

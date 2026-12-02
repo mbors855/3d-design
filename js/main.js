@@ -12,9 +12,11 @@ import { ContourSet, editableOutline, untangle } from './contour.js';
 import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
 import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint } from './setup.js';
-import { FDI_UPPER, FDI_LOWER, formArch } from './teeth.js';
+import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
-import { unionSoups, subtractSoups, loadManifold, unionSubtract, unionSubtractClip, clipToOutline, heal } from './csg.js';
+import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
+// v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
+import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
 import { makeZip } from './zip.js';
 import { extractIntaglio } from './intaglio.js';
@@ -27,14 +29,15 @@ import { splitParts, partZone, keepOutlineClear, barBlocks, footprintField, wall
 import { tidyBorder } from './border.js';
 import { gingivaSteps, signedDistanceToSheet, footprintFields } from './gingiva.js';
 import { smoothCapSteps } from './capsmooth.js';
+import { TriBVH } from './bvh.js';
 import { orient, flipAll, vertexNormals } from './mesh.js';
 import { initSetupTools, geometrySoup } from './setup-tools.js';
 import { VERSION } from './version.js';
 import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
 import { smoothOutline, cleanRim } from './scan-edit.js';
-import { bowIdeal } from './library.js';
-import { analyseArch, proposeOutline, tissueZones, idealizeScan, ZONE_LABEL, RULES, crestArch, setupArch, occlusalPlaneRule, staticsReport } from './anatomy.js';
+import { bowIdeal, libraryTooth } from './library.js';
+import { analyseJaw, fitDentition, proposeOutline, tissueZones, idealizeScan, ZONE_LABEL, RULES, setupArch, occlusalPlaneRule, staticsReport } from './anatomy.js';
 
 const $ = id => document.getElementById(id);
 const num = id => { const v = $(id).valueAsNumber; return Number.isFinite(v) ? v : Number($(id).value); };
@@ -89,9 +92,13 @@ async function busy(text, fn) {
 }
 // Even ademhalen tussen zware rekenstappen (v68): de browser verwerkt aanrakingen/klikken en tekent de voortgang,
 // zodat Edge/Chrome niet meer 'Deze pagina reageert niet' tonen. Ook in een tabblad op de achtergrond gaat hij door.
+// v76: hoe lang rekent een stap aan één stuk door (zonder de browser lucht te geven)? window.__ticks, voor de tests
+let tickT = 0, tickL = '';
+window.__ticks = [];
 function tick(text) {
-  if (text) $('busyText').textContent = text;
-  return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
+  const now = performance.now(); if (tickT && now - tickT > 250) window.__ticks.push([tickL, Math.round(now - tickT)]);
+  if (text) { $('busyText').textContent = text; tickL = text; }
+  return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(() => { tickT = performance.now(); r(); }, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
 }
 const WHERE = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Bestanden → Downloads' : /Android/.test(navigator.userAgent) ? 'Mijn bestanden → Downloads' : 'je map Downloads';
 // Als de app als claude.ai-artifact draait, gaan downloads via de downloads-capability (alleen toegestane
@@ -240,7 +247,7 @@ function setScan(soup, name, { reset = true, designedFrom = null, keepWax = fals
   viewer.setScan(soup, { keepView: !reset });
   $('emptyHint').classList.toggle('hide', !!soup);
   if (reset) {
-    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null;
+    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null; S.libScale = 1; S.sizeFit = null;
     S.contours.reset(); clearPlates(); clearTeeth();
     S.parts = parts ?? [];
   } else reopenContours();
@@ -302,9 +309,9 @@ $('simpRun').onclick = () => busy('Scan vereenvoudigen…', async () => {
   restoreDesign(keep);
 });
 // Bij het openen: een zware scan meteen vereenvoudigen (instelbaar). Geeft { soup, original, text }.
-function autoSimplify(soup) {
+async function autoSimplify(soup) {
   if (!$('simpAuto').checked || soup.length / 9 <= SCAN_LIMIT) return { soup, original: null, text: '' };
-  const r = simplifySoup(soup, simplifyOptions(true));
+  const r = await simplifySoupAsync(soup, simplifyOptions(true)); // v76: in de worker (de pagina bleef seconden hangen)
   SIMPLIFIED.set(r.soup, r.report);
   return { soup: r.soup, original: soup, text: simplifyReport(r.report, 'Automatisch vereenvoudigd: '), report: r.report };
 }
@@ -317,7 +324,7 @@ async function loadScanFile(file) {
     const parts = sp.parts.map(p => ({ ...p, id: ++PART_SEQ, mode: 'scan' }));
     ORIGINALS.add(soup);
     if ($('simpAuto').checked && raw > SCAN_LIMIT) { $('busyText').textContent = `Grote scan (${int(raw)} facetten) vereenvoudigen…`; await new Promise(r => setTimeout(r, 30)); }
-    const auto = autoSimplify(soup); soup = auto.soup;
+    const auto = await autoSimplify(soup); soup = auto.soup;
     setScan(soup, file.name, { parts });
     if (auto.original) S.history = [{ soup: auto.original, aux: snapshotAux() }];
     else $('simpReport').textContent = '';
@@ -343,7 +350,7 @@ $('intaglioBtn').onclick = () => busy('Weefselzijde zoeken…', async () => {
   try {
     S.axis = [0, 0, -(+$('intaglioSide').value)];
     const lm = autoLandmarks(S.scan, { ...occlusalAxisCached(), axis: S.axis });
-    S.landmarks = { R: lm.R, M: lm.M, L: lm.L }; S.frame = null; computeFrame(false);
+    S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.frame = null; computeFrame(false);
     updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
     lmNote = ' Referentiepunten automatisch gezet (controleer bij Analyse).';
   } catch (e) { lmNote = ' Referentiepunten niet automatisch te bepalen: zet ze bij Analyse.'; }
@@ -391,7 +398,7 @@ function transformScan(matrix, label, { winding = false } = {}) {
   const soup = winding ? flipSoup(S.scan) : applyMatrixToSoup(S.scan, matrix.elements);
   if (!winding) {
     const tp = p => p && new THREE.Vector3(...p).applyMatrix4(matrix).toArray();
-    for (const k of Object.keys(S.landmarks)) S.landmarks[k] = tp(S.landmarks[k]);
+    for (const k of Object.keys(S.landmarks)) S.landmarks[k] = k === 'dir' ? new THREE.Vector3(...S.landmarks.dir).transformDirection(matrix).toArray() : tp(S.landmarks[k]);
     for (const m of S.marks) m.points = m.points.map(tp);
     for (const s of S.contours.shapes.values()) s.points = s.points.map(tp);
     if (S.axis) S.axis = new THREE.Vector3(...S.axis).transformDirection(matrix).toArray();
@@ -553,7 +560,7 @@ function handleTap(e, type) {
   if (S.mode === 'landmark') {
     const hit = viewer.pick(e.clientX, e.clientY);
     if (!hit) return status('Tik op het scanoppervlak.', true);
-    S.landmarks[S.modeArg] = hit.point.toArray(); S.frame = null;
+    S.landmarks[S.modeArg] = hit.point.toArray(); delete S.landmarks.dir; S.frame = null; // zelf gezet: de punten bepalen de middellijn
     const next = ['R', 'M', 'L'].find(k => !S.landmarks[k]);
     if (next) setMode('landmark', next); else { setMode('orbit'); computeFrame(true); }
     updateLandmarkInfo(); refreshOverlay(); updateDone(); return;
@@ -640,7 +647,7 @@ $('lmAuto').onclick = () => busy('Kamlijn zoeken…', async () => {
   if (!S.scan) throw Error('Laad eerst een scan.');
   const info = { ...occlusalAxisCached() }; if (S.axis) info.axis = S.axis;
   const lm = autoLandmarks(S.scan, info);
-  S.landmarks = { R: lm.R, M: lm.M, L: lm.L }; S.axis ??= info.axis; S.frame = null;
+  S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.axis ??= info.axis; S.frame = null;
   computeFrame(true); updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
   status('Referentiepunten automatisch bepaald. Controleer ze en verplaats ze zo nodig met de knoppen Rechts/Midden/Links.');
 });
@@ -909,7 +916,14 @@ function tissueMakers(kind, reverse, { deep = false } = {}) {
 const clipWarn = () => toast('Let op: delen die door het pasvlak steken konden niet automatisch worden weggesneden. Controleer het pasvlak.', true);
 // v69: zelfdoorsnijding van de scan zelf (één keer per scan)
 const SCAN_SI = new WeakMap();
-function scanSelfIntersections() { if (!S.scan) return 0; let v = SCAN_SI.get(S.scan); if (v === undefined) { v = selfIntersections(weld(S.scan, 1e-6), { maxPairs: 5e6 }).pairs; SCAN_SI.set(S.scan, v); } return v; }
+// v76: zelfdoorsnijding van platen en scan in de worker (300.000 facetten: ruim 1 s blokkade bij elke Controle);
+// runChecks toont eerst 'wordt gecontroleerd…' en vult de uitkomst in zodra die er is.
+const PLATE_SI = new WeakMap();
+function siLater(map, soup) {
+  const v = map.get(soup); if (v !== undefined) return v instanceof Promise ? null : v;
+  map.set(soup, selfIntersectionsAsync(weld(soup, 1e-6), { maxPairs: 5e6 }).then(r => { map.set(soup, { pairs: r.pairs, truncated: r.truncated }); if (S.step === 'controle') runChecks(); }, err => { console.warn('zelfdoorsnijding', err); map.set(soup, { pairs: 0, failed: true }); if (S.step === 'controle') runChecks(); }));
+  return null;
+}
 // v69: de kartelige scanrand wordt in het raakvlak gladgestreken (hooguit 0,3 mm); die laatste strook niet meetellen
 const rimBandOf = rep => rep?.rimSmoothed > 0.02 ? 0.5 : 0;
 function waxNote() { const st = S.wax && S.wax.soup === S.scan ? S.wax.stats() : null; return (st?.points ? ` · was op ${int(st.points)} punten (max ${fmt(st.max, 2)} mm): daar ligt de plaat bewust vrij van de scan` : ''); }
@@ -1009,9 +1023,11 @@ async function buildLepel() {
   const pb = await partBlocks('lepel', surface, gap, wall); // v72: over de steg
   if (pb) { extras.push((await smoothCap(pb, soup, surface, gap, wall, reverse)) ?? pb.cap); cutters.push(pb.relief); } // v75: gladde kap
   if (extras.length || cutters.length) {
+    await tick('Samenvoegen met de lepel…');
     await loadManifold();
     soup = await unionSubtract([soup, ...extras], cutters);
   }
+  await tick('Pasvlak controleren…');
   const { text } = plateSummary(soup), fitTxt = fitCheck('lepel', surface, shellSoup, gap, 0, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null);
   S.plates.lepel = { soup, name: 'Individuele lepel', file: `LEPEL_${safe($('caseName').value)}${partSuffix()}.stl` };
   showPlate('lepel', soup, COLORS.plate.lepel);
@@ -1095,11 +1111,11 @@ function syncConceptUI() { $('customConcept').classList.toggle('hide', $('concep
 $('concept').addEventListener('change', syncConceptUI);
 // Boog en occlusievlak volgens de regels (gemeten kamlijn + plooiregel). null zonder scan of bij een standaardboog.
 function ensureAnatomy() { if (!S.scan) return null; if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); return S.anatomy; }
-function ruleSetup({ forceCrest = false, extend = 6 } = {}) {
+function ruleSetup({ forceCrest = false, extend = 6, scale = null } = {}) {
   if (!S.scan || !(forceCrest || $('archForm').value === 'crest')) return null;
   const a = ensureAnatomy(); if (!a) return null;
   const fo = $('frontOffset').value === '' ? null : num('frontOffset');
-  const arch = setupArch(a.an, { concept: $('concept').value, front: fo, scale: num('toothScale') / 100, extend });
+  const arch = setupArch(a.an, { concept: $('concept').value, front: fo, scale: scale ?? num('toothScale') / 100 * (S.libScale || 1), extend });
   return arch ? { arch, rule: occlusalPlaneRule(a.an) } : null;
 }
 function currentArchFn() {
@@ -1120,11 +1136,20 @@ async function buildTeeth() {
   const lib = await tools.librarySetting(), mode = $('setupMode').value;
   const ideal = lib.librarySet && mode === 'ideal' ? bowIdeal(lib.librarySet, frame.jaw) : null;
   if (mode === 'manual') ids = [];
-  // Bibliotheektanden: maat automatisch aan de kam aanpassen (zoals 3Shape): verkleinen in stappen van 3 %
-  // (tot 82 %) zolang er een eerste molaar of meer dan de tweede molaren niet op de kam past.
-  const baseScale = num('toothScale') / 100, auto = lib.librarySet && $('libAutoSize').checked && !explicit && mode !== 'manual';
-  let scale = baseScale, placed, dropped;
-  for (let attempt = 0; attempt < 7; attempt++) {
+  // v76: tandmaat en aantal in verhouding met de kaak, voor alle tandvormen: de opstelling past op de gemeten kam
+  // met het tuber (BK) of de retromolaire pad (OK) vrij, zo nodig zonder 7-en (fitDentition). Tandmaat (%) blijft
+  // een handmatige factor daarbovenop. Externe bibliotheek: breedtes uit de echte kronen.
+  const baseScale = num('toothScale') / 100, auto = $('libAutoSize').checked && mode !== 'manual';
+  let fit = null, factor = 1;
+  if (auto && rs && S.anatomy) {
+    const widthOf = lib.librarySet ? (id => libraryTooth(lib.librarySet, id, { scale: 1, rootLength: 1 })?.md ?? toothDimensions(id, 1).md) : (id => toothDimensions(id, 1).md);
+    fit = fitDentition(S.anatomy.an, { widthOf, gap: lib.librarySet ? 0 : 0.15, concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset') });
+    if (fit) { factor = fit.scale; if (fit.omit7 && !explicit) ids = ids.filter(id => id % 10 !== 7); }
+  }
+  // de boog hangt via de frontverschuiving af van de tandbreedtes: opnieuw voor de gekozen maat
+  if (rs) { const r2 = ruleSetup({ scale: baseScale * factor }); if (r2) { rs.arch = r2.arch; if (S.anatomy) S.anatomy.arch = r2.arch; } }
+  let scale = baseScale * factor, placed, dropped;
+  for (let attempt = 0; attempt < 5; attempt++) {
     placed = placeTeeth(ids, frame, {
       form: $('archForm').value === 'crest' ? 'oval' : $('archForm').value, arch: rs?.arch ?? null, scale, shape: $('anteriorShape').value, concept: $('concept').value, library: lib.library, librarySet: lib.librarySet, ideal,
       occlusalHeight: useRule ? rs.rule.at : num('occlHeight'), gap: num('basisGap'), wall: num('basisWall'),
@@ -1137,11 +1162,12 @@ async function buildTeeth() {
       // nooit een eerste molaar weglaten als er daardoor een gat ontstaat: alleen van achteren af
       dropped = dropped.filter(f => f % 10 === 7 || !placed.some(t => t.fdi === f + 1 && !dropped.includes(t.fdi)));
     }
-    if (!auto || !dropped.some(f => f % 10 === 6) || scale <= baseScale * 0.82) break;
+    // vangnet: past een eerste molaar dan nog niet, nog wat kleiner (tot 85 % van de handmatige maat)
+    if (!auto || explicit || !dropped.some(f => f % 10 === 6) || scale <= baseScale * 0.85) break;
     scale *= 0.97;
   }
   placed = placed.filter(t => !dropped.includes(t.fdi));
-  S.libScale = auto ? scale / baseScale : 1;
+  S.libScale = scale / baseScale; S.sizeFit = fit ? { ...fit, scale: S.libScale } : null;
   clearTeeth();
   const curve = rs?.arch ?? formArch({ width: frame.width, depth: frame.depth, form: $('archForm').value === 'crest' ? 'oval' : $('archForm').value });
   S.teethPlan = { ...(S.teethPlan || {}), curve, plane: useRule ? null : num('occlHeight') };
@@ -1154,7 +1180,9 @@ async function buildTeeth() {
   invalidateTeethDependents();
   renderToothList(); refreshOverlay();
   const planeTxt = useRule ? `occlusievlak volgens plooiregel: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${rs.rule.notes.length ? ' (' + rs.rule.notes.join('; ') + ')' : ''}` : `occlusievlak ${fmt(num('occlHeight'))} mm boven de kam${$('planeMode').value === 'rule' ? ' (plooiregel vraagt een scan)' : ''}`;
-  $('teethInfo').textContent = `${placed.length} elementen opgesteld${S.libScale < 0.995 ? ` (bibliotheekmaat automatisch ${Math.round(S.libScale * 100)} % zodat de molaren op de kam passen)` : ''}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}.`;
+  const sizeTxt = fit ? ` (tandmaat ${Math.round(S.libScale * 100)} % in verhouding met de kaak, ${frame.jaw === 'upper' ? 'tuber' : 'retromolaire pad'} vrij${fit.omit7 && !explicit ? '; zonder 7-en: te weinig kamlengte' : ''})`
+    : S.libScale < 0.995 ? ` (tandmaat automatisch ${Math.round(S.libScale * 100)} % zodat de molaren op de kam passen)` : '';
+  $('teethInfo').textContent = `${placed.length} elementen opgesteld${sizeTxt}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}.`;
   S.teethPlan = { ...S.teethPlan, rule: useRule ? rs.rule : null, crest: rs?.arch?.crest ?? null };
   if (mode === 'manual') { $('teethInfo').textContent = 'Handmatig opstellen: kies hieronder een element en tik op de kam waar het moet staan. Het volgende element wordt automatisch voorgesteld.'; tools.renderLists(); }
   if (S.liveContacts) tools.refreshContacts();
@@ -1226,37 +1254,46 @@ function teethWorldSoups(list = S.teeth) { tools?.centric(); return list.map(t =
 // ---------- prothesebasis ----------
 // v74: anatomisch tandvlees voor de prothese (gingiva.js). base = de basisplaat (voor de rand), surface = het
 // plaatoppervlak (de afstand daartoe bepaalt de buitenkant van de basis), teeth = elementen in wereldcoördinaten.
-// getekende afstand tot het plaatoppervlak, positief aan de kant waar de plaat (of basis) ligt
-function plateSideDistance(surface, plate, reverse) {
-  const normalsOf = m => { let o = orient(m).mesh; if (reverse) o = flipAll(o); return vertexNormals(o); };
-  const raw = signedDistanceToSheet(surface, normalsOf);
+// getekende afstand tot het plaatoppervlak, positief aan de kant waar de plaat (of basis) ligt. v76: in stappen, met
+// lucht voor de browser ertussen (op een telefoon duurde dit aan één stuk seconden: de app leek te bevriezen).
+async function plateSideDistance(surface, plate, reverse, label) {
+  const m = weld(surface, 1e-5); await tick(label);
+  let o = orient(m).mesh; if (reverse) o = flipAll(o); await tick(label);
+  const normals = vertexNormals(o); await tick(label);
+  const bvh = new TriBVH(surface); await tick(label);
+  const raw = signedDistanceToSheet(surface, null, { indices: m.indices, normals, bvh });
   let pos = 0, neg = 0; for (let i = 0; i < plate.length; i += 9 * 61) { const v = raw(plate[i], plate[i + 1], plate[i + 2], 10); if (v > 0.2) pos++; else if (v < -0.2) neg++; }
   return neg > pos ? (x, y, z, b) => -raw(x, y, z, b) : raw;
+}
+// stapsgewijze generator uitvoeren: hij geeft zelf aan wanneer de browser even lucht moet krijgen (elke ± 40 ms)
+async function runSteps(make, label) {
+  let last = performance.now();
+  const due = () => { const t = performance.now(); if (t - last < 40) return false; last = t; return true; };
+  const g = make(due); let r = g.next();
+  while (!r.done) { await tick(label); last = performance.now(); r = g.next(); }
+  return r.value;
 }
 // v75: gladde, afgeronde kap over de steg (capsmooth.js). Lukt dat niet: de prismakap van v73 (null).
 async function smoothCap(pb, plate, surface, gap, wall, reverse) {
   if (!pb?.grid || !plate?.length) return null;
   try {
-    await tick('Kap over de steg modelleren…');
-    const rep = {}, g = smoothCapSteps({ relief: pb.relief, grid: pb.grid, plate, scanSd: plateSideDistance(surface, plate, reverse), gap, wall }, rep);
-    let r = g.next(), last = performance.now();
-    while (!r.done) { if (performance.now() - last > 120) { await tick('Kap over de steg modelleren…'); last = performance.now(); } r = g.next(); }
-    const P = r.value.positions, I = r.value.indices; if (I.length < 300) return null;
+    const L = 'Kap over de steg modelleren…'; await tick(L);
+    const scanSd = await plateSideDistance(surface, plate, reverse, L), rep = {};
+    const res = await runSteps(due => smoothCapSteps({ relief: pb.relief, grid: pb.grid, plate, scanSd, gap, wall }, rep, { due }), L);
+    const P = res.positions, I = res.indices; if (I.length < 300) return null;
     const soup = new Float32Array(I.length * 3);
     for (let i = 0; i < I.length; i++) { const v = I[i] * 3; soup[i * 3] = P[v]; soup[i * 3 + 1] = P[v + 1]; soup[i * 3 + 2] = P[v + 2]; }
     return soup;
   } catch (e) { console.warn('gladde kap', e); return null; }
 }
 async function anatomicGingiva(base, surface, gap, wall, reverse, teeth) {
-  await tick('Tandvlees modelleren…');
+  const L = 'Tandvlees modelleren…'; await tick(L);
   const level = gap + wall;
-  const baseSd = plateSideDistance(surface, base, reverse);
-  const footprint = footprintFields(base, S.frame);
+  const baseSd = await plateSideDistance(surface, base, reverse, L);
+  const footprint = footprintFields(base, S.frame); await tick(L);
   const T = S.teeth.map((t, i) => { t.updateMatrixWorld(); const e = t.matrixWorld.elements; return { fdi: t.userData.fdi, soup: teeth[i].soup, o: [e[12], e[13], e[14]], ax: [e[4], e[5], e[6]], bu: [e[8], e[9], e[10]] }; });
-  const rep = {}, g = gingivaSteps({ frame: S.frame, teeth: T, baseSd, level, footprint, opts: { over: num('gingivaOver'), juga: num('gingivaJuga') / 100, papilla: num('gingivaPapilla') / 100 } }, rep);
-  let r = g.next(); let last = performance.now();
-  while (!r.done) { if (performance.now() - last > 120) { await tick('Tandvlees modelleren…'); last = performance.now(); } r = g.next(); }
-  const P = r.value.positions, I = r.value.indices, soup = new Float32Array(I.length * 3);
+  const rep = {}, res = await runSteps(due => gingivaSteps({ frame: S.frame, teeth: T, baseSd, level, footprint, opts: { over: num('gingivaOver'), juga: num('gingivaJuga') / 100, papilla: num('gingivaPapilla') / 100, due } }, rep), L);
+  const P = res.positions, I = res.indices, soup = new Float32Array(I.length * 3);
   for (let i = 0; i < I.length; i++) { const v = I[i] * 3; soup[i * 3] = P[v]; soup[i * 3 + 1] = P[v + 1]; soup[i * 3 + 2] = P[v + 2]; }
   const worst = rep.teeth?.reduce((a, t) => (t.over > (a?.over ?? 0) ? t : a), null);
   return { soup, overhang: worst?.over ?? 0, overFdi: worst?.fdi ?? null, report: rep };
@@ -1269,6 +1306,7 @@ async function trimRoots(teeth, keep) {
     const t = S.teeth[i]; t.updateMatrixWorld(); const e = t.matrixWorld.elements, l = Math.hypot(e[4], e[5], e[6]) || 1, ax = [e[4] / l, e[5] / l, e[6] / l];
     try { const m = await toManifold(teeth[i].soup), c = m.trimByPlane(ax, ax[0] * e[12] + ax[1] * e[13] + ax[2] * e[14] - keep); out.push({ ...teeth[i], soup: fromManifold(c) }); m.delete(); c.delete(); }
     catch { out.push(teeth[i]); }
+    if (i % 3 === 2) await tick();
   }
   return out;
 }
@@ -1332,12 +1370,13 @@ async function buildBasis() {
     // weefselblok (iso-oppervlak). Het diepe blok (normaal-offset) snijdt zichzelf op een echte scan duizenden keren.
     const makersThin = gingivaAnat ? tissueMakers('basis', reverse) : makers;
     const teethIn = gingivaAnat ? await trimRoots(teeth, 2.5) : teeth;
+    await tick('Basis, tandvlees en elementen samenvoegen…');
     const build = async () => {
       const anatNow = gingivaAnat && parts[gingivaFallback.index] === gingivaAnat.soup, r = {};
-      let m = await unionSubtractClip([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
-      let q = quality(weld(m, 1e-6));
-      // v74: een paar niet-manifold randen (samenvallende punten na het samenvoegen): plaatselijk herstellen
-      if (q.nonManifold > 0 && q.nonManifold <= 60 && q.components <= 2) { try { const hm = heal(m), hq = quality(weld(hm, 1e-6)); if (hq.nonManifold < q.nonManifold && hq.components <= q.components && hq.open === 0) { m = hm; q = hq; } } catch (e) { console.warn('herstel', e); } }
+      // v74: een paar niet-manifold randen (samenvallende punten na het samenvoegen) worden plaatselijk hersteld;
+      // v76: samenvoegen, meten en herstellen in de worker (csg.healedResult)
+      const m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60 }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
+      const q = r.quality;
       const clipped = r.clip >= 0 || !makers.length;
       console.info('prothese', JSON.stringify({ anat: !!anatNow, nm: q.nonManifold, comp: q.components, loose: r.loose, clipped }));
       return { m, ok: !r.loose && q.nonManifold === 0 && q.components === 1 && clipped, clipped, score: (r.loose ? 1e6 : 0) + (q.components - 1) * 1e5 + q.nonManifold + (clipped ? 0 : 5e4), step: simpler };
@@ -1355,7 +1394,8 @@ async function buildBasis() {
     delete S.plates.basis;
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
     // weergave: basis (zonder tanden) in gingivakleur, tanden apart in tandkleur — geen samenvallende vlakken
-    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, makers); } catch { /* alleen weergave */ }
+    await tick('Weergave voorbereiden…');
+    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers); } catch { /* alleen weergave */ }
     showPlate('basis', display, COLORS.plate.basis);
     showPlate('basisTeeth', teeth.length ? concatSoups(teeth.map(t => t.soup)) : null, COLORS.tooth);
     const { text } = plateSummary(mono), fitTxt = fitCheck('basis', surface, mono, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + (pb && teeth.length ? wallNote(mono, pb.relief, surface) : '');
@@ -1396,7 +1436,7 @@ $('basisBuild').onclick = () => busy('Prothese berekenen (booleaanse bewerkingen
 
 // ---------- controle ----------
 function runChecks() {
-  const items = [];
+  const items = []; let pending = false;
   const add = (cls, text) => items.push([cls, text]);
   add(S.scan ? 'ok' : 'warn', S.scan ? `Scan geladen (${int(S.scan.length / 9)} driehoeken)` : 'Geen scan geladen');
   add($('caseName').value ? 'ok' : 'warn', $('caseName').value ? 'Projectcode ingevuld' : 'Projectcode ontbreekt');
@@ -1426,11 +1466,12 @@ function runChecks() {
     add(closed ? 'ok' : 'warn', `${p.name}: ${closed ? 'gesloten mesh' : `${q.open} open randen, ${q.nonManifold} niet-manifold`}`);
     // v69: zelfdoorsnijding (de 'scherven' van een slechte offset) — alleen bij platen; de scan zelf telt mee als hij ruist
     if (closed && k !== 'elementen' && m.indices.length / 3 < 1_500_000) {
-      const si = selfIntersections(m, { maxPairs: 5e6 });
-      if (!si.pairs) add('ok', `${p.name}: geen zelfdoorsnijding`);
+      const si = siLater(PLATE_SI, p.soup), scanSi = S.scan ? siLater(SCAN_SI, S.scan) : { pairs: 0 };
+      if (!si || (si.pairs && !scanSi)) { add('info', `${p.name}: zelfdoorsnijding wordt gecontroleerd…`); pending = true; }
+      else if (!si.pairs) add('ok', `${p.name}: geen zelfdoorsnijding`);
       else {
         // het pasvlak is de scan zelf: snijdt de scan zichzelf al (ruis, dubbel gescande stukken), dan erft de plaat dat
-        const own = scanSelfIntersections(), extra = Math.max(0, si.pairs - own), tiny = extra <= Math.max(50, m.indices.length / 3 * 0.0005);
+        const own = scanSi.pairs ?? 0, extra = Math.max(0, si.pairs - own), tiny = extra <= Math.max(50, m.indices.length / 3 * 0.0005);
         add(tiny ? 'ok' : 'warn', `${p.name}: ${int(si.pairs)} elkaar snijdende driehoekparen${si.truncated ? ' (of meer)' : ''}${own ? `, waarvan ${int(Math.min(own, si.pairs))} al in de scan zelf (ruis of dubbel gescand)` : ''}${!extra ? ' — de plaat zelf is schoon' : tiny ? ` — de plaat zelf: ${int(extra)} heel kleine overlapjes (rand of tussen tanden), onschadelijk voor het printen` : ' — controleer in de slicer'}`);
       }
     }
@@ -1439,7 +1480,7 @@ function runChecks() {
   if (S.designedFrom != null) add('warn', `Aangevuld (niet gescand) gebied in de scan (paars): ${int(S.scan.length / 9 - S.designedFrom)} facetten. Controleer de rand daar klinisch.`);
   add('info', 'Geen klinische validatie: controleer alle bestanden in slicer/CAM en klinisch');
   $('checks').innerHTML = items.map(([c, t]) => `<li class="${c}">${t}</li>`).join('');
-  S.checksOk = !items.some(([c]) => c === 'warn'); updateDone();
+  S.checksOk = !pending && !items.some(([c]) => c === 'warn'); updateDone();
 }
 $('runChecks').onclick = runChecks;
 
@@ -1730,7 +1771,7 @@ function ensureFrame() {
   if (S.frame || computeFrame()) return S.frame;
   const info = { ...occlusalAxisCached() }; if (S.axis) info.axis = S.axis;
   const lm = autoLandmarks(S.scan, info);
-  S.landmarks = { R: lm.R, M: lm.M, L: lm.L }; S.axis ??= info.axis; S.frame = null;
+  S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.axis ??= info.axis; S.frame = null;
   computeFrame(false); updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
   if (!S.frame) throw Error('Referentiepunten konden niet automatisch gezet worden. Zet ze bij Analyse.');
   return S.frame;
@@ -1739,8 +1780,8 @@ function runAnatomy() {
   if (!S.scan) throw Error('Laad eerst een scan.');
   ensureFrame();
   // twee rondes: eerst langs de standaardboog, daarna langs de gemeten kamlijn (nauwkeuriger bij scheve kaken)
-  const cast = scanCaster(), an1 = analyseArch(cast, S.frame, { form: $('archForm').value }), crest = crestArch(an1);
-  const an = crest ? analyseArch(cast, S.frame, { arch: crest }) : an1;
+  // v76: tweede ronde langs de gemeten kamlijn, voorbij de uiteinden doorgetrokken (zie analyseJaw)
+  const cast = scanCaster(), { an, crest } = analyseJaw(cast, S.frame, { form: $('archForm').value });
   const zi = tissueZones(S.scan, an);
   S.anatomy = { soup: S.scan, an, zones: zi.zones, info: zi, cast, arch: crest };
   const counts = new Map(); for (const z of zi.zones) counts.set(z, (counts.get(z) || 0) + 1);
@@ -2094,7 +2135,7 @@ if (new URLSearchParams(location.search).has('handoff')) takeHandoff().then(item
     else if (item.product === 'beetwal') $('work').value = 'beetplaat';
     persist();
     ORIGINALS.add(soup);
-    const auto = autoSimplify(soup);
+    const auto = await autoSimplify(soup);
     setScan(auto.soup, item.name);
     if (auto.original) S.history = [{ soup: auto.original, aux: snapshotAux() }];
     showStep('scan');
@@ -2133,7 +2174,7 @@ async function autoAllInner() {
     if (!await step('Omtrek basis volgens de anatomie', async () => autoContour('basis'))) return false;
     if (!await step('Prothesebasis genereren', buildBasis)) return false;
   }
-  showStep('controle'); runChecks();
+  showStep('controle'); // showStep('controle') voert runChecks al uit (eerder twee keer: elke controle dubbel)
   const secs = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',');
   $('autoLog').innerHTML = done.map(d => `<li class="ok">${d}</li>`).join('') + `<li class="info">Klaar in ${secs} s. Controleer het resultaat hieronder en ga naar Productie.</li>`;
   status(`⚡ Klaar in ${secs} s: ${done.length} stappen. Controleer en pas zo nodig aan; elke stap is daarna los te wijzigen.`);
@@ -2168,8 +2209,10 @@ async function prepareScan({ forKind = null } = {}) {
     const df = S.designedFrom != null && t.splitIndex < t.soup.length / 9 ? t.splitIndex : null;
     // binnen de marge kan nog een los stuk sokkel of tafel liggen: alleen de kaak (grootste deel) houden
     const only = keepComponentNear(t.soup, S.landmarks.M ?? S.frame.O);
+    await tick(); // v76: tussendoor de pagina laten reageren (zware scan: 1,7 s aan één stuk)
     // strakke rand: oortjes, vlinders, nul-lange randen en spleetjes weg, buitenrand vloeiend op het oppervlak
     const rim = cleanRim(only.soup);
+    await tick();
     setScan(rim.soup, name, { reset: false, designedFrom: null, keepWax: true });
     lines.push(`<b>Bijsnijden</b>: prothesegebied + ${fmt(num('prepMargin'))} mm · ${int(t.report.removed)} facetten verwijderd (sokkel, wang/tong, artefacten) · ${int(t.report.clipped)} randfacetten exact gesneden`);
     await tick('Anatomie bijwerken…');
@@ -2180,8 +2223,10 @@ async function prepareScan({ forKind = null } = {}) {
   if (to.fringe > 0 || to.notchWidth > 0) {
     await tick('Rand strak maken…');
     const r = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, ...to, protect: partProtect() });
+    await tick();
     setScan(r.soup, name, { reset: false, designedFrom: r.designedFrom, keepWax: true });
     lines.push(tidyLine(r.report));
+    await tick();
     a = runAnatomy();
   }
   // v73: scan houdt vlak naast de steg op: daar aanvullen (ook als het werkstuk tot de echte scanrand loopt; zonder

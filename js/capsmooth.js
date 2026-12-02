@@ -27,6 +27,7 @@ export function* smoothCapSteps({ relief, grid, plate, scanSd, gap, wall }, repo
   const t0 = performance.now(), level = gap + wall;
   const { G, rTop, deep } = grid, { W, H, g, x0, y0, b } = G, U = b.U, V = b.V, N = b.N;
   const rb = new TriBVH(relief);
+  if (due()) yield 'kap';
   // binnen de uitsparing: cel van het raster heeft een bovenkant en het punt ligt tussen 'deep' en die bovenkant
   const inside = (x, y, z) => {
     const u = x * U[0] + y * U[1] + z * U[2], w = x * V[0] + y * V[1] + z * V[2], ix = Math.floor(u / g - x0), iy = Math.floor(w / g - y0);
@@ -35,6 +36,7 @@ export function* smoothCapSteps({ relief, grid, plate, scanSd, gap, wall }, repo
     const d = x * N[0] + y * N[1] + z * N[2]; return d < t && d > deep;
   };
   const fpF = plate ? footprintFields(plate, { O: [0, 0, 0], X: U, Y: V, N }) : null;
+  if (due()) yield 'kap';
   const mid = gap + Math.min(wall * 0.5, 1.25);
   const field = (x, y, z) => {
     let dr = rb.closest(x, y, z, wall + 6);
@@ -43,6 +45,7 @@ export function* smoothCapSteps({ relief, grid, plate, scanSd, gap, wall }, repo
     const sd = scanSd(x, y, z, level + 12);
     const dome = dr - wall;
     let F = sd === Infinity ? dome : smin(dome, sd - level + eps, fillet);
+    if (sd !== Infinity) F = Math.max(F, dome - (sd - level + eps) - (fillet + 0.3)); // v76: verder weg alleen huid: stoppen
     if (sd !== Infinity) F = Math.max(F, mid - sd);   // onderkant: halverwege de plaatwand
     F = Math.max(F, dr - (wall + 4));                 // alleen rond de steg
     if (fpF) { // plaatrand: schuin aflopen naar de rand, maar nooit dunner dan wallMin rond de uitsparing

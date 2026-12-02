@@ -203,6 +203,18 @@ export async function subtractFirst(base, makers, report = {}) {
   return { soup: base, used: -1, error: lastErr };
 }
 
+// v76: na het samenvoegen de kwaliteit meten en een paar niet-manifold randen (samenvallende punten) plaatselijk
+// herstellen; in de worker, want op 450.000 facetten kost dit seconden. report.quality = { nonManifold, components, open }.
+export function healedResult(m, report = {}, healMax = 60) {
+  let q = quality(weld(m, 1e-6));
+  if (q.nonManifold > 0 && q.nonManifold <= healMax && q.components <= 2) {
+    try { const hm = heal(m), hq = quality(weld(hm, 1e-6)); if (hq.nonManifold < q.nonManifold && hq.components <= q.components && hq.open === 0) { m = hm; q = hq; report.healedResult = true; } }
+    catch (e) { report.healError = e?.message ?? String(e); }
+  }
+  report.quality = { nonManifold: q.nonManifold, components: q.components, open: q.open };
+  return m;
+}
+
 function concat(list) { const n = list.reduce((s, a) => s + a.length, 0), o = new Float32Array(n); let k = 0; for (const a of list) { o.set(a, k); k += a.length; } return o; }
 
 // Herstel voor een gesloten onderdeel dat net niet manifold is (bijv. samenvallende punten na aansluiten op de scan):
