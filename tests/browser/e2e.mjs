@@ -30,6 +30,9 @@ for (const c of cases) {
     try { return route.fulfill({ status: 200, contentType: type, body: readFileSync(file) }); } catch { return route.fulfill({ status: 404, body: 'niet gevonden' }); }
   });
   const page = await ctx.newPage();
+  // v76: lange blokkades van de pagina meten (bevriezen op een telefoon); THROTTLE=4 ≈ middenklasse telefoon
+  await page.addInitScript(() => { window.__long = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {} });
+  if (process.env.THROTTLE) { const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }); }
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   const warns = [];
@@ -40,6 +43,9 @@ for (const c of cases) {
   const set = async (id, v) => page.evaluate(([id, v]) => { const e = document.getElementById(id); if (!e) throw Error('geen #' + id); if (e.type === 'checkbox') e.checked = !!v; else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
   await set('work', c.work); await set('jaw', c.jaw);
   for (const [id, v] of Object.entries(c.pre || {})) await set(id, v);
+  // PROFILE=1: CPU-profiel van laden + ⚡ Alles automatisch (voor het zoeken naar lange blokkades)
+  let prof = null;
+  if (process.env.PROFILE) { prof = await ctx.newCDPSession(page); await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 1000 }); await prof.send('Profiler.start'); }
   if (c.file) await page.setInputFiles('#fileScan', path.resolve(here, c.file));
   else await page.click('#demoBtn');
   await page.waitForFunction(() => window.ddcad.S.scan && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 });
@@ -51,6 +57,10 @@ for (const c of cases) {
     if (step.set) for (const [id, v] of Object.entries(step.set)) await set(id, v);
     if (step.click) { await page.click('#' + step.click); await page.waitForTimeout(300); await page.waitForFunction(() => document.getElementById('busy').classList.contains('hide'), null, { timeout: 600000 }); }
   }
+  // blokkades van het programma zelf: meten vóór de eigen controles hieronder (zelfdoorsnijding op 300.000 facetten
+  // kost in de pagina zelf seconden en telde eerst mee)
+  const appLongs = await page.evaluate(() => (window.__long || []).slice().sort((a, b) => b - a));
+  if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(`${outdir}/${c.name}.cpuprofile`, JSON.stringify(profile)); }
   if (c.evalAfter) { const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`)); console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r)); }
   const res = await page.evaluate(async () => {
     const { weld, quality } = await import('./js/mesh.js'); const { selfIntersections } = await import('./js/meshcheck.js');
@@ -78,6 +88,9 @@ for (const c of cases) {
   console.log(`\n=== ${c.name} (${secs} s) ===`);
   for (const [k, p] of Object.entries(res.plates)) console.log(`  ${k}: ${p.faces} f · open ${p.open} · niet-manifold ${p.nonManifold} · delen ${p.components} · overlap ${p.selfPairs} · vol ${p.volume} · ${p.file}`);
   console.log('  log:', res.autoLog.replace(/\n/g, ' | ').slice(0, 400));
+  const longs = appLongs;
+  if (longs.length) console.log(`  blokkades: langste ${longs.slice(0, 5).join(', ')} ms · ${longs.filter(v => v > 1000).length} langer dan 1 s`);
+  if (process.env.TICKS) { const tk = await page.evaluate(() => (window.__ticks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10)); console.log('  stappen: ' + tk.map(([l, t]) => `${t} ms na "${l}"`).join(' | ')); }
   const r = res.result[c.work === 'beetplaat' ? 'beet' : c.work === 'lepel' ? 'lepel' : 'basis'];
   console.log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
   if (res.parts.length) console.log('  onderdelen:', JSON.stringify(res.parts));

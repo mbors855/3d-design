@@ -71,6 +71,13 @@ export function analyseArch(cast, frame, { form = 'oval', samples = 60, maxReach
       return { pts, sulcus: pts[iMin], edge: !rises };
     }
   }
+  return summarizeArch(cast, frame, profiles, form);
+}
+
+// Frenula, uiteinden (tuber/pad) en statistiek uit de profielen. Apart, zodat het na het afkappen van de
+// kamuiteinden (trimCrestEnds) opnieuw kan: de uiteinden moeten bij de echte kam horen.
+function summarizeArch(cast, frame, profiles, form) {
+  const upper = frame.jaw === 'upper', H = p => dot(sub(p, frame.O), frame.N);
   // frenula: plooi plotseling ondieper dan de buren (smal), per zijde
   const frena = [];
   for (const side of upper ? ['buccal'] : ['buccal', 'lingual']) {
@@ -104,6 +111,44 @@ export function analyseArch(cast, frame, { form = 'oval', samples = 60, maxReach
 }
 
 /**
+ * v76: twee rondes zoals de app: eerst langs de standaardboog, dan langs de gemeten kamlijn, die nu `extend` mm
+ * voorbij de gemeten uiteinden wordt doorgetrokken. Bij een scheve kaak of een aan één kant langer gescande boog
+ * (de referentiepunten liggen spiegelbeeldig op de middellijn) werd de langere kant anders afgekapt. Wat in dat
+ * verlengde niet meer op kamhoogte ligt (BK > 2 mm lager: insnoering achter het tuber; OK > 0,8 mm lager: van de kam af;
+ * BK > 2 mm, OK > 1,2 mm hoger: retromolaire pad) telt niet als kam.
+ */
+export function analyseJaw(cast, frame, { form = 'oval', extend = 8 } = {}) {
+  const an1 = analyseArch(cast, frame, { form }), c1 = crestArch(an1, { extend });
+  if (!c1) return { an: an1, crest: null };
+  const tLo = extend / c1.sMid - 1, tHi = (c1.length_ - extend - c1.sMid) / (c1.length_ - c1.sMid);
+  const an = trimCrestEnds(analyseArch(cast, frame, { arch: c1 }), { tLo, tHi, up: frame.jaw === 'upper' ? 2 : 1.2, down: frame.jaw === 'upper' ? 2 : 0.8, cast });
+  const crest = crestArch(an);
+  return crest ? { an, crest } : { an: an1, crest: crestArch(an1) };
+}
+
+/** Profielen buiten [tLo, tHi] die niet meer op kamhoogte liggen als 'missing' markeren: van binnen naar buiten
+ *  lopen; vanaf het eerste profiel dat afwijkt hoort alles verder naar buiten er niet meer bij. */
+export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, cast = null } = {}) {
+  const P = an.profiles;
+  for (const side of [-1, 1]) {
+    const inside = p => side < 0 ? p.t >= tLo : p.t <= tHi;
+    const ref = P.filter(p => !p.missing && p.t * side > 0.45 && inside(p)).map(p => p.h).sort((a, b) => a - b);
+    if (ref.length < 3) continue;
+    const level = ref[Math.floor(ref.length / 2)];
+    const outward = P.filter(p => !inside(p)).sort((a, b) => side * (a.t - b.t));
+    let cut = false;
+    for (const p of outward) {
+      if (!cut && !p.missing && (p.h < level - down || p.h > level + up)) cut = true;
+      if (cut && !p.missing) { p.missing = true; p.trimmed = true; }
+    }
+  }
+  const trimmed = P.filter(p => p.trimmed).length;
+  if (trimmed && cast) Object.assign(an, summarizeArch(cast, an.frame, P, an.form));
+  an.stats.trimmed = trimmed;
+  return an;
+}
+
+/**
  * Gemeten kamlijn als boog: de kamtoppen uit de analyse, gladgestreken, in frame-coördinaten.
  * Geeft een boogfunctie (t ∈ [-1, 1] → [x, y], t = 0 op de middellijn) met .heightAt(t) (kamhoogte langs N), of null.
  */
@@ -131,7 +176,9 @@ export function toothOffsetRule(jaw, { front = null, concept = 'gysi', scale = 1
   const sFront = w(1) + w(2) * 0.5, sCanine = w(1) + w(2) + w(3) * 0.5, sPost = w(1) + w(2) + w(3) + w(4) * 0.5;
   const fFront = front ?? (upper ? 4 : 1), fCanine = upper ? fFront * 0.65 : fFront * 0.8;
   const fPost = upper ? (concept === 'lingual' || concept === 'gerber' ? 1 : 0) : 0;
-  const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u));
+  // v76: zachte overgangen (smoothstep): bij lineaire overgangen knikte de boog bij de eerste premolaar (± 20°); de
+  // beetwal kreeg daar een hoek met overlappende driehoeken. Op de tandcentra blijven de waarden gelijk.
+  const lerp = (a, b, u) => { const v = Math.max(0, Math.min(1, u)); return a + (b - a) * v * v * (3 - 2 * v); };
   return s => s <= sFront ? fFront : s <= sCanine ? lerp(fFront, fCanine, (s - sFront) / (sCanine - sFront)) : lerp(fCanine, fPost, (s - sCanine) / (sPost - sCanine));
 }
 
@@ -141,6 +188,49 @@ export function setupArch(an, opts = {}) {
   const arch = offsetArch(crest, toothOffsetRule(an.frame.jaw, opts));
   arch.crest = crest;
   return arch;
+}
+
+/**
+ * v76: tandmaat en aantal elementen in verhouding met de kaak. De opstelling blijft binnen de gemeten kam: het
+ * distale vlak van het laatste element niet voorbij de achtergrens. BK: 4 mm vóór het einde van de kam (het tuber
+ * blijft vrij; de kam loopt tot de insnoering erachter door). OK: 2 mm vóór het einde, vóór de retromolaire pad.
+ * Links en rechts dezelfde maat, dus de kortste kant telt.
+ *  - past 1–7 met een maat ≥ omitBelow (92 %): alle elementen, maat = beschikbare / benodigde lengte (hoogstens max);
+ *  - anders de 7-en weglaten (gangbaar bij een korte kam) en 1–6 zo groot als past, hoogstens 100 %;
+ *  - nooit kleiner dan min (88 %); wat dan nog niet past, meldt de statiek.
+ * widthOf(fdi) → mesiodistale breedte bij maat 1. Geeft { scale, omit7, avail: [rechts, links], need7, k7, k6 } of null.
+ */
+export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, gap = 0.15, concept = 'gysi', front = null, min = 0.88, max = 1.05, omitBelow = 0.92, margin = null } = {}) {
+  const crest = crestArch(an); if (!crest) return null;
+  const upper = an.frame.jaw === 'upper', [qr, ql] = upper ? [1, 2] : [4, 3];
+  margin ??= upper ? -4 : -2;
+  const P = crest.points;
+  const lim = [[P[0], P[1]], [P.at(-1), P.at(-2)]].map(([a, b]) => { const d = [a[0] - b[0], a[1] - b[1]], l = Math.hypot(...d) || 1; return [a[0] + d[0] / l * margin, a[1] + d[1] / l * margin]; });
+  const w = [1, 2, 3, 4, 5, 6, 7].map(t => ((widthOf(qr * 10 + t) ?? 0) + (widthOf(ql * 10 + t) ?? 0)) / 2);
+  if (w.some(v => !(v > 0))) return null;
+  const W7 = w.reduce((a, b) => a + b, 0), W6 = W7 - w[6];
+  const availAt = scale => {
+    const arch = setupArch(an, { concept, front, scale, extend: 14 }); if (!arch) return null;
+    const Q = arch.points, cum = [0];
+    for (let i = 1; i < Q.length; i++) cum.push(cum[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+    return lim.map((L, side) => {
+      let best = Infinity, bs = 0;
+      for (let i = 1; i < Q.length; i++) {
+        const a = Q[i - 1], b = Q[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const u = Math.max(0, Math.min(1, ((L[0] - a[0]) * dx + (L[1] - a[1]) * dy) / L2)), d = Math.hypot(L[0] - a[0] - u * dx, L[1] - a[1] - u * dy);
+        if (d < best) { best = d; bs = cum[i - 1] + u * (cum[i] - cum[i - 1]); }
+      }
+      return side === 0 ? arch.sMid - bs : bs - arch.sMid;
+    });
+  };
+  let scale = 1, res = null;
+  for (let it = 0; it < 2; it++) {
+    const av = availAt(scale); if (!av) return null;
+    const avail = Math.min(...av), k7 = (avail - 6 * gap) / W7, k6 = (avail - 5 * gap) / W6, omit7 = k7 < omitBelow;
+    scale = Math.max(min, omit7 ? Math.min(1, k6) : Math.min(max, k7));
+    res = { scale, omit7, avail: av, need7: W7 + 6 * gap, k7, k6 };
+  }
+  return res;
 }
 
 /**

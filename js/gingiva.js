@@ -63,8 +63,8 @@ function sideOf(soup, F, N, face, q, x, y, z) {
 
 /** Getekende afstand tot een open oppervlak (scan), positief aan de kant van de normalen. normals: puntnormalen van
  *  de gelaste mesh (zelfde volgorde als de soup-hoeken via weld). */
-export function signedDistanceToSheet(soup, normalsOf = null) {
-  const m = weld(soup, 1e-5), Nv = normalsOf ? normalsOf(m) : vertexNormals(m), F = m.indices, bvh = new TriBVH(soup), q = bvh.point;
+export function signedDistanceToSheet(soup, normalsOf = null, pre = null) {
+  const m = pre ? null : weld(soup, 1e-5), Nv = pre ? pre.normals : normalsOf ? normalsOf(m) : vertexNormals(m), F = pre ? pre.indices : m.indices, bvh = pre?.bvh ?? new TriBVH(soup), q = bvh.point;
   return (x, y, z, bound = Infinity) => {
     let d = bvh.closest(x, y, z, bound);
     if (d === Infinity) return Infinity;
@@ -214,7 +214,7 @@ function edt2(src, W, H) {
  * Geeft { positions, indices, stats }.
  */
 export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, opts = {} }, report = {}) {
-  const { over = 1, papilla = 1, juga = 1, fullness = 0.45, h = 0.25, blend = 1.8, thick = 1.5, due = () => false,
+  const { over = 1, papilla = 1, juga = 1, fullness = 0, h = 0.25, blend = 1.8, thick = 1.5, due = () => false,
     skirt = { md: 0.55, lab: 0.22, pal: 1.1, mdMax: 3, labMax: 2.2, palMax: 4.2 } } = opts;
   const t0 = performance.now();
   if (!teeth.length) throw Error('Geen elementen.');
@@ -236,6 +236,7 @@ export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, o
   }
   const hc = 0.15;
   for (const t of T) {
+    if (due()) yield 'tandvlees';
     const segs = sectionSegments(t.soup, t.o, t.ax, t.me, t.bu, hc);
     let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
     for (let i = 0; i < segs.length; i += 2) { umin = Math.min(umin, segs[i]); umax = Math.max(umax, segs[i]); vmin = Math.min(vmin, segs[i + 1]); vmax = Math.max(vmax, segs[i + 1]); }
@@ -324,6 +325,9 @@ export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, o
     if (sd === Infinity) return 1;
     const base = sd - level - fullness * sstep(-0.5, 2.5, labial) * bf + eps;
     let F = smin(collar, base, kb);
+    // v76: waar de kraag ver boven de basis blijft, is het lichaam gewoon de (onzichtbare) huid onder het
+    // basisoppervlak: daar stoppen (veel minder driehoeken, het samenvoegen gaat veel sneller)
+    F = Math.max(F, collar - base - (kb + 0.3));
     F = Math.max(F, 0.45 * level - sd);  // onderkant: halverwege de basiswand
     if (footprint) F = smax(F, -allowed, 0.8);
     F = Math.max(F, reg);                 // rond de elementen

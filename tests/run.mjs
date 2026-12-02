@@ -173,7 +173,7 @@ function crestSetup(jawName, asym = 1) {
   const { soup, truth } = anatomicJaw({ jaw: jawName, asym });
   const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] });
   const frame = archFrame(lm, jawName, [0, 0, 1]), cast = verticalCaster(soup);
-  const an1 = A.analyseArch(cast, frame), an = A.analyseArch(cast, frame, { arch: A.crestArch(an1) });
+  const { an } = A.analyseJaw(cast, frame);
   const world = (x, y) => [0, 1].map(i => frame.O[i] + frame.X[i] * x + frame.Y[i] * y);
   const dTruth = ([wx, wy]) => { let b = Infinity; for (let x = -truth.archY.xEnd; x <= truth.archY.xEnd; x += 0.1) b = Math.min(b, Math.hypot(wx - x, wy - truth.crestY(x))); return b; };
   const err = arch => { const e = []; for (let t = -0.85; t <= 0.85; t += 0.05) { const w = world(...arch(t)); if (Math.abs(w[0]) < truth.archY.xEnd - 2) e.push(dTruth(w)); } return Math.max(...e); };
@@ -181,9 +181,13 @@ function crestSetup(jawName, asym = 1) {
 }
 for (const jawName of ['upper', 'lower']) {
   await test(`kamlijn ${jawName}: gemeten boog volgt een scheve kam (beter dan parabool)`, () => {
-    const { frame, an, err } = crestSetup(jawName);
-    const crest = A.crestArch(an), eC = err(crest), eP = err(T.formArch({ width: frame.width, depth: frame.depth }));
+    const { soup, frame, an, err } = crestSetup(jawName);
+    const crest = A.crestArch(an), eC = err(crest);
     assert.ok(eC < 0.8, `kamlijn max ${eC.toFixed(2)} mm`);
+    // een parabool door de klassieke referentiepunten (uiterste kampunten, zonder symmetrie-as) past slecht
+    const lm0 = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1], symmetry: false }), f0 = archFrame(lm0, jawName, [0, 0, 1]);
+    const par = T.formArch({ width: f0.width, depth: f0.depth }), toF = t => { const [x, y] = par(t); const w = [0, 1].map(i => f0.O[i] + f0.X[i] * x + f0.Y[i] * y); const d = [w[0] - frame.O[0], w[1] - frame.O[1]]; return [d[0] * frame.X[0] + d[1] * frame.X[1], d[0] * frame.Y[0] + d[1] * frame.Y[1]]; };
+    const eP = err(toF);
     assert.ok(eP > eC + 0.3, `parabool ${eP.toFixed(2)} vs kamlijn ${eC.toFixed(2)}`);
   });
   await test(`opstelling ${jawName}: zijdelingse tanden boven de kam, front labiaal, occlusievlak volgens plooiregel`, () => {
@@ -193,14 +197,18 @@ for (const jawName of ['upper', 'lower']) {
     assert.ok(Math.abs(rule.front - exp[0]) < 1.5, `voor ${rule.front.toFixed(1)} vs ${exp[0]}`);
     if (exp[1] != null) assert.ok(Math.abs(rule.back - exp[1]) < 2, `achter ${rule.back.toFixed(1)}`);
     assert.ok(rule.back < rule.front, 'occlusievlak achter lager dan voor (t.o.v. de kam)');
-    const ids = jawName === 'upper' ? T.FDI_UPPER.filter(i => i % 10 <= 7) : T.FDI_LOWER.filter(i => i % 10 <= 7);
-    const placed = placeTeeth(ids, frame, { arch, occlusalHeight: rule.at, concept: 'gysi' });
+    // v76: maat en aantal uit de kamlengte (tuber/pad vrij); de scheve kaak is kort: zonder 7-en, kleinere maat
+    const fit = A.fitDentition(an);
+    assert.ok(fit && fit.scale >= 0.88 && fit.scale <= 1.05, 'maat ' + fit?.scale);
+    const ids = (jawName === 'upper' ? T.FDI_UPPER : T.FDI_LOWER).filter(i => i % 10 <= (fit.omit7 ? 6 : 7));
+    const placed = placeTeeth(ids, frame, { arch: A.setupArch(an, { concept: 'gysi', scale: fit.scale }), occlusalHeight: rule.at, concept: 'gysi', scale: fit.scale });
     for (const t of placed) {
       const w = world(...t.arch2d), d = dTruth(w), type = t.fdi % 10;
       if (type >= 4 && type <= 6) assert.ok(d < (type === 4 ? 1.6 : 1.2), `${t.fdi} ${d.toFixed(2)} mm naast de kam`);
       if (type === 1 && jawName === 'upper') assert.ok(d > 2.5 && d < 5.5 && w[1] > truth.crestY(w[0]), `${t.fdi} labiaal ${d.toFixed(2)} mm`);
     }
-    const front = placed.find(t => t.fdi % 10 === 1).planeHeight, back = placed.find(t => t.fdi % 10 === 7).planeHeight;
+    const last = Math.max(...placed.map(t => t.fdi % 10));
+    const front = placed.find(t => t.fdi % 10 === 1).planeHeight, back = placed.find(t => t.fdi % 10 === last).planeHeight;
     assert.ok(Math.abs(front - rule.front) < 0.8 && back < front, `vlak ${front.toFixed(1)} → ${back.toFixed(1)}`);
     // beetwal op dezelfde boog met plooiregel-hoogte: gesloten
     const rim = C.biteRim(frame, { arch, height: t => rule.at(Math.abs(t), 1), width: 8, anteriorWidth: 5 });
@@ -1164,4 +1172,40 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.equal(selfIntersections(weld(all, 1e-6)).pairs, 0);
   });
 }
+// ---------- v76: middellijn uit symmetrie, tandmaat in verhouding met de kaak ----------
+for (const jawName of ['upper', 'lower']) {
+  await test(`v76 middellijn ${jawName}: gedraaide kaak, één kant 6 mm korter gescand → M op de middellijn`, () => {
+    const { soup, truth } = anatomicJaw({ jaw: jawName });
+    const endY = truth.crestY(truth.archY.xEnd), keep = [];
+    for (let f = 0; f < soup.length; f += 9) { let cut = false; for (let k = 0; k < 9; k += 3) if (soup[f + k] < -10 && soup[f + k + 1] < endY + 6) cut = true; if (!cut) for (let k = 0; k < 9; k++) keep.push(soup[f + k]); }
+    const a = 12 * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), rot = new Float32Array(keep.length);
+    for (let i = 0; i < keep.length; i += 3) { rot[i] = c * keep[i] - sn * keep[i + 1]; rot[i + 1] = sn * keep[i] + c * keep[i + 1]; rot[i + 2] = keep[i + 2]; }
+    const lm = autoLandmarks(rot, { ...occlusalAxis(rot), axis: [0, 0, 1] }), f = archFrame(lm, jawName, [0, 0, 1]);
+    const dM = Math.abs(lm.M[0] * c + lm.M[1] * sn), ang = Math.acos(Math.min(1, Math.abs(f.Y[0] * -sn + f.Y[1] * c))) * 180 / Math.PI;
+    assert.ok(dM < 1, `M ${dM.toFixed(2)} mm naast de middellijn`);
+    assert.ok(ang < 2.5, `middellijn ${ang.toFixed(1)}° scheef`);
+    // O (midden tussen R en L) ook op de middellijn: de opstelling wordt symmetrisch
+    const O = f.O; assert.ok(Math.abs(O[0] * c + O[1] * sn) < 1.5, 'O naast de middellijn');
+  });
+}
+await test('v76 tandmaat: kleine kaak kleiner en zonder 7-en, grote kaak met 7-en; tuber/pad blijft vrij', () => {
+  for (const jawName of ['upper', 'lower']) for (const grow of [1, 1.35]) {
+    const { soup } = anatomicJaw({ jaw: jawName }), big = soup.slice();
+    for (let i = 0; i < big.length; i += 3) { big[i] *= grow; big[i + 1] *= grow; }
+    const lm = autoLandmarks(big, { ...occlusalAxis(big), axis: [0, 0, 1] }), frame = archFrame(lm, jawName, [0, 0, 1]);
+    const { an } = A.analyseJaw(verticalCaster(big), frame), fit = A.fitDentition(an);
+    const tag = `${jawName} ×${grow}: maat ${fit.scale.toFixed(2)} ${fit.omit7 ? 'zonder' : 'met'} 7`;
+    if (grow === 1) assert.ok(fit.omit7 && fit.scale < 1.001, tag); else assert.ok(!fit.omit7 && fit.scale >= 0.97, tag);
+    const ids = (jawName === 'upper' ? T.FDI_UPPER : T.FDI_LOWER).filter(i => i % 10 <= (fit.omit7 ? 6 : 7));
+    const placed = placeTeeth(ids, frame, { arch: A.setupArch(an, { scale: fit.scale }), occlusalHeight: 10, scale: fit.scale });
+    // distaal vlak van het laatste element vóór het tuber (BK: ≥ 3 mm vóór het einde van de kam) of de pad (OK: ≥ 1 mm)
+    const crest = A.crestArch(an), P = crest.points, ends = [P[0], P.at(-1)];
+    for (const side of [1, 2]) {
+      const q = jawName === 'upper' ? side : 5 - side, last = placed.filter(t => Math.floor(t.fdi / 10) === q).sort((a, b) => b.fdi - a.fdi)[0];
+      const c = last.arch2d, near = ends.reduce((b, e) => Math.hypot(c[0] - e[0], c[1] - e[1]) < Math.hypot(c[0] - b[0], c[1] - b[1]) ? e : b);
+      const free = Math.hypot(c[0] - near[0], c[1] - near[1]) - last.dims.md / 2;
+      assert.ok(free > (jawName === 'upper' ? 3 : 1), `${tag}: ${last.fdi} distaal ${free.toFixed(1)} mm vóór het einde van de kam`);
+    }
+  }
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

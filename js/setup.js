@@ -15,12 +15,20 @@ export const CONCEPTS = {
 
 // Boogframe. Rechtshandige conventie: Y (anterior) × N (occlusaal) wijst bij de bovenkaak naar patiënt-rechts,
 // bij de onderkaak naar patiënt-links. Zo volgt de zijde uit de anatomie, niet uit welk punt R of L heet.
-export function archFrame({ R, M, L }, jaw, axisHint) {
+// v76: dir (optioneel) = richting van de middellijn uit de symmetrie van de kaak. Dan loopt Y daarlangs, ligt O op de
+// middellijn door M (ter hoogte van het midden tussen R en L), ook als R en L zijdelings niet spiegelbeeldig liggen,
+// en kantelt het vlak niet zijdelings mee met een ongelijke kamhoogte.
+export function archFrame({ R, M, L, dir = null }, jaw, axisHint) {
   let N = vec.norm(vec.cross(vec.sub(M, R), vec.sub(L, R)));
   if (axisHint ? vec.dot(N, axisHint) < 0 : false) N = N.map(v => -v);
-  const O = R.map((v, i) => (v + L[i]) / 2);
-  let Y = vec.sub(M, O); Y = vec.norm(vec.sub(Y, vec.scale(N, vec.dot(Y, N))));
+  // met de symmetrie-as: niet zijdelings kantelen. Een ongelijk geresorbeerde kam (links 3–5 mm lager) liet het
+  // vlak door R, M en L tot 6° rollen; het occlusievlak hoort loodrecht op het mediaanvlak te staan.
+  if (dir && axisHint) { const X0 = vec.norm(vec.cross(dir, axisHint)); N = vec.norm(vec.sub(N, vec.scale(X0, vec.dot(N, X0)))); }
+  let O = R.map((v, i) => (v + L[i]) / 2);
+  let Y = dir ? dir.slice() : vec.sub(M, O); Y = vec.norm(vec.sub(Y, vec.scale(N, vec.dot(Y, N))));
+  if (dir && vec.dot(Y, vec.sub(M, O)) < 0) Y = Y.map(v => -v);
   const YxN = vec.cross(Y, N), X = jaw === 'upper' ? YxN.map(v => -v) : YxN; // X = patiënt-links
+  if (dir) O = vec.sub(O, vec.scale(X, vec.dot(vec.sub(O, M), X)));
   const swapped = vec.dot(X, vec.sub(L, R)) < 0;
   const width = Math.abs(vec.dot(vec.sub(L, R), X)), depth = vec.dot(vec.sub(M, O), Y);
   if (!(width > 10 && depth > 5)) throw Error('Referentiepunten geven geen bruikbare boog. Controleer rechts, midden en links.');
