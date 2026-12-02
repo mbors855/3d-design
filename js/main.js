@@ -8,7 +8,7 @@ import { parseSTL, writeSTL, soupBounds, toBase64, fromBase64, concatSoups } fro
 import { fitReport, weld, quality, repair, toSoup, flipSoup, applyMatrixToSoup, boundaryLoops, loopLength } from './mesh.js';
 import { shell, shellAsync } from './shell.js';
 import { selfIntersections } from './meshcheck.js';
-import { ContourSet, editableOutline, untangle } from './contour.js';
+import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
 import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
 import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint } from './setup.js';
@@ -23,7 +23,7 @@ import { extractIntaglio } from './intaglio.js';
 import { takeHandoff } from './handoff.js';
 import { Sculpt, TOOLS } from './sculpt.js';
 import { analyzeScan, repairScan, extendBorder, keepComponentNear } from './prep.js';
-import { trimByOutline, trimByEdge, axisBasis } from './trim.js';
+import { trimByOutline, trimByEdge, axisBasis, resampleLoop } from './trim.js';
 import { WaxLayer } from './wax.js';
 import { splitParts, partZone, keepOutlineClear, barBlocks, footprintField, wallAroundRelief } from './parts.js';
 import { tidyBorder } from './border.js';
@@ -1318,7 +1318,8 @@ async function buildBasis() {
   await loadManifold();
   const parts = [base], notes = [];
   const pb = await partBlocks('basis', surface, gap, wall); // v72: over de steg (overkappingsprothese)
-  if (pb) parts.push(pb.cap);
+  // v77: ook in de prothese de gladde kap (v75); de prisma-kap gaf linguaal achter het front een verticale wand met streepjes
+  if (pb) parts.push((await smoothCap(pb, base, surface, gap, wall, reverse)) ?? pb.cap);
   const cut = pb ? [pb.relief] : [];
   let gingivaFallback = null, gingivaAnat = null;
   const teeth = teethWorldSoups();
@@ -1848,8 +1849,12 @@ function autoContour(kind) {
   if (edgeWanted(kind)) return edgeContour(kind);
   if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy();
   const ol = proposeOutline(S.anatomy.cast, S.anatomy.an, kind), axis = contourAxis();
-  // licht gladstrijken (2,5 mm): geen zaagtand in de rand, frenulum-uitsparingen blijven (afgerond) bestaan
-  let pts = smoothOutline(ol.points, 2.5);
+  // licht gladstrijken (2,5 mm): geen zaagtand in de rand, frenulum-uitsparingen blijven (afgerond) bestaan.
+  // v77: eerst gelijkmatig herbemonsteren (0,6 mm): rond de pad/het tuber lagen de punten 3 à 10 mm uit elkaar, het
+  // gladstrijken deed daar niets en de rand kreeg een scherpe V; de lepelrand sneed zichzelf daar (± 50 driehoeken)
+  let pts = smoothOutline(resampleLoop(ol.points, 0.6), 2.5);
+  // v77: bolle punten (pad, tuber, hamulus) minstens 3,5 mm rond: daar sneed de afgeronde plaatrand anders zichzelf
+  pts = resampleLoop(roundTips(pts, axisBasis(axis), { radius: 3.5 }), 0.6);
   // v72/v73: over een steg heen: de plaat omsluit de steg ruim (afstand per werkstuk, zie partClear); vereniging van
   // plaatgebied en verbrede voetafdruk, dus nooit een zelfkruisende omtrek
   const inc = includedParts(); if (inc.length) pts = keepOutlineClear(pts, inc.map(p => p.soup), axis, partClear(kind), { depthAt: scanDepthAt(axis), minClear: partClear(kind, true) });

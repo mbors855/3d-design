@@ -37,6 +37,38 @@ export function editableOutline(points, axis, { push = 0.25 } = {}) {
   return ok(u) ? u : pushOutline(pts, axis, push);
 }
 
+// v77: bolle punten van een omtrek afronden tot minstens 'radius' mm (in de projectie langs de as). Rond de pad/het
+// tuber eindigde de omtrek in een scherpe V; de rand van de lepel draaide daar zo snel dat de afgeronde rand door de
+// buitenkant stak (tot 60 snijdende driehoeken). Holle punten (frenulum-uitsparingen) blijven zoals ze zijn.
+export function roundTips(points, basis, { radius = 3.5, span = 1.5, iterations = 60 } = {}) {
+  const n = points.length; if (n < 8) return points;
+  const pts = points.map(p => p.slice());
+  let P = pts.map(basis.project), area = 0;
+  for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  const ccw = area > 0;
+  for (let it = 0; it < iterations; it++) {
+    P = pts.map(basis.project);
+    // buren op ± span mm langs de omtrek
+    const cum = [0]; for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]));
+    const L = cum[n]; let moved = 0;
+    const at = (i, ds) => { let j = i, d = 0; const step = ds > 0 ? 1 : -1; while (d < Math.abs(ds) && Math.abs(j - i) < n / 2) { const k = ((j % n) + n) % n, k2 = (((j + step) % n) + n) % n; d += Math.hypot(P[k2][0] - P[k][0], P[k2][1] - P[k][1]); j += step; } return ((j % n) + n) % n; };
+    const next = pts.map(p => p.slice());
+    for (let i = 0; i < n; i++) {
+      const a = at(i, -span), c = at(i, span), A = P[a], B = P[i], C = P[c];
+      const u = [B[0] - A[0], B[1] - A[1]], v = [C[0] - B[0], C[1] - B[1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
+      if (lu < 1e-6 || lv < 1e-6) continue;
+      const cr = (u[0] * v[1] - u[1] * v[0]) / (lu * lv), dt = (u[0] * v[0] + u[1] * v[1]) / (lu * lv), turn = Math.atan2(cr, dt);
+      if ((ccw ? turn : -turn) <= (lu + lv) / 2 / radius) continue; // hol of al rond genoeg (straal ≥ radius)
+      for (let k = 0; k < 3; k++) next[i][k] = pts[i][k] + 0.5 * ((pts[a][k] + pts[c][k]) / 2 - pts[i][k]);
+      moved++;
+    }
+    for (let i = 0; i < n; i++) pts[i] = next[i];
+    if (!moved) break;
+    void L;
+  }
+  return pts;
+}
+
 // Zelfkruisingen in de projectie langs de as wegnemen: bij elke kruising valt het kleinste van de twee lusjes weg.
 export function untangle(points, basis) {
   const cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);

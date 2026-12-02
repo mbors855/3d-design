@@ -182,7 +182,9 @@ function* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkTh
   for (let i = 0; i < nr; i++) { const v = rim[i], g = gapAt[v]; for (let j = 0; j < 3; j++) A[i * 3 + j] = innerFine ? innerFine[v * 3 + j] : P[v * 3 + j] + rn[i * 3 + j] * g; }
   const { cum, total } = loopArc(A);
   const As = gaussLoop(A, cum, total, 1.0);
-  rn = gaussLoop(rn, cum, total, 2.5, true);
+  // v77: randnormaal over 6 mm gladgemaakt (was 2,5): op de steile pad/tuber draaide hij zo snel dat de afgeronde
+  // randringen door de buitenkant staken (lepel over de steg: 60–240 snijdende driehoeken, nu 0–40)
+  rn = gaussLoop(rn, cum, total, 6, true);
   // kartelige scanrand (traptjes van een intraorale scan) gladstrijken: elk randpunt schuift in het raakvlak naar de
   // gladde lijn (hooguit een paar tiende mm), zolang geen enkele aanliggende driehoek daardoor omklapt. Zo krijgt de
   // wand geen ribbels; het pasvlak verandert alleen in die laatste driehoekjes.
@@ -396,13 +398,19 @@ function finishPatch(raw, ref, lvFn, { smooth = 8, h = 0.4, exact = false, limit
       const st = e / gl / gl; p[i] -= g[0] * st; p[i + 1] -= g[1] * st; p[i + 2] -= g[2] * st;
     }
   }
-  // terug op de afstand: langs de oppervlaknormaal (twee rondes; kleine correcties, dus geen omklappen)
+  // terug op de afstand (twee rondes bij 'exact'). v77: langs de richting vanaf het dichtstbijzijnde scanpunt, niet
+  // langs de hoeknormaal: in een holle plooi heeft het afstandsoppervlak een knik; het gladmaken trok de punten erin en
+  // langs de (gemiddelde) normaal terugduwen liet ze over elkaar heen schuiven (lepel: tot 250 snijdende driehoeken
+  // bij de pad). Vanaf het eigen scanpunt blijft elk punt aan zijn kant van de knik.
   for (let pass = 0; pass < (exact ? 2 : 1); pass++) {
     vertexNormalsInto(p, mesh.indices, nrm);
     for (let v = 0; v < n; v++) {
       const i = v * 3, d = bvh.closest(p[i], p[i + 1], p[i + 2], lvMax + 1); if (d === Infinity) continue;
       const lv = lvFn(bvh.face), t = d < lv ? lv - d : exact && d > lv + 0.005 ? lv - d : 0;
-      if (t) { p[i] += nrm[i] * t; p[i + 1] += nrm[i + 1] * t; p[i + 2] += nrm[i + 2] * t; }
+      if (!t) continue;
+      const cp = bvh.point, gx = p[i] - cp[0], gy = p[i + 1] - cp[1], gz = p[i + 2] - cp[2], gl = Math.hypot(gx, gy, gz);
+      if (gl > 0.05 && gx * nrm[i] + gy * nrm[i + 1] + gz * nrm[i + 2] > 0) { p[i] = cp[0] + gx / gl * lv; p[i + 1] = cp[1] + gy / gl * lv; p[i + 2] = cp[2] + gz / gl * lv; }
+      else { p[i] += nrm[i] * t; p[i + 1] += nrm[i + 1] * t; p[i + 2] += nrm[i + 2] * t; }
     }
   }
   const out = { positions: p, indices: mesh.indices };

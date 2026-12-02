@@ -215,7 +215,7 @@ function edt2(src, W, H) {
  */
 export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, opts = {} }, report = {}) {
   const { over = 1, papilla = 1, juga = 1, fullness = 0, h = 0.25, blend = 1.8, thick = 1.5, due = () => false,
-    skirt = { md: 0.55, lab: 0.22, pal: 1.1, mdMax: 3, labMax: 2.2, palMax: 4.2 } } = opts;
+    skirt = { md: 0.55, lab: 0.22, pal: 0.45, mdMax: 3, labMax: 2.2, palMax: 1.4 } } = opts;
   const t0 = performance.now();
   if (!teeth.length) throw Error('Geen elementen.');
   const { O, X, Y, N } = frame;

@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 77: natuurlijke palatinale vorm, gladde kap ook in de prothese, lepelrand zonder snijdende driehoeken
+
+**Palatinaal en linguaal zoals een kopie-prothese** (`js/gingiva.js`): onder de hals liep het tandvlees palatinaal als een 'rok' tot 4,2 mm breed door en daalde dan loodrecht naar het verhemelte — een dikke wal met een rechte binnenwand (bij de premolaren tot 10 mm dik). Nu daalt het tandvlees direct onder de palatinale hals naar de basis (rok hooguit 1,4 mm) en loopt de basis als een gelijkmatige laag van ± 2,5 mm het verhemelte in; in doorsnede valt het nu vrijwel samen met de kopie-prothese van het voorbeeld. Meer tongruimte; de prothesen worden 4–8 % lichter.
+
+**Overkappingsprothese over een steg**: de gladde, afgeronde kap (v75) nu ook in de prothese zelf. Daar zat nog de prismakap met een verticale wand vol streepjes linguaal achter het front.
+
+**Plaatranden zonder snijdende driehoeken**
+- Automatische omtrek: eerst gelijkmatig herbemonsteren (rond pad en tuber lagen de punten 3–10 mm uit elkaar, zodat het gladstrijken daar niets deed: een scherpe V), en bolle punten minstens 3,5 mm rond (`roundTips`); holle uitsparingen (frenula) blijven.
+- Schaal (`js/shell.js`): de randnormaal wordt over 6 mm gladgemaakt in plaats van 2,5 mm; op de steile pad draaide hij zo snel dat de afgeronde randringen door de buitenkant staken. Terugleggen op de afstand gaat vanaf het eigen scanpunt (geen punten meer die in een holle plooi over elkaar schuiven).
+
+| Snijdende driehoekparen | v76 | v77 |
+|---|---|---|
+| Lepel over de steg (A, B2, B3) | 165 · 161 · 180 | 0 · 0 · 0 |
+| Lepel zonder steg, demo onderkaak | 114 · 107 | 0 · 0 |
+| Lepel langs de scanrand | 158 | 32 |
+| Beetplaat met handvat | 91 | 0 |
+| Prothesen (monoblock) | 0–2 | 0–2 |
+
 ### Nieuw in 76: opstelling in verhouding met de kaak, en niet meer bevriezen
 
 Gemeld: *"De elementen moeten in verhouding staan met de kaak en de situatie. Stl file lukte niet en de scan bevroor."*

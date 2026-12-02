@@ -1208,4 +1208,26 @@ await test('v76 tandmaat: kleine kaak kleiner en zonder 7-en, grote kaak met 7-e
     }
   }
 });
+// ---------- v77: omtrek met ronde bolle punten, holle uitsparingen blijven ----------
+await test('v77 omtrek: scherpe V (pad) wordt ≥ 3,5 mm rond, frenulum-uitsparing blijft', async () => {
+  const { roundTips } = await import(J + 'contour.js'), { axisBasis, resampleLoop } = await import(J + 'trim.js');
+  const b = axisBasis([0, 0, 1]);
+  // U-vormige omtrek met een spitse punt onderaan (0, -20) en een smalle inkeping bovenaan (frenulum, 3 mm diep)
+  const raw = [];
+  for (let a = 0; a <= 180; a += 3) { const t = a * Math.PI / 180; raw.push([25 * Math.cos(t), 10 + 15 * Math.sin(t), 0]); }
+  raw.push([-25, 10, 0], [-12, -20, 0], [0, -6, 0], [12, -20, 0], [25, 10, 0]); // twee spitse V's en daartussen een bocht naar binnen
+  const pts = resampleLoop(raw, 0.6), out = resampleLoop(roundTips(pts, b, { radius: 3.5 }), 0.6), P = out.map(b.project), n = P.length;
+  // kleinste bolle kromtestraal (over ± 1,5 mm)
+  let area = 0; for (let i = 0; i < n; i++) area += P[i][0] * P[(i + 1) % n][1] - P[(i + 1) % n][0] * P[i][1];
+  let minR = Infinity;
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 3 + n) % n], c = P[(i + 3) % n], B = P[i], u = [B[0] - a[0], B[1] - a[1]], v = [c[0] - B[0], c[1] - B[1]];
+    const turn = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * Math.sign(area);
+    if (turn > 1e-3) minR = Math.min(minR, (Math.hypot(...u) + Math.hypot(...v)) / 2 / turn);
+  }
+  assert.ok(minR >= 3.0, `bolle straal ${minR.toFixed(2)} mm`);
+  // de holle bocht naar binnen (0, -6) blijft waar hij was (± 0,6 mm)
+  const dIn = Math.min(...out.map(p => Math.hypot(p[0], p[1] + 6)));
+  assert.ok(dIn < 0.6, `holle bocht verschoven: ${dIn.toFixed(2)} mm`);
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
