@@ -94,6 +94,8 @@ for (const c of cases) {
   const r = res.result[c.work === 'beetplaat' ? 'beet' : c.work === 'lepel' ? 'lepel' : 'basis'];
   console.log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
   if (res.parts.length) console.log('  onderdelen:', JSON.stringify(res.parts));
+  if (process.env.DUMP) { const d = await page.evaluate(() => window.__teethDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__teeth.json`, JSON.stringify(d)); }
+  { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) console.log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
   if (errors.length) console.log('  FOUTEN:', errors.slice(0, 5).join(' || '));
   if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.slice(0, 8).join(' || ').slice(0, 1500));
   await ctx.close();

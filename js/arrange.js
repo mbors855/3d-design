@@ -2,6 +2,8 @@
 // aansluiten (approximale contacten) en herschikken terwijl er één element of een groep wordt versleept.
 // Werkt op three.js-objecten (elementen) in wereldcoördinaten van hun groep; frame = { O, X, Y, N }.
 import * as THREE from 'three';
+import { weld } from './mesh.js';
+import { signedDistanceTo } from './gingiva.js';
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -170,4 +172,129 @@ export function rotateLocal(obj, axis, deg) {
   const a = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[axis];
   obj.quaternion.multiply(_q.setFromAxisAngle(_v.set(...a), deg * Math.PI / 180));
   obj.updateMatrix(); obj.updateMatrixWorld();
+}
+
+// ---------- v78: approximale contacten met de echte kronen, voor alle tandvormen ----------
+// De opstelling legt elementen langs de boog op hun mesiodistale breedte; op een gebogen boog en met de echte
+// kroonvorm drongen buren tot 1 mm in elkaar (15↔16), en losse elementen pasten dan niet zonder slijpen in de
+// sockets. Hier wordt per paar de werkelijke kleinste afstand tussen de kronen gemeten (getekend: negatief =
+// indringing) en schuift het element (met alles distaal ervan) langs de boog tot die gelijk is aan −overlap:
+// een kleine contactvlakte (na het samenvoegen geen spleet en geen punt-contact), geen diepe overlap.
+const CONTACT = new WeakMap();
+function contactData(obj) {
+  const soup = obj.userData?.soup; if (!soup) return null;
+  let c = CONTACT.get(soup); if (c) return c;
+  const m = weld(soup, 1e-5), P = m.positions, pts = [];
+  for (let i = 0; i < P.length; i += 3) if (P[i + 1] > 0.2) pts.push(P[i], P[i + 1], P[i + 2]); // kroon: lokaal boven de hals
+  c = { sd: signedDistanceTo(soup), pts: Float32Array.from(pts) };
+  CONTACT.set(soup, c); return c;
+}
+const _ma = new THREE.Matrix4(), _mi = new THREE.Matrix4();
+/**
+ * v78: kroonpunten die toch wegvallen tellen niet mee voor het contact — bij een prothese over een steg wordt het
+ * element ingekort waar de steg zit (soms tot halverwege de kroon); het contact moet dan op het deel dat overblijft.
+ * exclude = { sd: getekende afstand tot de uitsparing (negatief erin, met .box), world: matrixWorld van de groep, margin }.
+ * Alleen punten meer dan 0,03 mm in de uitsparing vallen weg (margin −0,03): een punt dat blijft en in de buurman steekt,
+ * steekt ook in de ingekorte buurman — indringing wordt dus exact gemeten, een spleet hooguit iets te klein (veilig).
+ * Geeft per element een masker (1 = overslaan); elementen zonder weggevallen punten ontbreken.
+ */
+export function contactMasks(items, exclude) {
+  const out = new Map(); if (!exclude?.sd) return out;
+  const W = exclude.world ?? new THREE.Matrix4(), M = new THREE.Matrix4(), [lo, hi] = exclude.sd.box, mg = exclude.margin ?? -0.03;
+  for (const o of items) {
+    const c = contactData(o); if (!c) continue;
+    o.updateMatrix(); M.multiplyMatrices(W, o.matrix);
+    const e = M.elements, s = c.pts, mask = new Uint8Array(s.length / 3); let any = 0;
+    for (let i = 0, j = 0; i < s.length; i += 3, j++) {
+      const x = e[0] * s[i] + e[4] * s[i + 1] + e[8] * s[i + 2] + e[12], y = e[1] * s[i] + e[5] * s[i + 1] + e[9] * s[i + 2] + e[13], z = e[2] * s[i] + e[6] * s[i + 1] + e[10] * s[i + 2] + e[14];
+      if (x < lo[0] - mg || y < lo[1] - mg || z < lo[2] - mg || x > hi[0] + mg || y > hi[1] + mg || z > hi[2] + mg) continue;
+      if (exclude.sd(x, y, z) < mg) { mask[j] = 1; any++; }
+    }
+    if (any) out.set(o, mask);
+  }
+  return out;
+}
+/** Kleinste getekende afstand tussen de kronen van A en B (mm; negatief = indringing; Infinity = verder dan bound). */
+export function crownDistance(A, B, bound = 6, masks = null) {
+  A.updateMatrix(); B.updateMatrix();
+  let best = Infinity;
+  for (const [P, Q] of [[A, B], [B, A]]) {
+    const cp = contactData(P), cq = contactData(Q); if (!cp || !cq) return Infinity;
+    _mi.copy(Q.matrix).invert(); _ma.multiplyMatrices(_mi, P.matrix);
+    const e = _ma.elements, [lo, hi] = cq.sd.box, s = cp.pts, b = Math.min(bound, best === Infinity ? bound : Math.max(0.5, best + 0.5)), mk = masks?.get(P);
+    for (let i = 0; i < s.length; i += 3) {
+      if (mk && mk[i / 3]) continue;
+      const x = e[0] * s[i] + e[4] * s[i + 1] + e[8] * s[i + 2] + e[12], y = e[1] * s[i] + e[5] * s[i + 1] + e[9] * s[i + 2] + e[13], z = e[2] * s[i] + e[6] * s[i + 1] + e[10] * s[i + 2] + e[14];
+      if (x < lo[0] - b || y < lo[1] - b || z < lo[2] - b || x > hi[0] + b || y > hi[1] + b || z > hi[2] + b) continue;
+      const d = cq.sd(x, y, z, b); if (d < best) best = d;
+    }
+  }
+  return best;
+}
+/**
+ * Aansluiten op de echte kronen. items: elementen van één kaak (three-objecten met userData.soup, lokaal: y = lengteas).
+ * Vanaf de middellijn naar buiten; het middelste paar schuift symmetrisch. Geeft { pairs: [{ a, b, before, after }] }.
+ * overlap: gewenste indringing in het contactpunt (mm). due(): true = even de beurt teruggeven (async-variant via onPair).
+ */
+export function contactPack(row, items, { overlap = 0.05, midShift = 0, maxIter = 10, tol = 0.015, maxShift = 3, exclude = null } = {}) {
+  const info = items.map(o => ({ o, s: rowState(row, o).s })).sort((a, b) => a.s - b.s), n = info.length, out = { pairs: [] };
+  if (n < 2) return out;
+  const masks = exclude ? contactMasks(items, exclude) : null, crownDistance_ = (a, b) => crownDistance(a, b, 6, masks);
+  let k = info.findIndex(x => x.s >= midShift); if (k < 0) k = n;
+  const target = -overlap;
+  const shift = (from, dir, ds) => { for (let j = from; dir > 0 ? j < n : j >= 0; j += dir) moveAlong(row, info[j].o, rowState(row, info[j].o).s + ds); };
+  const fdi = o => o.userData?.fdi;
+  // één paar oplossen: f(ds) = afstand na verschuiven; secant met begrenzing
+  const solve = (a, b, apply) => {
+    const before = crownDistance_(a, b); let d = before, total = 0;
+    if (!Number.isFinite(d)) { out.pairs.push({ a: fdi(a), b: fdi(b), before, after: d }); return; }
+    let prevDs = null, prevD = null;
+    for (let it = 0; it < maxIter && Math.abs(d - target) > tol; it++) {
+      let ds = target - d; // eerste schatting: afstand verandert ± even hard als de verschuiving
+      if (prevDs !== null && Math.abs(d - prevD) > 1e-4) ds = (target - d) * prevDs / (d - prevD); // secant
+      ds = Math.max(-1.5, Math.min(1.5, ds));
+      if (Math.abs(total + ds) > maxShift) break;
+      apply(ds); total += ds; prevDs = ds; prevD = d; d = crownDistance_(a, b);
+      if (!Number.isFinite(d)) { apply(-ds); total -= ds; d = prevD; break; }
+    }
+    out.pairs.push({ a: fdi(a), b: fdi(b), before, after: d, shift: total });
+  };
+  if (k > 0 && k < n) solve(info[k - 1].o, info[k].o, ds => { shift(k, +1, ds / 2); shift(k - 1, -1, -ds / 2); });
+  for (let i = k + 1; i < n; i++) solve(info[i - 1].o, info[i].o, ds => shift(i, +1, ds));
+  for (let i = k - 2; i >= 0; i--) solve(info[i + 1].o, info[i].o, ds => shift(i, -1, -ds));
+  return out;
+}
+
+// Afstand (getekend, buitenwaarts +) van elk element tot de kam (polylijn [[x, y], …] in het boogvlak).
+export function crestOffsets(row, items, crest) {
+  const out = new Map(); if (!crest?.length) return out;
+  for (const o of items) {
+    const st = rowState(row, o), f = row.at(st.s), [x, y] = row.to2D(o.position.toArray());
+    let best = Infinity, q = null;
+    for (let i = 1; i < crest.length; i++) {
+      const A = crest[i - 1], B = crest[i], dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L)), px = A[0] + t * dx, py = A[1] + t * dy, d = (x - px) ** 2 + (y - py) ** 2;
+      if (d < best) { best = d; q = [px, py]; }
+    }
+    out.set(o, (x - q[0]) * f.n[0] + (y - q[1]) * f.n[1]);
+  }
+  return out;
+}
+// Na het aansluiten: elk element weer op zijn eigen afstand tot de kam (zoals opgesteld). Schuift een element langs
+// de getrapte boog (front labiaal van de kam, zijdelings erop), dan kwam de eerste premolaar anders in de overgang
+// naar de hoektand terecht (2,6 mm buccaal).
+export function restoreCrestOffsets(row, items, crest, before) {
+  const now = crestOffsets(row, items, crest); let moved = 0;
+  for (const o of items) {
+    const d0 = before.get(o), d1 = now.get(o); if (d0 == null || d1 == null || Math.abs(d0 - d1) < 0.02) continue;
+    const st = rowState(row, o); moveAlong(row, o, st.s, st.d + (d0 - d1)); moved++;
+  }
+  return moved;
+}
+/** contactPack + elk element op zijn afstand tot de kam houden (twee rondes). */
+export function contactPackOnCrest(row, items, crest, opts = {}) {
+  const before = crestOffsets(row, items, crest);
+  let rep = contactPack(row, items, opts);
+  for (let r = 0; r < 2 && crest?.length; r++) { if (!restoreCrestOffsets(row, items, crest, before)) break; rep = contactPack(row, items, opts); }
+  return rep;
 }

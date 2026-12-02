@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 78: contactpunten op de echte kronen
+
+De elementen werden langs de boog op hun mesiodistale breedte gezet. Met de echte kroonvorm op een gebogen boog gaf dat **spleten tot 1 mm** in het front (hoektand–premolaar) en **indringing tot 1 mm** tussen premolaren en molaren (15↔16). Losse elementen pasten dan niet zonder slijpen in de sockets.
+
+- Voor alle tandvormen (`js/arrange.js`: `crownDistance`, `contactPack`): per paar wordt de werkelijke kleinste afstand tussen de kronen gemeten (getekend: negatief = indringing) en schuift het element, met alles distaal ervan, langs de boog tot die klopt. Vanaf de middellijn naar buiten; het middelste paar schuift symmetrisch.
+- **Monoblock**: 0,05 mm in elkaar (na het samenvoegen een kleine contactvlakte, geen spleet en geen puntcontact). **Losse tanden in sockets**: 0,02 mm speling, zodat ze zonder slijpen naast elkaar in de basis passen.
+- Elk element houdt daarbij zijn afstand tot de kam (`restoreCrestOffsets`); anders kwam de eerste premolaar in de overgang naar de hoektand terecht (2,6 mm buccaal, statiekwaarschuwing).
+- Ook na het verslepen van één element en in de tegenkaak.
+- **Over een steg** worden de elementen ingekort waar de steg zit, bij de echte onderkaak tot halverwege de kroon van de snijtanden. Daar zat juist het dichtste punt, dus na het inkorten stonden 31/41 open (0,07 mm bij sockets). Bij het maken van de basis wordt daarom opnieuw aangesloten op het deel van de kroon dat overblijft (`contactMasks`): punten meer dan 0,03 mm in de uitsparing tellen niet mee. Een punt dat blijft en in de buurman steekt, steekt ook in de ingekorte buurman; indringing wordt dus exact gemeten. Nu 0,02 mm, zonder dat de ingekorte elementen elkaar ergens raken.
+- **Elementen.stl bij een monoblock** is nu één gesloten tandboog: eerst de elementen samenvoegen, dan één keer de steg eruit. Dat is precies het tanddeel van de monoblock (1 deel, geen snijdende driehoeken), in plaats van twaalf schillen die elkaar snijden (85–535 paren). *Losse elementen per FDI* blijven los.
+- **Tandmaat**: na het aansluiten werd de rij 1,5–2,7 mm per kant korter dan de ruimte tot het tuber/de pad. Een tweede ronde kiest de maat die precies tot daar reikt (echte bovenkaak 93 → 98 % met 7-en, demobovenkaak 89 → 92 %).
+
+| Echte bovenkaak | v77 | v78 |
+|---|---|---|
+| Grootste indringing tussen buren | 1,13 mm (14↔15) | 0,05 mm |
+| Grootste spleet tussen buren | 1,01 mm (23↔24) | geen |
+| Losse elementen (sockets): snijdende driehoeken tussen buren | 85 | 0 |
+
 ### Nieuw in 77: natuurlijke palatinale vorm, gladde kap ook in de prothese, lepelrand zonder snijdende driehoeken
 
 **Palatinaal en linguaal zoals een kopie-prothese** (`js/gingiva.js`): onder de hals liep het tandvlees palatinaal als een 'rok' tot 4,2 mm breed door en daalde dan loodrecht naar het verhemelte — een dikke wal met een rechte binnenwand (bij de premolaren tot 10 mm dik). Nu daalt het tandvlees direct onder de palatinale hals naar de basis (rok hooguit 1,4 mm) en loopt de basis als een gelijkmatige laag van ± 2,5 mm het verhemelte in; in doorsnede valt het nu vrijwel samen met de kopie-prothese van het voorbeeld. Meer tongruimte; de prothesen worden 4–8 % lichter.

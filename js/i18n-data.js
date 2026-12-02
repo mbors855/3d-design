@@ -1367,4 +1367,8 @@ export default {
   "(tandmaat {0} % in verhouding met de kaak, retromolaire pad vrij; zonder 7-en: te weinig kamlengte)": ["(tooth size {0} % in proportion to the jaw, retromolar pad kept free; without second molars: ridge too short)", "(Zahngröße {0} % im Verhältnis zum Kiefer, retromolares Polster frei; ohne 7er: Kamm zu kurz)"],
   "(tandmaat automatisch {0} % zodat de molaren op de kam passen)": ["(tooth size automatically {0} % so the molars fit on the ridge)", "(Zahngröße automatisch {0} %, damit die Molaren auf den Kamm passen)"],
   "{0}: zelfdoorsnijding wordt gecontroleerd…": ["{0}: checking for self-intersections…", "{0}: Selbstüberschneidung wird geprüft…"],
+  "Contactpunten aansluiten…": ["Fitting the contact points…", "Kontaktpunkte werden angepasst…"],
+  "Tandboog samenvoegen…": ["Merging the tooth arch…", "Zahnbogen wird zusammengefügt…"],
+  "Elementen (tandboog)": ["Teeth (tooth arch)", "Zähne (Zahnbogen)"],
+  "Elementen.stl (alle tanden als één tandboog)": ["Elementen.stl (all teeth as one tooth arch)", "Elementen.stl (alle Zähne als ein Zahnbogen)"],
 };

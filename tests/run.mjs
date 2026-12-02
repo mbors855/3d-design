@@ -1230,4 +1230,56 @@ await test('v77 omtrek: scherpe V (pad) wordt ≥ 3,5 mm rond, frenulum-uitspari
   const dIn = Math.min(...out.map(p => Math.hypot(p[0], p[1] + 6)));
   assert.ok(dIn < 0.6, `holle bocht verschoven: ${dIn.toFixed(2)} mm`);
 });
+// ---------- v78: contactpunten op de echte kronen ----------
+await test('v78 contacten: buren raken elkaar met 0,05 mm (geen spleet van 1 mm, geen indringing van 0,7 mm)', async () => {
+  const THREE = await import('three'), { ArchRow, contactPack, crownDistance, rowState } = await import(J + 'arrange.js');
+  const { soup } = anatomicJaw({ jaw: 'upper' });
+  const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+  const { an } = A.analyseJaw(verticalCaster(soup), frame), arch = A.setupArch(an, { concept: 'gysi' });
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 6), frame, { arch, occlusalHeight: 10, concept: 'gysi' });
+  const objs = placed.map(t => { const o = new THREE.Object3D(); o.position.copy(t.position); o.quaternion.copy(t.quaternion); o.userData = { fdi: t.fdi, soup: t.soup }; o.updateMatrix(); return o; });
+  const row = new ArchRow(frame, arch), byS = () => objs.slice().sort((a, b) => rowState(row, a).s - rowState(row, b).s);
+  const dists = () => { const o = byS(); return o.slice(1).map((b, i) => crownDistance(o[i], b)); };
+  const before = dists();
+  assert.ok(Math.max(...before) > 0.3 || Math.min(...before) < -0.3, 'testopstelling had al exacte contacten: ' + before.map(d => d.toFixed(2)).join(' '));
+  const rep = contactPack(row, objs, { overlap: 0.05 });
+  const after = dists();
+  for (const d of after) assert.ok(d > -0.08 && d < -0.02, 'contact ' + d.toFixed(3) + ' mm (na: ' + after.map(v => v.toFixed(2)).join(' ') + ')');
+  assert.equal(rep.pairs.length, objs.length - 1);
+  // volgorde langs de boog blijft gelijk (niemand springt over een buur)
+  assert.deepEqual(byS().map(o => o.userData.fdi), [16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26]);
+});
+await test('v78 contacten: elk element houdt zijn afstand tot de kam (premolaar niet in de overgang naar de hoektand)', async () => {
+  const THREE = await import('three'), { ArchRow, contactPackOnCrest, crestOffsets, crownDistance, rowState } = await import(J + 'arrange.js');
+  const { soup } = anatomicJaw({ jaw: 'upper' });
+  const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+  const { an } = A.analyseJaw(verticalCaster(soup), frame), arch = A.setupArch(an, { concept: 'gysi' }), crest = A.crestArch(an).points;
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 6), frame, { arch, occlusalHeight: 10, concept: 'gysi' });
+  const objs = placed.map(t => { const o = new THREE.Object3D(); o.position.copy(t.position); o.quaternion.copy(t.quaternion); o.userData = { fdi: t.fdi, soup: t.soup }; o.updateMatrix(); return o; });
+  const row = new ArchRow(frame, arch), before = crestOffsets(row, objs, crest);
+  contactPackOnCrest(row, objs, crest, { overlap: 0.05 });
+  const after = crestOffsets(row, objs, crest);
+  for (const o of objs) assert.ok(Math.abs(after.get(o) - before.get(o)) < 0.15, `${o.userData.fdi}: ${before.get(o).toFixed(2)} → ${after.get(o).toFixed(2)} mm van de kam`);
+  const o = objs.slice().sort((a, b) => rowState(row, a).s - rowState(row, b).s);
+  for (let i = 1; i < o.length; i++) { const d = crownDistance(o[i - 1], o[i]); assert.ok(d > -0.1 && d < 0, `contact ${o[i - 1].userData.fdi}/${o[i].userData.fdi} ${d.toFixed(3)}`); }
+});
+await test('v78 contacten over een steg: alleen het deel van de kroon dat na het inkorten overblijft telt', async () => {
+  // twee kegelstompen (onder breder: het dichtste punt zit bij de hals), een 'steg' die de onderste helft wegneemt
+  const THREE = await import('three'), { ArchRow, contactPack, contactMasks, crownDistance } = await import(J + 'arrange.js'), { signedDistanceTo } = await import(J + 'gingiva.js');
+  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1] }, row = new ArchRow(frame, t => [40 * t, 0]);
+  const soupOf = g => Float32Array.from(g.toNonIndexed().attributes.position.array);
+  const tooth = (x, fdi) => { const g = new THREE.CylinderGeometry(3, 3.5, 8, 64, 40); g.translate(0, 4, 0); const o = new THREE.Object3D(); o.position.set(x, 0, 0); o.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); o.userData = { fdi, soup: soupOf(g) }; o.updateMatrix(); return o; };
+  const relief = new THREE.BoxGeometry(30, 12, 6); relief.translate(0, 0, 1); // wereld z −2 … 4: onderste helft van de kronen
+  const exclude = { sd: signedDistanceTo(soupOf(relief)) };
+  const pair = () => [tooth(-3.6, 11), tooth(3.6, 21)];
+  const [a, b] = pair(); contactPack(row, [a, b], { overlap: -0.02 });
+  const m0 = contactMasks([a, b], exclude);
+  assert.equal(m0.size, 2, 'beide kronen deels in de uitsparing');
+  assert.ok(Math.abs(crownDistance(a, b) - 0.02) < 0.015, 'zonder uitsparing: contact bij de hals ' + crownDistance(a, b).toFixed(3));
+  assert.ok(crownDistance(a, b, 6, m0) > 0.3, 'wat overblijft staat dan open: ' + crownDistance(a, b, 6, m0).toFixed(3));
+  const [c, d] = pair(), rep = contactPack(row, [c, d], { overlap: -0.02, exclude });
+  const m1 = contactMasks([c, d], exclude), kept = crownDistance(c, d, 6, m1);
+  assert.ok(kept > 0.005 && kept < 0.035, 'met uitsparing: 0,02 mm tussen wat overblijft, niet ' + kept.toFixed(3) + ' ' + JSON.stringify(rep.pairs));
+  assert.ok(crownDistance(c, d) < 0, 'in de uitsparing mogen ze elkaar raken (dat deel valt weg)');
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

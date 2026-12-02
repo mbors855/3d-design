@@ -2,7 +2,7 @@
 // slepen met de vinger terwijl de rij zich aanpast, naast elkaar zetten, morphen, draaien, live contactkleuren,
 // virtuele articulator en inslijpen (automatisch en handmatig).
 import * as THREE from 'three';
-import { ArchRow, rowState, extents, moveAlong, packRow, groupOf, morph, rotateLocal } from './arrange.js';
+import { ArchRow, rowState, extents, moveAlong, packRow, contactPack, crestOffsets, restoreCrestOffsets, groupOf, morph, rotateLocal } from './arrange.js';
 import { contactsFor, clearContacts, contactSummary } from './contacts.js';
 import { articulatorPoints, mandiblePose, excursionPoses, ARTICULATOR_DEFAULTS } from './articulator.js';
 import { grindStep, brush, geometrySnapshot, restoreGeometry } from './grind.js';
@@ -128,6 +128,7 @@ export function initSetupTools(ctx) {
     }, null);
     for (const t of placed) { const m = makeToothMesh(t, ctx.toothMaterial()); m.userData.opp = true; viewer.groups.oppTeeth.add(m); S.opp.push(m); }
     packRow(r.opp, S.opp, { midShift: S.midShift.opp });
+    contactPack(r.opp, S.opp, { midShift: S.midShift.opp }); // v78: contacten met de echte kronen
     occludeSets(S.opp, S.teeth, new THREE.Vector3(...f.N), num('occlClearance'));
     S.oppInitial = snapshot(S.opp);
     ctx.invalidate(); renderLists(); ctx.layers?.();
@@ -226,7 +227,7 @@ export function initSetupTools(ctx) {
     if (!d.moved) { ctx.dropHistory(); tap(d.hit); return; }
     if (!d.rotate && S.repack && d.mode === 'row') {
       const r = rows()[d.set];
-      if (d.members.length === 1) packRow(r, teethOf(d.set), { midShift: S.midShift[d.set] });
+      if (d.members.length === 1) { packRow(r, teethOf(d.set), { midShift: S.midShift[d.set] }); contactPack(r, teethOf(d.set), { midShift: S.midShift[d.set] }); } // v78: daarna exact op de kronen
       else { packRow(r, teethOf(d.set), { fixed: new Set(d.members) }); updateMidShift(d.set); }
     }
     if (S.liveContacts) refreshContacts();
@@ -538,6 +539,19 @@ export function initSetupTools(ctx) {
     handleTap, select, expand, refreshContacts, clearContacts: () => { clearContacts(allTeeth()); viewer.render(); },
     snapshot, applySnapshot, buildOpp, clearOpp, rows, renderLists, centric, refreshLibraryOptions, setOf,
     allTeeth, librarySetting, makeToothMesh, occludeSets, packMain: () => packRow(rows().main, S.teeth, { midShift: S.midShift.main }),
+    // v78: aansluiten op de echte kronen (alle tandvormen): buren raken elkaar met 0,05 mm, geen diepe overlap of spleet
+    // distaal einde van de rij per kant (booglengte vanaf de middellijn, mm): [rechts, links]
+    dentitionEnds: () => { const row = rows().main, e = S.teeth.map(t => extents(row, t)); return [Math.max(0, ...e.map(x => -(x.s + x.lo))), Math.max(0, ...e.map(x => x.s + x.hi))]; },
+    contactMain: async (overlap = 0.05, crest = null, exclude = null) => { // rondes met tussendoor de beurt aan de pagina
+      const row = rows().main, opts = { midShift: S.midShift.main, overlap, exclude }, before = crestOffsets(row, S.teeth, crest);
+      let rep = contactPack(row, S.teeth, opts);
+      for (let r = 0; r < 2 && crest?.length; r++) {
+        await new Promise(res => setTimeout(res, 0));
+        if (!restoreCrestOffsets(row, S.teeth, crest, before)) break;
+        rep = contactPack(row, S.teeth, opts);
+      }
+      return rep;
+    },
     resetRows: () => { S.rowCache = null; S.midShift = { main: 0, opp: 0 }; },
     onStep: id => { if (id !== 'opstelling') { if (anim) play(); centric(); if (S.mode === 'grind') { ctx.setMode('orbit'); $('grindManual')?.setAttribute('aria-pressed', 'false'); } S.placeFdi = null; } renderLists(); },
   };
