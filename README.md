@@ -18,6 +18,20 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 80: occlusievlak op de juiste hoogte als de plooi niet gescand is, robuuste terugval en sockets op een echte scan
+
+Getoetst aan de kopieprothese (Dental Wings) die bij de echte bovenkaak hoort: de bovenkaak is de binnenkant van die prothese. In v79 stonden de elementen 3,5–3,8 mm te hoog.
+
+| Echte bovenkaak (z, mm) | Kopieprothese | v79 | v80 |
+|---|---|---|---|
+| Snijrand 11/21 | 10,7 | 14,5 | 10,5 |
+| Molaren links / rechts (hoogste knobbel) | 11,4 / 10,2 | 15,1 / 13,7 | 9,9 / 8,4 |
+| Occlusievlak volgens plooiregel (voor / achter, boven de kam) | — | 15,9 / 13,1 | 11,9 / 7,5 |
+
+- **Plooiregel** (`js/anatomy.js`: `occlusalPlaneRule`). De regel rekent vanaf de diepste plooi: BK 22 mm voor en 18 mm bij het tuber, OK 18 mm. Bij deze scan houdt de scan op bij de rand van de oude prothese: een opgekrulde rand 2,6–6,9 mm onder de kam, en de echte plooi zit dieper. De rand werd als plooi gelezen, dus kwam het occlusievlak 4 mm te hoog. Een plooi telt nu alleen als de wand erna minstens 2 mm stijgt én nog minstens 3 mm doorloopt, of als ze minstens 7 mm onder de kam ligt. Anders geldt: minstens zo diep als de scan en minstens de randdiepte van een functionele afdruk (BK 10 mm, OK 7 mm onder de kam; mediaan over de kaak). De opstellingstekst meldt het: *plooi niet gescand: 10 mm onder de kam aangenomen*. Bij een gescande plooi (de demokaken) verandert er niets.
+- **Losse eilandjes in het weefsel** (`js/mesh.js`: `dropTissueIslands`). Met de lagere opstelling stak een wortelstompje van 17 dieper in de kaak dan het weefselblok. Na het wegsnijden bleef het als los eilandje over: de monoblock telde 2 delen en viel terug op de band. Delen die (bijna) helemaal aan de weefselkant van de scan liggen, vallen nu weg. Een los element boven de basis blijft een fout die gemeld wordt.
+- **Diep weefselblok als iso-oppervlak.** De terugval (band) en de basis met sockets gebruikten een blok van 8 mm als normaal-offset. Dat sneed zichzelf op de echte bovenkaak 94.628 keer; als iso-oppervlak nog 208 keer, en het is sneller. De terugval gaf daar 11.507 niet-manifold randen, nu 5. **Sockets op de echte bovenkaak**, voor het eerst getest: basis gesloten, 1 deel, 0 snijdende paren; 14 losse elementen zonder overlap.
+
 ### Nieuw in 79: prothesebasis zonder plooi in de omslagplooi, gaten in de scan netjes dicht
 
 De monoblock van de echte bovenkaak had **1.473 elkaar snijdende driehoekparen**. Ze kwamen uit de basisschil (1.172), niet uit het tandvlees of de elementen, en hadden twee oorzaken.

@@ -249,18 +249,33 @@ export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, ga
  * Hoogtes langs N vanaf het boogvlak (frame), zodat ze direct bruikbaar zijn als 'kam → occlusievlak'.
  * Geeft { front, back, at(s, sMax), notes[] }.
  */
-export function occlusalPlaneRule(an, { upperFront = 22, upperBack = 18, lowerFront = 18, padFraction = 2 / 3 } = {}) {
+export const FOLD_RULE_DEPTH = { upper: 10, lower: 7 };
+export function occlusalPlaneRule(an, { upperFront = 22, upperBack = 18, lowerFront = 18, padFraction = 2 / 3, assumedDepth = null } = {}) {
   const upper = an.frame.jaw === 'upper', notes = [];
+  // v80: de plooi telt alleen als ze echt gescand is: na het dal stijgt de wand (lip/wang) ≥ 2 mm en loopt nog ≥ 3 mm
+  // door, of de plooi ligt ≥ 7 mm onder de kam. Bij een opgekrulde scanrand (binnenkant van een oude prothese, kopieprothese) of een scan die bij de plooi
+  // ophoudt is het 'dal' de scanrand: die ligt ondieper dan de echte plooi, dus kwam het occlusievlak te hoog
+  // (echte bovenkaak: 15,9 mm boven de kam, de kopieprothese 11). Dan geldt: minstens zo diep als de scan, en
+  // minstens de aangenomen plooidiepte (randdiepte van een functionele afdruk: BK ± 10 mm, OK ± 7 mm onder de kam).
+  const depth0 = assumedDepth ?? FOLD_RULE_DEPTH[upper ? 'upper' : 'lower'];
   const fold = sel => {
-    const v = an.profiles.filter(p => !p.missing && p.buccal?.pts?.length && sel(Math.abs(p.t))).map(p => ({ h: (p.buccal.sulcus ?? p.buccal.pts.at(-1)).h, edge: p.buccal.edge }));
+    const v = an.profiles.filter(p => !p.missing && p.buccal?.pts?.length && sel(Math.abs(p.t))).map(p => {
+      const bu = p.buccal, s = bu.sulcus ?? bu.pts.at(-1), after = bu.pts.slice(Math.max(0, bu.pts.indexOf(s)));
+      const beyond = bu.pts.at(-1).d - s.d, rise = Math.max(...after.map(q => q.h)) - s.h;
+      const scanned = !bu.edge && rise >= 2 && (beyond >= 3 || p.h - s.h >= 7); // een diepe plooi met korte wand telt ook
+      return { h: scanned ? s.h : Math.min(s.h, p.h - depth0), scanned };
+    });
     if (!v.length) return null;
-    const hs = v.map(x => x.h).sort((a, b) => a - b);
-    // diepste plooi: BK ligt de plooi 'boven' de kam (kleinere h), OK eronder (ook kleinere h) → laag kwartiel
-    return { h: hs[Math.floor(hs.length * 0.25)], edge: v.filter(x => x.edge).length > v.length / 2 };
+    // diepste plooi: BK ligt de plooi 'boven' de kam (kleinere h), OK eronder (ook kleinere h) → laag kwartiel van de
+    // gescande profielen (een ongescand stukje, bv. bij een frenulum, telt dan niet mee). Is de plooi grotendeels niet
+    // gescand: de mediaan van de aangenomen plooi; het lage kwartiel zou de laagste kam (één kant van een scheve kaak)
+    // kiezen en het occlusievlak daar te laag leggen (echte bovenkaak: molaren 2,4 mm lager dan de kopieprothese).
+    const sc = v.filter(x => x.scanned), pick = (a, q) => { const s2 = a.map(x => x.h).sort((x, y) => x - y); return s2[Math.floor(s2.length * q)]; };
+    return sc.length > v.length / 2 ? { h: pick(sc, 0.25), edge: false } : { h: pick(v, 0.5), edge: true };
   };
   const ff = fold(t => t < 0.3), fb = fold(t => t > 0.7);
   if (!ff) return null;
-  if (ff.edge || fb?.edge) notes.push('plooi niet volledig gescand: scanrand gebruikt');
+  if (ff.edge || fb?.edge) notes.push(`plooi niet gescand: ${String(depth0).replace('.', ',')} mm onder de kam aangenomen`);
   // de plooi ligt aan de andere kant van de kam dan het occlusievlak: hoogte = plooihoogte + regelafstand
   const front = ff.h + (upper ? upperFront : lowerFront);
   let back;

@@ -1324,4 +1324,31 @@ await test('v79 basisschil: rand onderin een overhangende omslagplooi geeft geen
   assert.equal(si.pairs, 0, si.pairs + ' snijdende driehoekparen (plooi bij de rand)');
   const q = quality(weld(out, 1e-6)); assert.equal(q.open, 0); assert.equal(q.nonManifold, 0);
 });
+// ---------- v80 ----------
+await test('v80 plooiregel: een opgekrulde scanrand is geen plooi (aangenomen 10 mm), een gescande plooi wel', async () => {
+  // profielen van een bovenkaak: kam op h = 0; buccaal 0,4 mm-stappen
+  const prof = (t, hs) => ({ t, missing: false, h: 0, buccal: (() => { const pts = hs.map((h, i) => ({ d: 0.4 * (i + 1), h, p: [0, 0, h] })); let iMin = 0; pts.forEach((q, i) => { if (q.h < pts[iMin].h) iMin = i; }); return { pts, sulcus: pts[iMin], edge: false }; })() });
+  // opgekrulde rand van een oude prothese: 4 mm dalen tot −3, daarna 1,2 mm verder 2 mm omhoog en de scan houdt op
+  const curl = [...Array(10)].map((_, i) => -0.3 * (i + 1)).concat([-2.2, -1.5, -1.0]);
+  // echte omslagplooi: tot −8 op 6 mm, daarna loopt de lipwand nog 4 mm door en stijgt 6 mm
+  const fold = [...Array(15)].map((_, i) => -8 * (i + 1) / 15).concat([...Array(10)].map((_, i) => -8 + 0.6 * (i + 1)));
+  const mk = hs => ({ frame: { jaw: 'upper' }, ends: [], profiles: [-0.9, -0.8, -0.2, -0.1, 0, 0.1, 0.2, 0.8, 0.9].map(t => prof(t, hs)) });
+  const a = A.occlusalPlaneRule(mk(curl));
+  assert.ok(Math.abs(a.front - 12) < 1e-6, 'voor ' + a.front + ' (verwacht 0 − 10 + 22)');
+  assert.ok(Math.abs(a.back - 8) < 1e-6, 'achter ' + a.back);
+  assert.ok(a.notes.some(n => n.includes('niet gescand')), JSON.stringify(a.notes));
+  const b = A.occlusalPlaneRule(mk(fold));
+  assert.ok(Math.abs(b.front - 14) < 1e-6, 'voor ' + b.front + ' (verwacht −8 + 22)');
+  assert.equal(b.notes.length, 0);
+});
+await test('v80 losse eilandjes aan de weefselkant vallen weg, een los element erboven niet', async () => {
+  const { dropTissueIslands, weld, quality } = await import(J + 'mesh.js');
+  const box = (lo, hi) => { const g = []; const c = (x, y, z) => [x ? hi[0] : lo[0], y ? hi[1] : lo[1], z ? hi[2] : lo[2]];
+    const quads = [[[0,0,0],[0,1,0],[1,1,0],[1,0,0]], [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], [[0,1,0],[0,1,1],[1,1,1],[1,1,0]], [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], [[1,0,0],[1,1,0],[1,1,1],[1,0,1]]];
+    for (const q of quads) { const [a, b, cc, d] = q.map(v => c(...v)); g.push(...a, ...b, ...cc, ...a, ...cc, ...d); } return g; };
+  const soup = Float32Array.from([...box([-10, -10, 0], [10, 10, 3]), ...box([-2, -2, -5], [0, 0, -4]), ...box([3, 3, 6], [5, 5, 7])]);
+  const r = dropTissueIslands(soup, (x, y, z) => z, 1);
+  assert.equal(r.dropped, 1);
+  assert.equal(quality(weld(r.soup, 1e-6)).components, 2, 'plaat + los element boven de plaat blijven');
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

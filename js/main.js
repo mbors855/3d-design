@@ -5,7 +5,7 @@ import { initHandleTools } from './steps/handle-tools.js';
 import * as THREE from 'three';
 import { Viewer, makePolyline, makeDots, makeMesh, COLORS } from './viewer.js';
 import { parseSTL, writeSTL, soupBounds, toBase64, fromBase64, concatSoups } from './stl.js';
-import { fitReport, weld, quality, repair, toSoup, flipSoup, applyMatrixToSoup, boundaryLoops, loopLength } from './mesh.js';
+import { fitReport, weld, quality, repair, toSoup, flipSoup, applyMatrixToSoup, boundaryLoops, loopLength, dropTissueIslands } from './mesh.js';
 import { shell, shellAsync } from './shell.js';
 import { selfIntersections } from './meshcheck.js';
 import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
@@ -907,7 +907,9 @@ for (const id of ['lepelPart', 'beetPart', 'basisPart']) $(id).addEventListener(
 function tissueMakers(kind, reverse, { deep = false } = {}) {
   const s = S.contours.get(kind); if (!s?.closed) return [];
   const src = scanForPlates(), memo = [];
-  const makers = (deep ? [[1.5, 8, 'normal'], [1, 4, 'normal'], [0.6, 2.5, 'normal']] : [[1.5, 2.5, 'iso'], [1, 1.5, 'iso'], [0.6, 2.5, 'normal']]).map(([margin, wall, method], i) => async () => {
+  // v80: ook het diepe blok als iso-oppervlak: het normaal-offset-blok van 8 mm sneed zichzelf op de echte bovenkaak
+  // 94.628 keer (iso: 208, en sneller); de terugval van de prothese en de basis met sockets werden daar onbruikbaar.
+  const makers = (deep ? [[1.5, 8, 'iso'], [1, 4, 'iso'], [0.6, 2.5, 'normal']] : [[1.5, 2.5, 'iso'], [1, 1.5, 'iso'], [0.6, 2.5, 'normal']]).map(([margin, wall, method], i) => async () => {
     if (memo[i]) return memo[i];
     if (i) await tick('Weefselblok opnieuw proberen…');
     const wide = s.edge ? trimByEdge(src, { inset: 0, splitAt: S.designedFrom ?? null }).soup : trimByOutline(src, s.points, s.axis, { margin }).soup;
@@ -1400,13 +1402,17 @@ async function buildBasis() {
       // v74: een paar niet-manifold randen (samenvallende punten na het samenvoegen) worden plaatselijk hersteld;
       // v76: samenvoegen, meten en herstellen in de worker (csg.healedResult)
       if (window.__keepParts) (window.__builds ??= []).push({ parts: [...parts], teeth: (anatNow ? teethIn : teeth).map(t => t.soup), cut, makers: anatNow ? makersThin : makers }); // tests: invoer van elke poging
-      const m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60 }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
+      let m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60 }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
+      // v80: losse stukjes die helemaal aan de weefselkant van de scan liggen (een wortelstompje dat dieper dan het
+      // weefselblok in de kaak stak) horen er niet bij: weg. Een los element boven de basis blijft een fout.
+      if (r.quality.components > 1) { const d = dropTissueIslands(m, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) { m = d.soup; r.quality = { ...r.quality, components: r.quality.components - d.dropped }; r.islands = d; } }
       const q = r.quality;
       const clipped = r.clip >= 0 || !makers.length;
       console.info('prothese', JSON.stringify({ anat: !!anatNow, nm: q.nonManifold, comp: q.components, loose: r.loose, clipped }));
       return { m, ok: !r.loose && q.nonManifold === 0 && q.components === 1 && clipped, clipped, score: (r.loose ? 1e6 : 0) + (q.components - 1) * 1e5 + q.nonManifold + (clipped ? 0 : 5e4), step: simpler };
     };
     let simpler = 0, res = await build(), best = res;
+    if (window.__forceFallback) res.ok = false, res.score = 1e9; // tests: terugvalpad nalopen
     // terugval: band, dan eenvoudig profiel; het beste resultaat telt (niet per se het laatste)
     // het anatomische tandvlees met hooguit een paar losse randjes is beter dan elke terugval: dan houden
     const goodEnough = r => r.ok || (gingivaAnat && r.step === 0 && r.score <= 5);
@@ -1438,7 +1444,8 @@ async function buildBasis() {
       return applyMatrixToSoup(t.userData.soup, m.elements);
     });
     const rs = {}, makers = tissueMakers('basis', reverse, { deep: true });
-    const basis = await unionSubtractClip(parts, pb ? [...expanded, pb.relief] : expanded, makers, rs);
+    let basis = await unionSubtractClip(parts, pb ? [...expanded, pb.relief] : expanded, makers, rs);
+    { const d = dropTissueIslands(basis, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) basis = d.soup; } // v80: losse stukjes in het weefsel weg
     if (makers.length && rs.clip < 0) { console.warn('weefselblok', rs.clipError); clipWarn(); }
     S.plates.basis = { soup: basis, name: 'Prothesebasis met sockets', file: `BASIS_${safe($('caseName').value)}${partSuffix()}.stl` };
     delete S.plates.monoblock;

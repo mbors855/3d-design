@@ -205,6 +205,31 @@ export function largestComponent(mesh) {
   return { mesh: compact({ positions: mesh.positions, indices: Uint32Array.from(keep) }), dropped: f.length / 3 - bn };
 }
 
+/**
+ * v80: componenten die (bijna) helemaal aan de weefselkant van de scan liggen weglaten — een wortelstompje dat dieper
+ * dan het weefselblok in de kaak stak bleef na het afsnijden als los eilandje over (de monoblock telde dan 2 delen en
+ * viel terug op de band). Het grootste deel blijft altijd; een los element boven de basis blijft ook (dat is een fout
+ * die gemeld moet worden). sd(x, y, z): getekende afstand tot de scan, sign: +1 als de plaat aan de positieve kant ligt.
+ * Geeft { soup, dropped (aantal delen), faces }.
+ */
+export function dropTissueIslands(soup, sd, sign = 1) {
+  const m = weld(soup, 1e-6), nv = m.positions.length / 3, f = m.indices, P = m.positions, par = new Int32Array(nv).map((_, i) => i);
+  const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (let i = 0; i < f.length; i += 3) { const a = find(f[i]); par[find(f[i + 1])] = a; par[find(f[i + 2])] = a; }
+  const comp = new Map(); for (let i = 0; i < f.length; i += 3) { const k = find(f[i]); if (!comp.has(k)) comp.set(k, []); comp.get(k).push(i / 3); }
+  if (comp.size < 2) return { soup, dropped: 0, faces: 0 };
+  const list = [...comp.values()].sort((a, b) => b.length - a.length), drop = new Set();
+  let dropped = 0;
+  for (const faces of list.slice(1)) {
+    const vs = new Set(); for (const t of faces) for (let k = 0; k < 3; k++) vs.add(f[t * 3 + k]);
+    let inside = 0, n = 0; for (const v of vs) { if (n === 400) break; n++; if (sign * sd(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]) < 0.05) inside++; }
+    if (inside >= 0.9 * n) { faces.forEach(t => drop.add(t)); dropped++; }
+  }
+  if (!dropped) return { soup, dropped: 0, faces: 0 };
+  const keep = []; for (let t = 0; t < f.length / 3; t++) if (!drop.has(t)) keep.push(f[t * 3], f[t * 3 + 1], f[t * 3 + 2]);
+  return { soup: toSoup({ positions: P, indices: Uint32Array.from(keep) }), dropped, faces: drop.size };
+}
+
 export function quality(mesh) {
   const p = mesh.positions, f = mesh.indices, n = [0, 0, 0];
   let area = 0, volume = 0, degenerate = 0;
