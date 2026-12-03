@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 81: opstelling overnemen van de oude prothese (kopieprothese)
+
+Werkwijze: open de oude prothese en haal in stap *Scan & mesh* de weefselzijde eruit. De oude prothese blijft dan als voorbeeld bewaard (laag *Oude prothese*, doorschijnend) en ⚡ zet de nieuwe elementen op de plek van de oude. In stap *Opstelling* kan het ook met de hand (*Opstelling overnemen*). Daar kun je ook een oude prothese laden die in dezelfde stand als de scan staat.
+
+- **Passen** (`js/copysetup.js`). Eerst de hele opstelling als één geheel naar de kronen van de oude prothese (punt-naar-vlak-ICP op de zichtbare kroon, van grof naar fijn). Daarna elk element apart, in hoogte, boog en stand, maar niet langs de boog: de plek langs de boog volgt uit de contacten (v78). Anders sprong een premolaar soms naar de oude buurman (3 mm overlap aan de ene kant, 5 mm spleet aan de andere). Draaien ten opzichte van de beginstand kost iets en is begrensd op 15°: een ronde kroon bleef anders bij elke poging 10–19° verder draaien. Een element met weinig houvast (alleen basis, of sterk versleten) blijft staan zoals de opstelling als geheel; het wordt niet weggelaten.
+- **Daarna** dezelfde contacten als altijd (monoblock 0,05 mm, sockets 0,02 mm speling), met de middellijn waar de oude prothese die had.
+- De weefselzijde halen loopt nu in de worker: bij een oude prothese van 350.000 facetten blokkeerde dat de pagina 3,1 s.
+- Controle meldt hoe goed de nieuwe elementen op de oude kronen staan.
+
+Echte bovenkaak (Dental Wings-kopieprothese), hoogte van onze kroon ten opzichte van de oude (mediaan over de voetafdruk):
+
+| | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v80 (regels) | −1,1 | −1,4 | −0,9 | −0,3 | −1,9 | −2,0 | −0,4 | −0,2 | −0,9 | −1,3 | −1,5 | −1,4 | −1,3 |
+| v81 (overgenomen) | +0,2 | −0,2 | 0,0 | +0,1 | +0,2 | −0,9 | +0,5 | −0,1 | +0,2 | +0,4 | +0,1 | −1,0 | +0,1 |
+
+Snijrand 11/21: oude prothese z 10,7 / y 24,1, v80 10,5 / 26,1 (2 mm te ver labiaal), v81 10,6 / 23,7. De eerste molaren blijven ± 1 mm lager: de oude kiezen zijn vlak gesleten, de nieuwe hebben knobbels en fissuren. Gemiddeld staan de kronen 0,31 mm van de oude.
+
 ### Nieuw in 80: occlusievlak op de juiste hoogte als de plooi niet gescand is, robuuste terugval en sockets op een echte scan
 
 Getoetst aan de kopieprothese (Dental Wings) die bij de echte bovenkaak hoort: de bovenkaak is de binnenkant van die prothese. In v79 stonden de elementen 3,5–3,8 mm te hoog.
@@ -535,6 +553,7 @@ css/                        opmaak
 js/main.js                  CAD-interface
 js/orders.js, orders-ui.js  orderoverzicht (rekenwerk / interface)
 js/intaglio.js              weefselzijde uit gesloten product
+js/copysetup.js             opstelling overnemen van een oude prothese (kopieprothese, ICP op de kronen)
 js/sculpt.js                penselen (vrij bewerken)
 js/anatomy.js               plooi, frenula, omtrek, weefselzones, scan richting ideaal
 js/shell.js, mesh.js, csg.js, construct.js, contour.js, analysis.js, setup.js, teeth.js

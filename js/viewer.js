@@ -49,7 +49,7 @@ export class Viewer extends EventTarget {
     this.gizmoHelper = this.gizmo.getHelper();
     this.scene.add(this.gizmoHelper);
     this.groups = {};
-    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'plates', 'teeth', 'overlay']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
+    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'copySource', 'plates', 'teeth', 'overlay']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
     this.scanMesh = null;
     this.antagonistMesh = null;
     this.bounds = null;
@@ -224,6 +224,18 @@ export class Viewer extends EventTarget {
       this.groups.antagonist.add(this.antagonistMesh);
     }
     this.groups.antagonist.visible = visible;
+    this.render();
+  }
+
+  // v81: oude prothese (voorbeeld voor de opstelling) doorschijnend, zoals de antagonist
+  setCopySource(soup, visible = true) {
+    const g0 = this.groups.copySource;
+    for (const m of [...g0.children]) { m.geometry.dispose(); g0.remove(m); }
+    if (soup) {
+      const m = new THREE.Mesh(Viewer.geometryFromSoup(soup), new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.6, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+      m.name = 'copySource'; m.raycast = () => {}; g0.add(m);
+    }
+    g0.visible = visible;
     this.render();
   }
 

@@ -1351,4 +1351,44 @@ await test('v80 losse eilandjes aan de weefselkant vallen weg, een los element e
   assert.equal(r.dropped, 1);
   assert.equal(quality(weld(r.soup, 1e-6)).components, 2, 'plaat + los element boven de plaat blijven');
 });
+// ---------- v81 ----------
+await test('v81 opstelling overnemen: de elementen komen op de plek van de oude (hoogte, boog, per element ± 0,25 mm)', async () => {
+  const THREE = await import('three'), { fitToReference } = await import(J + 'copysetup.js');
+  const { soup } = anatomicJaw({ jaw: 'upper' });
+  const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+  const { an } = A.analyseJaw(verticalCaster(soup), frame), arch = A.setupArch(an, { concept: 'gysi' });
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 6), frame, { arch, occlusalHeight: 10, concept: 'gysi' });
+  const items = placed.map(t => ({ fdi: t.fdi, soup: t.soup, M: new THREE.Matrix4().compose(t.position.clone(), t.quaternion.clone(), new THREE.Vector3(1, 1, 1)) }));
+  // 'oude prothese': dezelfde kronen, de hele opstelling 1,5 mm verder van de kam en 1 mm naar voren, en elk element
+  // nog 0,4 mm naar buiten (radiaal) — zoals een oude prothese met een iets bredere boog en een lager occlusievlak
+  const N = new THREE.Vector3(...frame.N), Yv = new THREE.Vector3(...frame.Y), O = new THREE.Vector3(...frame.O);
+  const target = items.map(it => {
+    const p = new THREE.Vector3().setFromMatrixPosition(it.M), radial = p.clone().sub(O).projectOnPlane(N).normalize();
+    const shift = N.clone().multiplyScalar(1.5).add(Yv.clone().multiplyScalar(1.0)).add(radial.multiplyScalar(0.4));
+    return new THREE.Matrix4().makeTranslation(shift.x, shift.y, shift.z).multiply(it.M);
+  });
+  const parts = items.map((it, k) => { const e = target[k].elements, s = it.soup, o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { o[i] = e[0] * s[i] + e[4] * s[i + 1] + e[8] * s[i + 2] + e[12]; o[i + 1] = e[1] * s[i] + e[5] * s[i + 1] + e[9] * s[i + 2] + e[13]; o[i + 2] = e[2] * s[i] + e[6] * s[i + 1] + e[10] * s[i + 2] + e[14]; } return o; });
+  const ref = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let k0 = 0; for (const p of parts) { ref.set(p, k0); k0 += p.length; }
+  const rep = fitToReference(items, ref);
+  const errs = items.map((it, k) => new THREE.Vector3().setFromMatrixPosition(it.M).distanceTo(new THREE.Vector3().setFromMatrixPosition(target[k])));
+  assert.ok(Math.max(...errs) < 0.25, 'afwijking per element ' + errs.map(e => e.toFixed(2)).join(' '));
+  // langs de boog per element vast (dat doen de contacten): bij de kiezen blijft daardoor ± 0,2 mm over
+  assert.ok(rep.teeth.every(r => r.ok && r.rms < 0.3), JSON.stringify(rep.teeth.map(r => [r.fdi, +r.rms.toFixed(3), +r.cover.toFixed(2)])));
+});
+await test('v81 opstelling overnemen: een voorbeeld dat niet in dezelfde stand staat wordt niet gebruikt', async () => {
+  const THREE = await import('three'), { fitToReference } = await import(J + 'copysetup.js');
+  const { soup } = anatomicJaw({ jaw: 'upper' });
+  const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+  const { an } = A.analyseJaw(verticalCaster(soup), frame), arch = A.setupArch(an, { concept: 'gysi' });
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 6), frame, { arch, occlusalHeight: 10, concept: 'gysi' });
+  const items = placed.map(t => ({ fdi: t.fdi, soup: t.soup, M: new THREE.Matrix4().compose(t.position.clone(), t.quaternion.clone(), new THREE.Vector3(1, 1, 1)) }));
+  const before = items.map(it => it.M.clone());
+  // 'oude prothese' in een ander assenstelsel: dezelfde kronen, 25 mm verschoven en 90° gedraaid
+  const off = new THREE.Matrix4().makeRotationZ(Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(25, -10, 6));
+  const parts = items.map(it => { const M = off.clone().multiply(it.M), e = M.elements, s = it.soup, o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { o[i] = e[0] * s[i] + e[4] * s[i + 1] + e[8] * s[i + 2] + e[12]; o[i + 1] = e[1] * s[i] + e[5] * s[i + 1] + e[9] * s[i + 2] + e[13]; o[i + 2] = e[2] * s[i] + e[6] * s[i + 1] + e[10] * s[i + 2] + e[14]; } return o; });
+  const ref = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let k0 = 0; for (const p of parts) { ref.set(p, k0); k0 += p.length; }
+  const rep = fitToReference(items, ref);
+  assert.ok(rep.aborted, 'niet afgebroken: ' + JSON.stringify(rep.global));
+  items.forEach((it, k) => assert.ok(it.M.equals(before[k]), 'element verplaatst terwijl afgebroken'));
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

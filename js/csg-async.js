@@ -87,5 +87,13 @@ export async function simplifySoupAsync(soup, opts = {}) {
   try { const out = await p; return { soup: out, report: report.simplify, lockFrom: report.lockFrom }; }
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
+/** v81: weefselzijde uit een gesloten product in de worker (zelfde uitkomst als intaglio.js: { soup, report }). */
+export async function extractIntaglioAsync(soup, opts = {}) {
+  const report = {}, fallback = async () => (await import('./intaglio.js')).extractIntaglio(soup, opts);
+  const p = run('intaglio', { soups: [soup], extra: { opts } }, report);
+  if (!p) return fallback();
+  try { const out = await p; return { soup: out, report: report.intaglio }; }
+  catch (err) { if (err?.workerCrash) return fallback(); throw err; }
+}
 /** Voor tests: de worker uitzetten (alles in de pagina). */
 export function disableCsgWorker() { dead = true; }
