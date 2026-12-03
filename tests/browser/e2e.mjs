@@ -1,6 +1,7 @@
 // v73: end-to-end in Chrome (Playwright): STL openen, instellingen zetten, ⚡ Alles automatisch, resultaat meten.
 //   node tests/browser/make-cases.mjs            (maakt de testscans met steg in tests/browser/out/cases)
 //   node tests/browser/e2e.mjs [cases.json] [uitvoermap]     ONLY=<regex> om een deel te draaien, WARN=1 voor waarschuwingen
+//   per geval: file (scan), copyFile (v82: oude prothese of beetwal als voorbeeld), pre/settings, evalBefore/evalAfter
 // Geen webserver nodig: de testbrowser krijgt de bestanden van de repo rechtstreeks van schijf (http://ddcad.test/).
 // Per geval: gesloten / niet-manifold / losse delen / zelfdoorsnijdingen van elk werkstuk, de meldingen, een schermafdruk
 // en de ontwerpen als float32-soup (voor eigen metingen).
@@ -50,6 +51,8 @@ for (const c of cases) {
   else await page.click('#demoBtn');
   await page.waitForFunction(() => window.ddcad.S.scan && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 });
   for (const [id, v] of Object.entries(c.settings || {})) await set(id, v);
+  // v82: voorbeeld (oude prothese of beetwal) in dezelfde stand als de scan
+  if (c.copyFile) { await page.setInputFiles('#fileCopySource', path.resolve(here, c.copyFile)); await page.waitForTimeout(300); await page.waitForFunction(() => window.ddcad.S.copySource && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 }); }
   if (c.evalBefore) await page.evaluate(new Function(`return (async () => { ${c.evalBefore} })();`));
   if (c.partMode) await page.evaluate(m => window.ddcad.setPartMode(0, m), c.partMode);
   await page.evaluate(async () => { document.getElementById('autoAll').click(); await new Promise(r => setTimeout(r, 300)); while (window.ddcad.S.autoRunning) await new Promise(r => setTimeout(r, 250)); });

@@ -16,7 +16,7 @@ import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
-import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync } from './csg-async.js';
+import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
 import { makeZip } from './zip.js';
 import { takeHandoff } from './handoff.js';
@@ -36,6 +36,7 @@ import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
 import { smoothOutline, cleanRim } from './scan-edit.js';
 import { bowIdeal, libraryTooth } from './library.js';
+import { analyseRim, rimPlan, rimToothFit, rimSummary } from './biterim.js';
 import { analyseJaw, fitDentition, proposeOutline, tissueZones, idealizeScan, ZONE_LABEL, RULES, setupArch, crestArch, occlusalPlaneRule, staticsReport } from './anatomy.js';
 
 const $ = id => document.getElementById(id);
@@ -407,7 +408,7 @@ function transformScan(matrix, label, { winding = false } = {}) {
     // v72: onderdelen (steg) bewegen mee; spiegelen keert de facetten om, dan weer naar buiten richten
     if (S.parts.length) S.parts = S.parts.map(p => { const t = applyMatrixToSoup(p.soup, matrix.elements); return { ...p, soup: matrix.determinant() < 0 ? flipSoup(t) : t }; });
     // v81: de oude prothese (voorbeeld voor de opstelling) beweegt mee
-    if (S.copySource) { const t = applyMatrixToSoup(S.copySource.soup, matrix.elements); S.copySource = { ...S.copySource, soup: matrix.determinant() < 0 ? flipSoup(t) : t }; }
+    if (S.copySource) { const t = applyMatrixToSoup(S.copySource.soup, matrix.elements); S.copySource = { soup: matrix.determinant() < 0 ? flipSoup(t) : t, name: S.copySource.name }; }
   }
   const keep = keepDesign(matrix);
   setScan(soup, S.scanName, { reset: false });
@@ -444,15 +445,51 @@ $('meshRepair').onclick = () => busy('Mesh repareren…', async () => {
 });
 // v81: oude prothese als voorbeeld voor de opstelling (kopieprothese). Zelfde assenstelsel als de scan: de scan is
 // de weefselzijde van dezelfde STL, of een prothese die in dezelfde stand is gescand/geëxporteerd.
+// v82: ook een beetwal (de door de tandarts aangepaste wal, gescand op het model): dan wordt er op de wal opgesteld.
 function setCopySource(soup, name = null) {
   S.copySource = soup ? { soup, name } : null;
-  const el = $('copyInfo'); if (!el) return;
-  el.textContent = soup ? `Voorbeeld: ${name ?? 'oude prothese'} (${(soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen' komen de nieuwe elementen op de plek van de oude.` : 'Geen oude prothese. Kopieprothese: open de oude prothese en haal in stap Scan & mesh de weefselzijde eruit; de oude prothese blijft dan hier als voorbeeld en ⚡ neemt de opstelling over.';
+  showCopyInfo();
   viewer.setCopySource(soup, $('layerCopySource').checked); try { applyLayers(); } catch { /* vroeg bij het opstarten */ }
 }
-$('fileCopySource').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Oude prothese inlezen…', async () => { const soup = parseSTL(await f.arrayBuffer()); setCopySource(soup, f.name); toast('Oude prothese geladen als voorbeeld. Staat ze in dezelfde stand als de scan?'); }); });
+function showCopyInfo() {
+  const el = $('copyInfo'), src = S.copySource; if (!el) return;
+  viewer.tintCopySource?.(src?.rim?.kind === 'rim' ? 0xe8a09a : 0xd9cbb8);
+  if (!src) { el.textContent = 'Geen voorbeeld. Kopieprothese of beetwal: open de oude prothese of de gescande beetwal en haal in stap Scan & mesh de weefselzijde eruit; die blijft dan hier als voorbeeld. Of laad hier een STL in dezelfde stand als de scan (bijv. het model met de beetwal erop).'; return; }
+  const nm = src.name ?? 'voorbeeld', r = src.rim;
+  if (!r) { el.textContent = `Voorbeeld: ${nm} (${(src.soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen': bij een oude prothese komen de nieuwe elementen op de plek van de oude, bij een beetwal worden ze op de wal opgesteld.`; return; }
+  if (r.kind === 'rim') {
+    // rol > 0: links verder occlusaal; bij de bovenkaak is dat in de mond lager, bij de onderkaak hoger
+    const side = r.roll > 0 ? 'links' : 'rechts', roll = Math.abs(r.roll) >= 0.5 ? ` · zijdelings ${fmt(Math.abs(r.roll))}° gekanteld (${side} ${S.frame?.jaw === 'upper' ? 'lager' : 'hoger'})` : '';
+    el.textContent = `Beetwal: ${nm} · bovenkant voor ${fmt(r.front)} / achter ${fmt(r.back)} mm boven de kam${roll} · wal tot ${fmt(r.stats.spanR, 0)} mm rechts en ${fmt(r.stats.spanL, 0)} mm links van de middellijn. Met ⚡ of 'Opstelling overnemen' worden de tanden op de wal opgesteld: snijranden en knobbels op de bovenkant, het front met het labiale vlak op de labiale walrand, zijdelings op het midden van de wal.`;
+  } else if (r.kind === 'teeth') el.textContent = `Oude prothese: ${nm} (${(src.soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen' komen de nieuwe elementen op de plek van de oude.`;
+  else el.textContent = `${nm}: geen tanden en geen beetwal gevonden (${r.reason}). Niet gebruikt voor de opstelling. Staat het voorbeeld in dezelfde stand als de scan?`;
+}
+// soort voorbeeld: 'rim' (beetwal), 'teeth' (oude prothese) of 'none'; pas te bepalen met frame en anatomie.
+// Het frame wordt bij elke berekening opnieuw gemaakt (computeFrame): vergelijken op de waarden, niet op het object.
+const frameKey = f => f ? [...f.O, ...f.X, ...f.Y, ...f.N].map(v => v.toFixed(4)).join(',') : '';
+function sourceKind() {
+  const src = S.copySource; if (!src || !S.scan) return null;
+  if (!S.frame) { try { ensureFrame(); } catch { return null; } }
+  const a = ensureAnatomy(); if (!a?.an) return null;
+  if (src.rim && src.rimFor === a.an && src.rimFrame === frameKey(S.frame)) return src.kind;
+  const crest = crestArch(a.an); if (!crest) return null;
+  const t0 = performance.now(), rim = analyseRim(src.soup, S.frame, crest);
+  Object.assign(src, { rim, rimFor: a.an, rimFrame: frameKey(S.frame), kind: rim.kind });
+  if (window.__keepParts) console.info(`walanalyse ${(performance.now() - t0).toFixed(0)} ms: ${rim.kind} ${rim.reason ?? ''} ${JSON.stringify(rim.stats)}`);
+  showCopyInfo();
+  return rim.kind;
+}
+// de beetwal, als die het voorbeeld is en bij deze scan/dit frame hoort
+const rimSource = () => { const src = S.copySource; return src?.kind === 'rim' && src.rim && src.rimFor === S.anatomy?.an && src.rimFrame === frameKey(S.frame) && S.anatomy?.soup === S.scan ? src.rim : null; };
+$('fileCopySource').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Voorbeeld inlezen…', async () => { const soup = parseSTL(await f.arrayBuffer()); setCopySource(soup, f.name); if (S.frame && S.scan) sourceKind(); toast('Voorbeeld geladen (oude prothese of beetwal). Staat het in dezelfde stand als de scan?'); }); });
 $('copyRemove').onclick = () => setCopySource(null);
-$('copySetup').onclick = () => busy('Opstelling overnemen…', async () => { if (!S.teeth.length) await buildTeeth(); await copySetupFromSource(); });
+$('copySetup').onclick = () => busy('Opstelling overnemen…', async () => {
+  if (!S.copySource) throw Error('Geen voorbeeld: laad een oude prothese of beetwal.');
+  const kind = sourceKind();
+  if (kind === 'rim') return buildTeeth();
+  if (kind === 'none') throw Error(`Het voorbeeld heeft geen tanden en geen beetwal (${S.copySource.rim.reason}).`);
+  if (!S.teeth.length) await buildTeeth(); await copySetupFromSource();
+});
 
 // v81: de nieuwe elementen op de plek van de oude zetten (eerst de hele opstelling, dan elk element apart; zie
 // copysetup.js). Een element zonder tegenhanger in de oude prothese (bv. een 7 die er niet in zat) valt weg.
@@ -971,6 +1008,14 @@ function siLater(map, soup) {
   map.set(soup, selfIntersectionsAsync(weld(soup, 1e-6), { maxPairs: 5e6 }).then(r => { map.set(soup, { pairs: r.pairs, truncated: r.truncated }); if (S.step === 'controle') runChecks(); }, err => { console.warn('zelfdoorsnijding', err); map.set(soup, { pairs: 0, failed: true }); if (S.step === 'controle') runChecks(); }));
   return null;
 }
+// v82: wat het samenvoegen soms aan snijdende driehoeken achterlaat (1–32 paren: een plooitje in het pasvlak, een
+// inham waar de kap over de steg de lepelrand raakt) herstellen, in de worker; de telling meteen bewaren voor Controle
+async function cleanIntersections(soup) {
+  await tick('Snijdende driehoeken zoeken en herstellen…');
+  let r; try { r = await repairSelfIntersectionsAsync(soup); } catch (e) { console.warn('herstel zelfdoorsnijding', e); return { soup, note: '' }; }
+  PLATE_SI.set(r.soup, { pairs: r.after, truncated: false });
+  return { soup: r.soup, note: r.changed ? ` · ${r.before - r.after} snijdende driehoekparen hersteld (lap tot ${fmt(r.maxDev, 2)} mm van het ontwerp)${r.after ? `, ${r.after} over` : ''}` : '' };
+}
 // v69: de kartelige scanrand wordt in het raakvlak gladgestreken (hooguit 0,3 mm); die laatste strook niet meetellen
 const rimBandOf = rep => rep?.rimSmoothed > 0.02 ? 0.5 : 0;
 function waxNote() { const st = S.wax && S.wax.soup === S.scan ? S.wax.stats() : null; return (st?.points ? ` · was op ${int(st.points)} punten (max ${fmt(st.max, 2)} mm): daar ligt de plaat bewust vrij van de scan` : ''); }
@@ -1074,8 +1119,9 @@ async function buildLepel() {
     await loadManifold();
     soup = await unionSubtract([soup, ...extras], cutters);
   }
+  const siFix = await cleanIntersections(soup); soup = siFix.soup;
   await tick('Pasvlak controleren…');
-  const { text } = plateSummary(soup), fitTxt = fitCheck('lepel', surface, shellSoup, gap, 0, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null);
+  const { text } = plateSummary(soup), fitTxt = fitCheck('lepel', surface, shellSoup, gap, 0, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null) + siFix.note;
   S.plates.lepel = { soup, name: 'Individuele lepel', file: `LEPEL_${safe($('caseName').value)}${partSuffix()}.stl` };
   showPlate('lepel', soup, COLORS.plate.lepel);
   const edgeTxt = edge ? ` · rand langs de scanrand${edge.inset ? ` (${fmt(edge.inset)} mm erbinnen)` : ''}${rep.openedFaces ? ` · ${int(rep.openedFaces)} facetten van dunne punten aan de scanrand weggelaten` : ''}` : '';
@@ -1100,7 +1146,7 @@ async function buildBeet() {
   const extras = [], notes = []; let capTxt = '';
   const pb = await partBlocks('beetplaat', surf2, gap, wall); // v72: over de steg (v73: vóór de wal, die moet erboven blijven)
   if ($('rimOn').checked && needFrame('Beetwal')) {
-    const rs = $('rimRule').checked ? ruleSetup({ forceCrest: true, extend: 0 }) : null;
+    const rs = $('rimRule').checked ? ruleSetup({ forceCrest: true, extend: 0, rim: false }) : null; // een nieuwe wal: volgens de regels
     const height = rs?.rule ? t => rs.rule.at(Math.abs(t), 1) : num('rimHeight');
     // v68: volgens de regels ligt het occlusievlak soms ónder de kam (betande scan: de 'kam' zijn de tanden). Zo'n wal
     // zou helemaal in de plaat verdwijnen en de plaat kapotmaken: dan geen wal, met uitleg.
@@ -1128,9 +1174,10 @@ async function buildBeet() {
     soup = await unionSubtractClip([soup, ...extras], pb ? [pb.relief] : [], makers, rr);
     if (makers.length && rr.clip < 0) { console.warn('weefselblok', rr.clipError); clipWarn(); }
   }
+  const siFix = await cleanIntersections(soup); soup = siFix.soup;
   await tick('Pasvlak controleren…');
   const edge = S.contours.get('beetplaat')?.edge;
-  const { text } = plateSummary(soup), fitTxt = fitCheck('beetplaat', surf2, soup, gap, seal, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null);
+  const { text } = plateSummary(soup), fitTxt = fitCheck('beetplaat', surf2, soup, gap, seal, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null) + siFix.note;
   S.plates.beetplaat = { soup, name: 'Beetplaat', file: `BEETPLAAT_${safe($('caseName').value)}${partSuffix()}.stl` };
   showPlate('beetplaat', soup, COLORS.plate.beetplaat);
   const edgeTxt = edge ? ` · rand langs de scanrand${edge.inset ? ` (${fmt(edge.inset)} mm erbinnen)` : ' (plaatrand = scanrand)'}${rep.openedFaces ? ` · ${int(rep.openedFaces)} facetten van dunne punten aan de scanrand weggelaten` : ''}` : '';
@@ -1149,7 +1196,7 @@ for (const [kind, ids] of Object.entries({ beetplaat: ['beetEdge', 'beetEdgeInse
 
 // ---------- tandopstelling ----------
 const toothMaterial = () => new THREE.MeshStandardMaterial({ color: COLORS.tooth, roughness: 0.32, metalness: 0 });
-function clearTeeth() { selectTooth(null); tools?.centric(); tools?.clearOpp(); viewer.clearGroup('teeth'); S.copyReport = null; S.teeth = []; S.teethHistory = []; S.teethFuture = []; S.teethInitial = null; S.grindHistory = []; tools?.resetRows(); renderToothList(); }
+function clearTeeth() { selectTooth(null); tools?.centric(); tools?.clearOpp(); viewer.clearGroup('teeth'); S.copyReport = null; S.rimFit = null; S.teeth = []; S.teethHistory = []; S.teethFuture = []; S.teethInitial = null; S.grindHistory = []; tools?.resetRows(); renderToothList(); }
 function teethSnapshot() { return tools ? tools.snapshot() : S.teeth.map(t => ({ fdi: t.userData.fdi, p: t.position.toArray(), q: t.quaternion.toArray() })); }
 function applyTeethSnapshot(snap) { if (tools) return tools.applySnapshot(snap); for (const s of snap) { const t = S.teeth.find(o => o.userData.fdi === s.fdi); if (t) { t.position.fromArray(s.p); t.quaternion.fromArray(s.q); t.updateMatrixWorld(); } } viewer.render(); }
 function pushTeethHistory() { S.teethHistory.push(teethSnapshot()); if (S.teethHistory.length > 60) S.teethHistory.shift(); S.teethFuture = []; noteAction('teeth'); invalidateTeethDependents(); }
@@ -1158,12 +1205,49 @@ function syncConceptUI() { $('customConcept').classList.toggle('hide', $('concep
 $('concept').addEventListener('change', syncConceptUI);
 // Boog en occlusievlak volgens de regels (gemeten kamlijn + plooiregel). null zonder scan of bij een standaardboog.
 function ensureAnatomy() { if (!S.scan) return null; if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); return S.anatomy; }
-function ruleSetup({ forceCrest = false, extend = 6, scale = null } = {}) {
-  if (!S.scan || !(forceCrest || $('archForm').value === 'crest')) return null;
+// v82: met een beetwal als voorbeeld komen boog en occlusievlak uit de wal (rimPlan), ook bij een andere boogvorm.
+function ruleSetup({ forceCrest = false, extend = 6, scale = null, rim = true } = {}) {
+  const r = rim ? rimSource() : null;
+  if (!S.scan || !(forceCrest || r || $('archForm').value === 'crest')) return null;
   const a = ensureAnatomy(); if (!a) return null;
-  const fo = $('frontOffset').value === '' ? null : num('frontOffset');
-  const arch = setupArch(a.an, { concept: $('concept').value, front: fo, scale: scale ?? num('toothScale') / 100 * (S.libScale || 1), extend });
+  const fo = $('frontOffset').value === '' ? null : num('frontOffset'), sc = scale ?? num('toothScale') / 100 * (S.libScale || 1);
+  if (r) {
+    const plan = rimPlan(r, { jaw: S.frame.jaw, scale: sc, extend });
+    plan.arch.crest = crestArch(a.an);
+    return { arch: plan.arch, rule: plan.rule, rim: plan, rimData: r };
+  }
+  const arch = setupArch(a.an, { concept: $('concept').value, front: fo, scale: sc, extend });
   return arch ? { arch, rule: occlusalPlaneRule(a.an) } : null;
+}
+// v82: de front met het labiale vlak op de labiale walrand en de snijrand op de bovenkant (twee rondes, met tussendoor
+// de contacten opnieuw), daarna per element meten hoe het t.o.v. de wal staat
+async function rimFitTeeth(rs, overlap, crestPts) {
+  tools.centric();
+  const g = S.teeth[0].parent; g.updateWorldMatrix(true, false);
+  const W = g.matrixWorld.clone(), Wi = W.clone().invert();
+  const items = () => S.teeth.map(t => { t.updateMatrix(); return { fdi: t.userData.fdi, soup: t.userData.soup, M: W.clone().multiply(t.matrix) }; });
+  for (let round = 0; round < 2; round++) {
+    const fit = rimToothFit(rs.rimData, rs.rim, items(), S.frame);
+    let moved = 0;
+    fit.forEach((r, i) => {
+      if (!r.move || Math.hypot(...r.move) < 0.02) return;
+      const t = S.teeth[i], p = new THREE.Vector3().setFromMatrixPosition(W.clone().multiply(t.matrix)).add(new THREE.Vector3(...r.move)).applyMatrix4(Wi);
+      t.position.copy(p); t.updateMatrix(); moved++;
+    });
+    if (!moved) break;
+    if (S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); window.__contacts = await tools.contactMain(overlap, crestPts); }
+  }
+  const fit = rimToothFit(rs.rimData, rs.rim, items(), S.frame);
+  return { fit, sum: rimSummary(fit) };
+}
+// de opstelling t.o.v. de wal meten (controle); null zonder wal of elementen
+function rimMeasure() {
+  const r = rimSource(); if (!r || !S.teeth.length) return null;
+  const rs = ruleSetup(); if (!rs?.rim) return null;
+  tools.centric();
+  const g = S.teeth[0].parent; g.updateWorldMatrix(true, false); const W = g.matrixWorld;
+  const fit = rimToothFit(r, rs.rim, S.teeth.map(t => { t.updateMatrix(); return { fdi: t.userData.fdi, soup: t.userData.soup, M: W.clone().multiply(t.matrix) }; }), S.frame);
+  return rimSummary(fit);
 }
 function currentArchFn() {
   const f = S.frame; if (!f) return null;
@@ -1178,7 +1262,8 @@ async function buildTeeth() {
   // geen referentiepunten: zelf zetten en de kaak analyseren (zoals ⚡ Alles automatisch), niet om punten vragen
   if (!frame && S.scan) { frame = ensureFrame(); if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); }
   if (!frame) frame = S.frame = defaultFrame(jaw());
-  const rs = ruleSetup(), useRule = $('planeMode').value === 'rule' && rs?.rule;
+  if (S.copySource) sourceKind(); // v82: is het voorbeeld een beetwal, dan komen boog en occlusievlak uit de wal
+  const rs = ruleSetup(), useRule = rs?.rim ? true : $('planeMode').value === 'rule' && rs?.rule;
   if (rs && S.anatomy) S.anatomy.arch = rs.arch;
   const lib = await tools.librarySetting(), mode = $('setupMode').value;
   const ideal = lib.librarySet && mode === 'ideal' ? bowIdeal(lib.librarySet, frame.jaw) : null;
@@ -1190,7 +1275,7 @@ async function buildTeeth() {
   let fit = null, factor = 1;
   if (auto && rs && S.anatomy) {
     const widthOf = lib.librarySet ? (id => libraryTooth(lib.librarySet, id, { scale: 1, rootLength: 1 })?.md ?? toothDimensions(id, 1).md) : (id => toothDimensions(id, 1).md);
-    fit = fitDentition(S.anatomy.an, { widthOf, gap: lib.librarySet ? 0 : 0.15, concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset') });
+    fit = fitDentition(S.anatomy.an, { widthOf, gap: lib.librarySet ? 0 : 0.15, concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset'), archAt: rs?.rim ? (sc => ruleSetup({ scale: sc, extend: 14 })?.arch ?? null) : null });
     if (fit) { factor = fit.scale; if (fit.omit7 && !explicit) ids = ids.filter(id => id % 10 !== 7); }
   }
   // v78: twee rondes. De kronen sluiten op een gebogen boog dichter aan dan hun mesiodistale breedte: na het aansluiten
@@ -1228,7 +1313,11 @@ async function buildTeeth() {
     if (lib.librarySet && S.teeth.length) tools.packMain();
     // v78: alle tandvormen: contacten op de echte kronen (buren drongen tot 1 mm in elkaar of hadden 1 mm spleet)
     // monoblock: 0,05 mm in elkaar (na het samenvoegen een kleine contactvlakte); losse tanden in sockets: 0,02 mm speling
-    if (S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); contactRep = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, crest2D()); window.__contacts = contactRep; }
+    // v82: op de beetwal schuiven de elementen langs de boog uit de wal (die geeft per plek de juiste afstand tot de kam;
+    // de afstand tot de kam vasthouden zette de premolaren in de overgang 0,5–1 mm naast het walmidden)
+    if (S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); contactRep = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, rs?.rim ? null : crest2D()); window.__contacts = contactRep; }
+    // v82: op de beetwal: front met het labiale vlak op de walrand, snijranden op de bovenkant
+    if (rs?.rim && S.teeth.length) { await tick('Front op de beetwal zetten…'); S.rimFit = await rimFitTeeth(rs, $('coupling').value === 'socket' ? -0.02 : 0.05, null); }
     if (pass || !fit || explicit || !S.teeth.length) break;
     const ends = tools.dentitionEnds(), k = Math.min(fit.avail[0] / ends[0], fit.avail[1] / ends[1]);
     const next = Math.min(fit.omit7 ? 1 : 1.05, (scale / baseScale) * k);
@@ -1240,10 +1329,11 @@ async function buildTeeth() {
   S.teethInitial = teethSnapshot();
   invalidateTeethDependents();
   renderToothList(); refreshOverlay();
-  const planeTxt = useRule ? `occlusievlak volgens plooiregel: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${rs.rule.notes.length ? ' (' + rs.rule.notes.join('; ') + ')' : ''}` : `occlusievlak ${fmt(num('occlHeight'))} mm boven de kam${$('planeMode').value === 'rule' ? ' (plooiregel vraagt een scan)' : ''}`;
+  const planeTxt = rs?.rim ? `occlusievlak uit de beetwal: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${S.rimFit?.sum?.front != null ? `; front gemiddeld ${fmt(S.rimFit.sum.front, 2)} mm van de labiale walrand` : ''}`
+    : useRule ? `occlusievlak volgens plooiregel: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${rs.rule.notes.length ? ' (' + rs.rule.notes.join('; ') + ')' : ''}` : `occlusievlak ${fmt(num('occlHeight'))} mm boven de kam${$('planeMode').value === 'rule' ? ' (plooiregel vraagt een scan)' : ''}`;
   const sizeTxt = fit ? ` (tandmaat ${Math.round(S.libScale * 100)} % in verhouding met de kaak, ${frame.jaw === 'upper' ? 'tuber' : 'retromolaire pad'} vrij${fit.omit7 && !explicit ? '; zonder 7-en: te weinig kamlengte' : ''})`
     : S.libScale < 0.995 ? ` (tandmaat automatisch ${Math.round(S.libScale * 100)} % zodat de molaren op de kam passen)` : '';
-  $('teethInfo').textContent = `${placed.length} elementen opgesteld${sizeTxt}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}.`;
+  $('teethInfo').textContent = `${placed.length} elementen opgesteld${sizeTxt}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs?.rim ? 'opgesteld op de beetwal' : rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}.`;
   S.teethPlan = { ...S.teethPlan, rule: useRule ? rs.rule : null, crest: rs?.arch?.crest ?? null };
   if (mode === 'manual') { $('teethInfo').textContent = 'Handmatig opstellen: kies hieronder een element en tik op de kam waar het moet staan. Het volgende element wordt automatisch voorgesteld.'; tools.renderLists(); }
   if (S.liveContacts) tools.refreshContacts();
@@ -1463,7 +1553,7 @@ async function buildBasis() {
     if (best !== res) { res = best; simpler = best.step; parts[gingivaFallback.index] = simpler === 0 && gingivaAnat ? gingivaAnat.soup : gingivaFallback.steps[simpler - 1](); }
     if (simpler) { const gi = notes.findIndex(n => n.startsWith('gingiva') || n.startsWith('anatomisch tandvlees')); if (gi >= 0) notes[gi] = gingivaAnat && simpler === 1 ? `gingiva met festoenen, papillen en wortelreliëf (band: het anatomische tandvlees sloot niet bij deze opstelling)` : `gingiva met festoenen en papillen (eenvoudig profiel: de anatomische vorm sloot niet bij deze opstelling)`; if (!res.ok) notes.push('let op: delen raken elkaar; controleer in de slicer'); }
     if (!res.clipped) clipWarn();
-    const mono = res.m;
+    const siFix = await cleanIntersections(res.m), mono = siFix.soup;
     S.plates.monoblock = { soup: mono, name: 'Monoblock prothese', file: `MONOBLOCK_${safe($('caseName').value)}${partSuffix()}.stl` };
     delete S.plates.basis;
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
@@ -1472,7 +1562,7 @@ async function buildBasis() {
     let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers); } catch { /* alleen weergave */ }
     showPlate('basis', display, COLORS.plate.basis);
     showPlate('basisTeeth', teeth.length ? concatSoups(teeth.map(t => t.soup)) : null, COLORS.tooth);
-    const { text } = plateSummary(mono), fitTxt = fitCheck('basis', surface, mono, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + (pb && teeth.length ? wallNote(mono, pb.relief, surface) : '');
+    const { text } = plateSummary(mono), fitTxt = fitCheck('basis', surface, mono, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + (pb && teeth.length ? wallNote(mono, pb.relief, surface) : '') + siFix.note;
     if (pb && teeth.length) { const tc = await teethClearOfParts(teeth, pb.relief); if (tc.cut) teethTrimmed = tc.teeth; } // losse export 'Elementen' past dan ook over de steg
     // v78: in de monoblock overlappen buren 0,05 mm (contactvlakjes). 'Elementen.stl' wordt dan één gesloten tandboog,
     // precies het tanddeel van de monoblock, in plaats van twaalf elkaar snijdende schillen; per FDI blijven ze los.
@@ -1491,11 +1581,12 @@ async function buildBasis() {
     let basis = await unionSubtractClipHealed(parts, pb ? [...expanded, pb.relief] : expanded, makers, rs, { healMax: 60 });
     if (rs.quality?.components > 1) { const d = dropTissueIslands(basis, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) basis = d.soup; } // v80: losse stukjes in het weefsel weg
     if (makers.length && rs.clip < 0) { console.warn('weefselblok', rs.clipError); clipWarn(); }
+    const siFix = await cleanIntersections(basis); basis = siFix.soup;
     S.plates.basis = { soup: basis, name: 'Prothesebasis met sockets', file: `BASIS_${safe($('caseName').value)}${partSuffix()}.stl` };
     delete S.plates.monoblock;
     showPlate('basis', basis, COLORS.plate.basis);
     showPlate('basisTeeth', concatSoups(teeth.map(t => t.soup)), COLORS.tooth);
-    const { text } = plateSummary(basis), fitTxt = fitCheck('basis', surface, basis, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null);
+    const { text } = plateSummary(basis), fitTxt = fitCheck('basis', surface, basis, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + siFix.note;
     // sockets: de basis is boven de steg open (de elementen vullen dat); de losse elementen worden ingekort en per
     // element wordt de dunste plek boven of naast de steg gemeten
     let cutTxt = '';
@@ -1529,8 +1620,11 @@ function runChecks() {
   if (work === 'prothese' || work === 'partieel') {
     add(S.teeth.length ? 'ok' : 'warn', S.teeth.length ? `${S.teeth.length} elementen opgesteld` : 'Geen tandopstelling');
     // v81: kopieprothese: hoe goed de nieuwe elementen op de oude kronen staan
-    if (S.copySource && S.copyReport) { const ok = S.copyReport.teeth.filter(r => r.ok), m = ok.reduce((a, r) => a + r.rms, 0) / Math.max(1, ok.length); add(m <= 0.5 ? 'ok' : 'warn', `Opstelling van de oude prothese overgenomen: gemiddeld ${fmt(m, 2)} mm van de oude kronen`); }
-    else if (S.copySource && S.teeth.length) add('info', 'Oude prothese aanwezig, opstelling niet overgenomen');
+    const rm = S.copySource?.kind === 'rim' ? rimMeasure() : null;
+    if (rm) add(rm.front <= 0.5 && (rm.incisal ?? 0) <= 0.5 ? 'ok' : 'warn', `Opgesteld op de beetwal: front gemiddeld ${fmt(rm.front ?? 0, 2)} mm van de labiale walrand, snijranden ${fmt(rm.incisal ?? 0, 2)} mm van de bovenkant, zijdelings ${fmt(rm.side ?? 0, 2)} mm van het midden van de wal`);
+    else if (S.copySource && S.copyReport) { const ok = S.copyReport.teeth.filter(r => r.ok), m = ok.reduce((a, r) => a + r.rms, 0) / Math.max(1, ok.length); add(m <= 0.5 ? 'ok' : 'warn', `Opstelling van de oude prothese overgenomen: gemiddeld ${fmt(m, 2)} mm van de oude kronen`); }
+    else if (S.copySource?.kind === 'rim' && S.teeth.length) add('info', 'Beetwal aanwezig, maar de opstelling staat er niet op (opnieuw opstellen?)');
+    else if (S.copySource && S.copySource.kind !== 'none' && S.teeth.length) add('info', 'Oude prothese aanwezig, opstelling niet overgenomen');
     add(S.plates.monoblock || S.plates.basis ? 'ok' : 'warn', S.plates.monoblock || S.plates.basis ? 'Prothesebasis gegenereerd' : 'Prothesebasis nog niet gegenereerd');
     if (S.teeth.length && S.scan && S.frame) {
       const a = S.anatomy?.soup === S.scan ? S.anatomy : null;
@@ -2255,8 +2349,10 @@ async function autoAllInner() {
     if (!S.plates[work]) return false;
   } else {
     showStep('opstelling');
-    if (!await step('Tanden opstellen op de kamlijn', async () => buildTeeth())) return false;
-    if (S.copySource && !await step('Opstelling overnemen van de oude prothese', copySetupFromSource)) return false;
+    // v82: voorbeeld = beetwal → op de wal opstellen; oude prothese → opstelling overnemen; anders (lepel, beetplaat) niets
+    const kind = S.copySource ? sourceKind() : null;
+    if (!await step(kind === 'rim' ? 'Tanden opstellen op de beetwal' : 'Tanden opstellen op de kamlijn', async () => buildTeeth())) return false;
+    if (S.copySource && kind !== 'rim' && kind !== 'none' && !await step('Opstelling overnemen van de oude prothese', copySetupFromSource)) return false;
     if (S.antagonist && viewer.antagonistMesh) await step('In occlusie brengen met de antagonist', async () => { await autoOccludeClick(); });
     showStep('basis');
     if (!await step('Omtrek basis volgens de anatomie', async () => autoContour('basis'))) return false;

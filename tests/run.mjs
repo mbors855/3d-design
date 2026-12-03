@@ -1391,4 +1391,131 @@ await test('v81 opstelling overnemen: een voorbeeld dat niet in dezelfde stand s
   assert.ok(rep.aborted, 'niet afgebroken: ' + JSON.stringify(rep.global));
   items.forEach((it, k) => assert.ok(it.M.equals(before[k]), 'element verplaatst terwijl afgebroken'));
 });
+// ---------- v82: opstellen op een beetwal ----------
+const B = await import(J + 'biterim.js');
+// een wal zoals een tandarts die aanpast: boog = kamlijn + front labiaal, bovenkant = gekanteld vlak (ook zijdelings)
+function testRim(jawName, { front, a, bx, by }) {
+  const { frame, an } = crestSetup(jawName);
+  const crest = A.crestArch(an), arch = T.offsetArch(crest, A.toothOffsetRule(jawName, { front }));
+  const rim = C.biteRim(frame, { width: 8, anteriorWidth: 5, embed: 3, arch, height: t => { const [x, y] = arch(t); return a + bx * x + by * y; } });
+  return { frame, an, crest, arch, rim };
+}
+const distToArch = (arch, x, y) => { let b = Infinity, p = arch(-1); for (let i = 1; i <= 400; i++) { const q = arch(-1 + i / 200), dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / L)); b = Math.min(b, Math.hypot(x - p[0] - u * dx, y - p[1] - u * dy)); p = q; } return b; };
+for (const [jawName, P] of [['upper', { front: 6, a: 10.5, bx: -0.035, by: 0.09 }], ['lower', { front: 2.5, a: 8.5, bx: 0.03, by: 0.06 }]]) {
+  await test(`v82 beetwal ${jawName}: occlusievlak (ook zijdelings gekanteld) en walmidden uit de scan van de wal`, () => {
+    const { frame, crest, arch, rim } = testRim(jawName, P);
+    const r = B.analyseRim(rim, frame, crest);
+    assert.equal(r.kind, 'rim', r.reason);
+    assert.ok(Math.abs(r.plane.a - P.a) < 0.15 && Math.abs(r.plane.bx - P.bx) < 0.003 && Math.abs(r.plane.by - P.by) < 0.004, `vlak ${r.plane.a.toFixed(2)} + ${r.plane.bx.toFixed(4)}x + ${r.plane.by.toFixed(4)}y`);
+    assert.ok(Math.abs(r.roll - Math.atan(P.bx) * 180 / Math.PI) < 0.2, 'rol ' + r.roll.toFixed(2));
+    const d = []; for (let i = r.run[0]; i <= r.run[1]; i++) { const x = r.stations[i]; d.push(distToArch(arch, x.p[0] + x.n[0] * x.centerS, x.p[1] + x.n[1] * x.centerS)); }
+    const mean = d.reduce((s, v) => s + v, 0) / d.length;
+    assert.ok(mean < 0.15 && Math.max(...d) < 0.6, `walmidden gem ${mean.toFixed(3)} max ${Math.max(...d).toFixed(3)} mm van de boog`);
+    assert.ok(r.stats.spanR > 30 && r.stats.spanL > 30, JSON.stringify(r.stats));
+  });
+}
+await test('v82 beetwal: front met het labiale vlak op de walrand en de snijrand op de bovenkant, zijdelings op het walmidden', async () => {
+  const THREE = await import('three');
+  const P = { front: 6, a: 10.5, bx: -0.035, by: 0.09 }, { frame, crest, rim } = testRim('upper', P);
+  const r = B.analyseRim(rim, frame, crest), plan = B.rimPlan(r, { jaw: 'upper' });
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 6), frame, { arch: plan.arch, occlusalHeight: plan.rule.at, concept: 'gysi' });
+  const items = placed.map(t => ({ fdi: t.fdi, soup: t.soup, M: new THREE.Matrix4().compose(t.position.clone(), t.quaternion.clone(), new THREE.Vector3(1, 1, 1)) }));
+  for (let round = 0; round < 2; round++) for (const f of B.rimToothFit(r, plan, items, frame)) if (f.move) { const it = items.find(i => i.fdi === f.fdi); it.M.premultiply(new THREE.Matrix4().makeTranslation(...f.move)); }
+  const fit = B.rimToothFit(r, plan, items, frame), sum = B.rimSummary(fit);
+  for (const f of fit) {
+    if (f.labial != null) { assert.ok(Math.abs(f.labial) < 0.08, `${f.fdi} labiaal ${f.labial.toFixed(2)} mm van de walrand`); assert.ok(Math.abs(f.level) < 0.08, `${f.fdi} snijrand ${f.level.toFixed(2)} mm van de bovenkant`); }
+    else assert.ok(Math.abs(f.center) < 0.8, `${f.fdi} ${f.center.toFixed(2)} mm naast het walmidden`);
+  }
+  assert.ok(sum.front < 0.05 && sum.incisal < 0.05, JSON.stringify(sum));
+  // de verschuiving van de front is klein (de boog uit rimPlan zet het tandcentrum al bijna goed)
+  const fit0 = B.rimToothFit(r, plan, placed.map(t => ({ fdi: t.fdi, soup: t.soup, M: new THREE.Matrix4().compose(t.position.clone(), t.quaternion.clone(), new THREE.Vector3(1, 1, 1)) })), frame);
+  for (const f of fit0) if (f.labial != null) assert.ok(Math.abs(f.labial) < 1.5, `${f.fdi} eerst ${f.labial.toFixed(2)} mm`);
+});
+await test('v82 soort voorbeeld: beetwal, oude prothese (tanden), kap over een steg of beetplaat zonder wal', async () => {
+  const THREE = await import('three');
+  const { frame, an, crest, rim } = testRim('upper', { front: 4, a: 10, bx: 0, by: 0.08 });
+  assert.equal(B.analyseRim(rim, frame, crest).kind, 'rim');
+  // tanden: de opstelling volgens de regels, als één soup in wereldcoördinaten
+  const placed = placeTeeth(T.FDI_UPPER.filter(i => i % 10 <= 7), frame, { arch: A.setupArch(an, { concept: 'gysi' }), occlusalHeight: 10, concept: 'gysi' });
+  const parts = placed.map(t => { const M = new THREE.Matrix4().compose(t.position, t.quaternion, new THREE.Vector3(1, 1, 1)), e = M.elements, s = t.soup, o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { o[i] = e[0] * s[i] + e[4] * s[i + 1] + e[8] * s[i + 2] + e[12]; o[i + 1] = e[1] * s[i] + e[5] * s[i + 1] + e[9] * s[i + 2] + e[13]; o[i + 2] = e[2] * s[i] + e[6] * s[i + 1] + e[10] * s[i + 2] + e[14]; } return o; });
+  const teeth = new Float32Array(parts.reduce((a, p) => a + p.length, 0)); let k0 = 0; for (const p of parts) { teeth.set(p, k0); k0 += p.length; }
+  const rt = B.analyseRim(teeth, frame, crest);
+  assert.equal(rt.kind, 'teeth', JSON.stringify(rt.stats));
+  // kap over een steg in het front (± 20 mm aan elke kant): geen wal en geen tanden
+  const arch = A.setupArch(an, { concept: 'gysi' }), cap = C.biteRim(frame, { width: 9, anteriorWidth: 9, embed: 3, arch: t => arch(t * 0.42), height: 8 });
+  assert.equal(B.analyseRim(cap, frame, crest).kind, 'none');
+  // beetplaat zonder wal: niets boven de kam
+  assert.equal(B.analyseRim(C.biteRim(frame, { width: 9, embed: 3, arch, height: 2 }), frame, crest).kind, 'none');
+});
+await test('v82 snijdende driehoeken: een plooitje in een gesloten mesh wordt hersteld (dicht, manifold, kleine lap)', async () => {
+  const THREE = await import('three'), { selfIntersections, repairSelfIntersections } = await import(J + 'meshcheck.js');
+  const g = new THREE.SphereGeometry(10, 48, 24), soup = Float32Array.from(g.toNonIndexed().attributes.position.array);
+  // één punt van de bol door de bol heen naar de overkant duwen: zijn waaier steekt door de overkant
+  const m0 = weld(soup, 1e-6), P = m0.positions; let v = 0, best = -1;
+  for (let i = 0; i < P.length / 3; i++) { const z = Math.abs(P[i * 3 + 2]); if (z < 1 && P[i * 3] > best) { best = P[i * 3]; v = i; } }
+  const old = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], moved = soup.slice();
+  for (let i = 0; i < moved.length; i += 3) if (Math.abs(moved[i] - old[0]) < 1e-5 && Math.abs(moved[i + 1] - old[1]) < 1e-5 && Math.abs(moved[i + 2] - old[2]) < 1e-5) { moved[i] -= 21; }
+  const before = selfIntersections(weld(moved, 1e-6)).pairs;
+  assert.ok(before > 0, 'testmesh heeft geen snijdende driehoeken');
+  const r = repairSelfIntersections(moved);
+  assert.ok(r.changed && r.after === 0, `paren ${r.before} → ${r.after}`);
+  const q = quality(weld(r.soup, 1e-6));
+  assert.ok(q.open === 0 && q.nonManifold === 0 && q.components === 1, JSON.stringify({ open: q.open, nm: q.nonManifold, parts: q.components }));
+  assert.ok(r.maxDev < 1.5 && r.removed < 60, `lap ${r.maxDev.toFixed(2)} mm, ${r.removed} vlakken`);
+  // een schone mesh blijft ongewijzigd
+  const clean = repairSelfIntersections(soup); assert.ok(!clean.changed && clean.soup === soup);
+});
+// ---------- v82: uitsnijden langs een omtrek op een overhangende wand ----------
+// Profiel zoals in het vestibulum van een echte bovenkaak: plateau (kam), rand op een wand die eerst naar buiten en
+// dan onder de overhang naar binnen buigt (bolling), dan de omslagplooi. Op twee plekken loopt de wand binnen de
+// lijn (x > 0) door tot de bolling: daar kwam de strook onder de overhang via de wand mee.
+function overhangScan({ corridors = true } = {}) {
+  const prof = (y) => {
+    const c = corridors && (Math.abs(y - 5) < 1 || Math.abs(y + 5) < 1);
+    return [[25, 4.6], [12, 4.5], [6, 4.4], [2, 3.8], [0, 3.2], c ? [0.1, 2.5] : [-0.3, 2.5], c ? [0.15, 1.6] : [-0.2, 1.6], [0.2, 0.8], [0.6, -0.2], [0.4, -0.9], [0, -1.2], [-1, -1.3], [-3, -1.2], [-4, 0]];
+  };
+  const resample = (P, n) => { const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const out = []; for (let k = 0; k < n; k++) { const s = cum.at(-1) * k / (n - 1); let i = 1; while (i < P.length - 1 && cum[i] < s) i++; const f = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); out.push([P[i - 1][0] + f * (P[i][0] - P[i - 1][0]), P[i - 1][1] + f * (P[i][1] - P[i - 1][1])]); } return out; };
+  const ys = []; for (let y = -10; y <= 10.001; y += 0.25) ys.push(y);
+  const rows = ys.map(y => resample(prof(y), 160).map(([x, z]) => [x, y, z])), tri = [];
+  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < 160; i++) { const a = rows[j][i], b = rows[j][i + 1], c = rows[j + 1][i + 1], d = rows[j + 1][i]; tri.push(...a, ...d, ...c, ...a, ...c, ...b); }
+  return Float32Array.from(tri);
+}
+// omtrek als rechthoek met punten om de mm (anders buigt de spline door de hoekpunten tot 2 mm naar buiten): linkerzijde
+// op x = x0 (hoogte z0), de rest op het plateau
+function overhangRing(x0, z0) {
+  const top = x => x <= 0 ? z0 : x < 2 ? 3.2 + 0.3 * x : x < 6 ? 3.8 + 0.15 * (x - 2) : 4.4 + 0.1 * Math.min(1, (x - 6) / 6);
+  const pts = [], Y = 9.13, X = 19.87; // niet precies op de rasterlijnen van de testscan
+  for (let y = -Y; y < Y; y++) pts.push([x0, y, z0]);
+  for (let x = x0; x < X; x++) pts.push([x, Y, top(x)]);
+  for (let y = Y; y > -Y; y--) pts.push([X, y, top(X)]);
+  for (let x = X; x > x0; x--) pts.push([x, -Y, top(x)]);
+  return pts;
+}
+await test('v82 omtrek op een overhangende wand: de strook onder de overhang komt niet meer mee (geen gat, geen flap)', async () => {
+  const TR = await import(J + 'trim.js'), scan = overhangScan(), ring = overhangRing(0.013, 3.2);
+  const r = TR.trimByOutline(scan, ring, [0, 0, 1]), m = weld(r.soup, 1e-6), { loops } = boundaryLoops(m), P = m.positions;
+  assert.equal(loops.length, 1, 'randen: ' + loops.map(l => l.length).join(' '));
+  // de strook ligt op z < 0,8 (rand op 3,2); in de doorgangen mag de wand nog een stukje onder de rand meekomen
+  let low = 0; for (let v = 0; v < P.length / 3; v++) if (P[v * 3 + 2] < 2) low++;
+  assert.equal(low, 0, `${low} punten meer dan 1,2 mm onder de rand (strook onder de overhang)`);
+  assert.ok(r.report.overhang > 0, JSON.stringify(r.report));
+  // een beetplaat erop: dicht, één deel, en geen flap onder de overhang (geen plaatpunt op de strook, z < 1)
+  const plate = shell(r.soup, { gap: 0, wall: 2, checkThin: true }), pm = weld(plate, 1e-6), q = quality(pm);
+  assert.ok(q.open === 0 && q.nonManifold === 0 && q.components === 1, JSON.stringify({ open: q.open, nm: q.nonManifold, parts: q.components }));
+  let flap = 0; const Q = pm.positions; for (let v = 0; v < Q.length / 3; v++) if (Q[v * 3 + 2] < 1 && Q[v * 3] > -1 && Math.abs(Q[v * 3 + 1]) < 8) flap++;
+  assert.equal(flap, 0, `${flap} plaatpunten onder de overhang`);
+});
+await test('v82 omtrek in de omslagplooi (echte ondersnijding boven de rand) en een wand zonder doorgang: niets weggelaten', async () => {
+  const TR = await import(J + 'trim.js');
+  // rand in de plooi: de bolling ligt boven de rand en hoort bij het pasvlak
+  const scan = overhangScan(), fold = overhangRing(-2.913, -1.2);
+  const r = TR.trimByOutline(scan, fold, [0, 0, 1]);
+  assert.ok(!r.report.overhang, JSON.stringify(r.report));
+  let bulge = 0; const P = weld(r.soup, 1e-6).positions; for (let v = 0; v < P.length / 3; v++) if (P[v * 3 + 2] < 0 && P[v * 3] > 0.3) bulge++;
+  assert.ok(bulge > 100, 'bolling (ondersnijding) niet in het pasvlak: ' + bulge);
+  // rand boven op de wand, maar de wand ligt overal buiten de lijn: de uitsnede is al één schijf, niets veranderd
+  const plain = overhangScan({ corridors: false }), ring = overhangRing(0.013, 3.2);
+  const r2 = TR.trimByOutline(plain, ring, [0, 0, 1]);
+  assert.ok(!r2.report.overhang, JSON.stringify(r2.report));
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

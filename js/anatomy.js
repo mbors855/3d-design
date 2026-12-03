@@ -209,7 +209,7 @@ export function setupArch(an, opts = {}) {
  *  - nooit kleiner dan min (88 %); wat dan nog niet past, meldt de statiek.
  * widthOf(fdi) → mesiodistale breedte bij maat 1. Geeft { scale, omit7, avail: [rechts, links], need7, k7, k6 } of null.
  */
-export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, gap = 0.15, concept = 'gysi', front = null, min = 0.88, max = 1.05, omitBelow = 0.92, margin = null } = {}) {
+export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, gap = 0.15, concept = 'gysi', front = null, min = 0.88, max = 1.05, omitBelow = 0.92, margin = null, archAt = null } = {}) {
   const crest = crestArch(an); if (!crest) return null;
   const upper = an.frame.jaw === 'upper', [qr, ql] = upper ? [1, 2] : [4, 3];
   margin ??= upper ? -4 : -2;
@@ -219,7 +219,8 @@ export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, ga
   if (w.some(v => !(v > 0))) return null;
   const W7 = w.reduce((a, b) => a + b, 0), W6 = W7 - w[6];
   const availAt = scale => {
-    const arch = setupArch(an, { concept, front, scale, extend: 14 }); if (!arch) return null;
+    // v82: archAt(scale) = eigen boog (bv. uit de beetwal); anders de kamlijn volgens de regels
+    const arch = archAt ? archAt(scale) : setupArch(an, { concept, front, scale, extend: 14 }); if (!arch) return null;
     const Q = arch.points, cum = [0];
     for (let i = 1; i < Q.length; i++) cum.push(cum[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
     return lim.map((L, side) => {

@@ -166,7 +166,7 @@ export function trimByOutline(soup, outline, N, { margin = 0, step = 0.3, splitA
   const basis = axisBasis(N), poly = outlinePolygon(outline, basis, { step, offset: margin });
   const field = new PolygonField(poly);
   const topo = scanTopology(soup), mesh = topo.mesh, p = mesh.positions, f = mesh.indices, nf = f.length / 3, nv = p.length / 3;
-  const cell = 1, ax = axisCache(topo, basis, cell), uv = ax.uv, w = ax.w;
+  const cell = 1, ax = axisCache(topo, basis, cell), uv = ax.uv, w = ax.w, report0 = {};
   const sd = new Float32Array(nv).fill(NaN);
   const S = v => { let d = sd[v]; if (d !== d) { d = field.side(uv[v * 2], uv[v * 2 + 1]); sd[v] = d; } return d; }; // alleen het teken telt
   // zaadfacetten: bovenste laag binnen de lijn (stralen langs -N op een raster van 0,8 mm)
@@ -192,24 +192,28 @@ export function trimByOutline(soup, outline, N, { margin = 0, step = 0.3, splitA
   }
   if (!seedFaces.size) throw Error('Geen scanoppervlak binnen de omtrek.');
   // uitbreiden via gedeelde randen zolang een facet (deels) binnen de lijn ligt
-  const inc = new Uint8Array(nf), queue = [], vs = topo.start, vf = topo.vf;
+  const vs = topo.start, vf = topo.vf;
   const partlyInside = i => S(f[i * 3]) < 0 || S(f[i * 3 + 1]) < 0 || S(f[i * 3 + 2]) < 0;
-  for (const i of seedFaces) if (partlyInside(i)) { inc[i] = 1; queue.push(i); }
-  for (let q = 0; q < queue.length; q++) {
-    const i = queue[q];
-    for (let k = 0; k < 3; k++) {
-      const a = f[i * 3 + k], b = f[i * 3 + (k + 1) % 3];
-      for (let s = vs[a], e = vs[a + 1]; s < e; s++) {
-        const j = vf[s];
-        if (inc[j] || (f[j * 3] !== b && f[j * 3 + 1] !== b && f[j * 3 + 2] !== b) || !partlyInside(j)) continue;
-        inc[j] = 1; queue.push(j);
+  const flood = (skip = null) => {
+    const inc = new Uint8Array(nf), queue = [];
+    for (const i of seedFaces) if (partlyInside(i) && !skip?.has(i)) { inc[i] = 1; queue.push(i); }
+    for (let q = 0; q < queue.length; q++) {
+      const i = queue[q];
+      for (let k = 0; k < 3; k++) {
+        const a = f[i * 3 + k], b = f[i * 3 + (k + 1) % 3];
+        for (let s = vs[a], e = vs[a + 1]; s < e; s++) {
+          const j = vf[s];
+          if (inc[j] || (f[j * 3] !== b && f[j * 3 + 1] !== b && f[j * 3 + 2] !== b) || !partlyInside(j) || skip?.has(j)) continue;
+          inc[j] = 1; queue.push(j);
+        }
       }
     }
-  }
+    return { inc, queue };
+  };
+  const { inc, queue } = flood();
   // snijden langs het nulniveau (gedeelde snijpunten per rand → geen naden)
   const ek = (a, b) => a < b ? a * 4294967296 + b : b * 4294967296 + a;
-  const out = new Float32Array(queue.length * 18), cut = new Map();
-  let o = 0;
+  const cut = new Map();
   const P3 = v => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]];
   const cutPoint = (a, b) => {
     const key = ek(a, b); let c = cut.get(key);
@@ -225,6 +229,8 @@ export function trimByOutline(soup, outline, N, { margin = 0, step = 0.3, splitA
     }
     return c;
   };
+  const clip = queue => {
+  const out = new Float32Array(queue.length * 18); let o = 0;
   let kept = 0, clipped = 0, splitIndex = null;
   queue.sort((a, b) => a - b); // originele volgorde behouden (ontworpen facetten blijven achteraan)
   const faces = Int32Array.from(queue);
@@ -246,7 +252,88 @@ export function trimByOutline(soup, outline, N, { margin = 0, step = 0.3, splitA
       }
     }
   }
-  return { soup: out.slice(0, o), faces, polygon: poly, splitIndex: splitIndex ?? (splitAt != null ? o / 9 : null), report: { kept, clipped, removed: nf - kept - clipped, seeds: seedFaces.size } };
+  return { soup: out.slice(0, o), faces, splitIndex: splitIndex ?? (splitAt != null ? o / 9 : null), kept, clipped };
+  };
+  let res = clip(queue);
+  // v82: omtrek op een steile of overhangende wand (vestibulum van een echte scan). Langs de as geprojecteerd lag een
+  // strook onder de overhang, 2–5 mm onder de plaatrand, binnen de lijn en kwam via de wand mee; dat gaf een 'gat'
+  // tussen strook en plaat dat dichtgemaakt een flap onder de rand werd, met 600 snijdende driehoeken in de beetplaat.
+  // Alleen als de uitsnede naast de buitenrand nog een rand heeft met een punt duidelijk onder de omtrek (vlak bij de
+  // lijn): dan vallen facetten vlak bij de lijn die lager liggen dan de omtrek daar én onder ander uitgesneden
+  // oppervlak liggen (langs de as gezien) weg, en wat alleen via die facetten vastzat ook. Een echte ondersnijding
+  // ligt boven de rand (de rand ligt in de omslagplooi) en blijft; een groepje dat nergens aan de buitenkant van de
+  // uitsnede grenst (een plooi midden in het pasvlak) ook, want weglaten zou alleen een gat maken.
+  if (margin <= 0) {
+    const border = borderField(outline, basis), lowHoles = soup2 => {
+      const m = weld(soup2, 1e-6), { loops } = boundaryLoops(m), P = m.positions; if (loops.length < 2) return 0;
+      loops.sort((a, b) => b.length - a.length);
+      return loops.slice(1).filter(l => l.some(v => { const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], bw = border(dot([x, y, z], basis.U), dot([x, y, z], basis.V)); return bw === bw && dot([x, y, z], basis.N) < bw - 1; })).length;
+    };
+    const holes0 = lowHoles(res.soup);
+    if (holes0) {
+      const drop = overhangFaces({ border, f, uv, w, ax, cell, inc, queue });
+      const nb = (i, fn) => { for (let k = 0; k < 3; k++) { const a = f[i * 3 + k], b = f[i * 3 + (k + 1) % 3]; let c = 0; for (let s = vs[a], e = vs[a + 1]; s < e; s++) { const j = vf[s]; if (j !== i && (f[j * 3] === b || f[j * 3 + 1] === b || f[j * 3 + 2] === b)) { c++; fn(j); } } if (!c) fn(-1); } };
+      const seen = new Set();
+      for (const i0 of drop) {
+        if (seen.has(i0)) continue;
+        const comp = [i0]; seen.add(i0); let open = false;
+        for (let q = 0; q < comp.length; q++) nb(comp[q], j => { if (j < 0 || !inc[j]) open = true; else if (drop.has(j) && !seen.has(j)) { seen.add(j); comp.push(j); } });
+        if (!open) for (const i of comp) drop.delete(i);
+      }
+      if (drop.size) {
+        const next = flood(drop), res2 = clip(next.queue), holes1 = lowHoles(res2.soup);
+        if (holes1 < holes0) { res = res2; report0.overhang = nf - next.queue.length - (nf - queue.length); report0.overhangHoles = [holes0, holes1]; }
+      }
+    }
+  }
+  const { kept, clipped } = res;
+  return { soup: res.soup, faces: res.faces, polygon: poly, splitIndex: res.splitIndex, report: { kept, clipped, removed: nf - kept - clipped, seeds: seedFaces.size, ...report0 } };
+}
+
+// v82: hoogte van de omtrek (langs de as) bij het dichtstbijzijnde stuk binnen 'near' mm in de projectie, anders NaN
+function borderField(outline, basis, near = 2) {
+  const O = outline.map(p => [dot(p, basis.U), dot(p, basis.V), dot(p, basis.N)]), m = O.length, g = new Map();
+  for (let i = 0; i < m; i++) {
+    const a = O[i], b = O[(i + 1) % m];
+    const c0 = Math.floor(Math.min(a[0], b[0]) - near), c1 = Math.floor(Math.max(a[0], b[0]) + near);
+    const r0 = Math.floor(Math.min(a[1], b[1]) - near), r1 = Math.floor(Math.max(a[1], b[1]) + near);
+    for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) { const k = c * 100003 + r; let l = g.get(k); if (!l) g.set(k, l = []); l.push(i); }
+  }
+  return (x, y) => {
+    const l = g.get(Math.floor(x) * 100003 + Math.floor(y)); if (!l) return NaN;
+    let bd = near, bw = NaN;
+    for (const i of l) {
+      const a = O[i], b = O[(i + 1) % m], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-12;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L)), d = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+      if (d < bd) { bd = d; bw = a[2] + t * (b[2] - a[2]); }
+    }
+    return bw;
+  };
+}
+// v82: uitgesneden facetten onder een overhang voorbij de plaatrand (zie trimByOutline): alle hoekpunten vlak bij de
+// omtrek en meer dan 'below' mm lager dan de omtrek daar, en langs de as gezien onder een ander uitgesneden facet
+// (meer dan 'above' mm hoger). Geeft een Set facetindices.
+function overhangFaces({ border, f, uv, w, ax, cell, inc, queue }, { below = 0.3, above = 0.3 } = {}) {
+  const low = new Map(), isLow = v => { let r = low.get(v); if (r === undefined) { const bw = border(uv[v * 2], uv[v * 2 + 1]); r = bw === bw && w[v] < bw - below; low.set(v, r); } return r; };
+  const drop = new Set();
+  for (const i of queue) {
+    const a = f[i * 3], b = f[i * 3 + 1], c = f[i * 3 + 2];
+    if (!isLow(a) || !isLow(b) || !isLow(c)) continue;
+    const x = (uv[a * 2] + uv[b * 2] + uv[c * 2]) / 3, y = (uv[a * 2 + 1] + uv[b * 2 + 1] + uv[c * 2 + 1]) / 3, z = (w[a] + w[b] + w[c]) / 3;
+    const gx = Math.floor(x / cell) - ax.gx0, gy = Math.floor(y / cell) - ax.gy0;
+    if (gx < 0 || gy < 0 || gx >= ax.nx || gy >= ax.ny) continue;
+    const k = gx * ax.ny + gy;
+    for (let s = ax.start[k], e = ax.start[k + 1]; s < e; s++) {
+      const j = ax.list[s]; if (j === i || !inc[j]) continue;
+      const p = f[j * 3], q = f[j * 3 + 1], r = f[j * 3 + 2];
+      const px = uv[p * 2], py = uv[p * 2 + 1], qx = uv[q * 2], qy = uv[q * 2 + 1], rx = uv[r * 2], ry = uv[r * 2 + 1];
+      const det = (qy - ry) * (px - rx) + (rx - qx) * (py - ry); if (Math.abs(det) < 1e-12) continue;
+      const l1 = ((qy - ry) * (x - rx) + (rx - qx) * (y - ry)) / det, l2 = ((ry - py) * (x - rx) + (px - rx) * (y - ry)) / det, l3 = 1 - l1 - l2;
+      if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+      if (l1 * w[p] + l2 * w[q] + l3 * w[r] > z + above) { drop.add(i); break; }
+    }
+  }
+  return drop;
 }
 
 /**

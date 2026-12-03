@@ -33,6 +33,9 @@ self.onmessage = async e => {
     } else if (op === 'intaglio') { // v81: weefselzijde uit een gesloten product (een oude prothese: 350.000 facetten, 3 s)
       const I = await import(`./intaglio.js${v ? '?v=' + v : ''}`), r = I.extractIntaglio(m.soups[0], m.opts || {});
       report.intaglio = r.report; result = r.soup;
+    } else if (op === 'repairSI') { // v82: een handvol snijdende driehoeken herstellen (meshcheck.repairSelfIntersections)
+      const M = await import(`./meshcheck.js${v ? '?v=' + v : ''}`), r = M.repairSelfIntersections(m.soups[0], m.opts || {});
+      report.repairSI = { before: r.before, after: r.after, removed: r.removed, changed: r.changed, maxDev: r.maxDev ?? 0 }; result = r.soup;
     } else if (op === 'unionSubtractClip') result = await C.unionSubtractClip(m.soups, m.cutters, makers, report);
     else if (op === 'unionSubtractClipHealed') result = await C.healedResult(await C.unionSubtractClip(m.soups, m.cutters, makers, report), report, m.healMax);
     else if (op === 'unionSubtract') result = await C.unionSubtract(m.soups, m.cutters, report);

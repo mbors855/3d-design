@@ -228,6 +228,8 @@ export class Viewer extends EventTarget {
   }
 
   // v81: oude prothese (voorbeeld voor de opstelling) doorschijnend, zoals de antagonist
+  // v82: een beetwal in waskleur, een oude prothese in de neutrale kleur
+  tintCopySource(color = 0xd9cbb8) { for (const m of this.groups.copySource.children) m.material?.color?.setHex(color); this.render(); }
   setCopySource(soup, visible = true) {
     const g0 = this.groups.copySource;
     for (const m of [...g0.children]) { m.geometry.dispose(); g0.remove(m); }

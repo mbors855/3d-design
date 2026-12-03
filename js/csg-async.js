@@ -95,5 +95,13 @@ export async function extractIntaglioAsync(soup, opts = {}) {
   try { const out = await p; return { soup: out, report: report.intaglio }; }
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
+/** v82: snijdende driehoeken herstellen (meshcheck.repairSelfIntersections) in de worker: { soup, before, after, removed, changed, maxDev }. */
+export async function repairSelfIntersectionsAsync(soup, opts = {}) {
+  const report = {}, fallback = async () => (await import('./meshcheck.js')).repairSelfIntersections(soup, opts);
+  const p = run('repairSI', { soups: [soup], extra: { opts } }, report);
+  if (!p) return fallback();
+  try { const out = await p; const r = report.repairSI; return { soup: r.changed ? out : soup, ...r }; }
+  catch (err) { if (err?.workerCrash) return fallback(); throw err; }
+}
 /** Voor tests: de worker uitzetten (alles in de pagina). */
 export function disableCsgWorker() { dead = true; }

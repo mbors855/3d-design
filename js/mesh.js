@@ -344,19 +344,24 @@ export function flipAll(mesh) {
 // hoekterm). Het platgeslagen oorknippen gaf bij een smalle, gebogen spleet in de scan (bij het frenulum: 4,7 × 0,7 mm,
 // 2 mm diep) lange waaiers die door de wanden ernaast staken: 108 snijdende paren in het pasvlak van de echte bovenkaak.
 // De kleinste oppervlakte rits zo'n spleet dicht met korte driehoeken. Geeft driehoeken in de volgorde van de lus.
-export function minAreaTriangulation(positions, loop) {
+// v82: forbid(a, b) (optioneel): diagonalen die niet mogen (bv. een rib die de mesh al heeft: anders niet-manifold).
+// Geeft null als er zo geen triangulatie is.
+export function minAreaTriangulation(positions, loop, forbid = null) {
   const n = loop.length; if (n < 3) return null; if (n === 3) return [[loop[0], loop[1], loop[2]]];
   const X = new Float64Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) X[i * 3 + k] = positions[loop[i] * 3 + k];
   const area = (a, b, c) => {
     const ux = X[b * 3] - X[a * 3], uy = X[b * 3 + 1] - X[a * 3 + 1], uz = X[b * 3 + 2] - X[a * 3 + 2], vx = X[c * 3] - X[a * 3], vy = X[c * 3 + 1] - X[a * 3 + 1], vz = X[c * 3 + 2] - X[a * 3 + 2];
     return 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
   };
+  // diagonaal (i, j) verboden? (randribben, i en i+1, en de sluitrib 0–n−1 zijn altijd goed)
+  const bad = forbid ? (i, j) => j - i >= 2 && !(i === 0 && j === n - 1) && forbid(loop[i], loop[j]) : () => false;
   const W = new Float64Array(n * n), K = new Int32Array(n * n).fill(-1);
   for (let len = 2; len < n; len++) for (let i = 0; i + len < n; i++) {
     const j = i + len; let best = Infinity, bk = -1;
-    for (let k = i + 1; k < j; k++) { const w = W[i * n + k] + W[k * n + j] + area(i, k, j); if (w < best) { best = w; bk = k; } }
+    if (!bad(i, j)) for (let k = i + 1; k < j; k++) { const w = W[i * n + k] + W[k * n + j] + area(i, k, j); if (w < best) { best = w; bk = k; } }
     W[i * n + j] = best; K[i * n + j] = bk;
   }
+  if (!Number.isFinite(W[n - 1])) return null;
   const tris = [], stack = [0, n - 1];
   while (stack.length) { const j = stack.pop(), i = stack.pop(); if (j - i < 2) continue; const k = K[i * n + j]; tris.push([loop[i], loop[k], loop[j]]); stack.push(i, k, k, j); }
   return tris;

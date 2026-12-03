@@ -53,7 +53,8 @@ export function frameBuccal(frame, x, y, tangent2) {
 
 export function placeTeeth(ids, frame, opts, scanMesh = null) {
   const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity } = opts;
-  // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte) → mm.
+  // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte,
+  // v82: plek [x, y] in het boogvlak — voor een occlusievlak uit de beetwal, dat ook zijdelings kan kantelen) → mm.
   const planeAt = typeof occlusalHeight === 'function' ? occlusalHeight : () => occlusalHeight;
   const c = { ...CONCEPTS[concept], ...(concept === 'custom' && custom ? custom : {}) };
   // externe bibliotheek: alleen elementen die de set heeft; breedtes langs de boog uit de echte kronen
@@ -63,6 +64,11 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
   const layout = layoutArch(ids, { jaw: frame.jaw, width: frame.width, depth: frame.depth, form, scale, arch, widthOf, gap: librarySet ? 0 : 0.15 });
   const maxD = Math.max(1, ...layout.map(t => t.distance));
   const canineD = layout.find(t => toothType(t.fdi) === 3)?.distance ?? maxD * 0.35;
+  // v82: de compensatiecurve loopt tot de tweede molaar, ook als die er niet staat: zonder 7-en kreeg de eerste molaar
+  // anders de hele curve (2 mm Gysi) en stond hij zo ver van het occlusievlak (en van de beetwal) als een 7 hoort
+  const wOf = f => (widthOf ? widthOf(f) : null) ?? toothDimensions(f, scale).md; // libWidth rekent de maat al mee
+  const sixes = layout.filter(t => toothType(t.fdi) === 6), sevens = layout.filter(t => toothType(t.fdi) === 7);
+  const speeD = Math.max(maxD, sevens.length ? Math.max(...sevens.map(t => t.distance)) : sixes.length ? Math.max(...sixes.map(t => t.distance)) + (wOf(sixes[0].fdi) + wOf(sixes[0].fdi + 1)) / 2 : maxD);
   const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
   const N = new THREE.Vector3(...frame.N);
   const upperSign = frame.jaw === 'upper' ? -1 : 1;
@@ -77,8 +83,8 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, scale);
     const id = ideal?.[item.fdi];
     // Hoogte langs N: occlusaal vlak + curve van Spee.
-    const f = item.distance > canineD ? ((item.distance - canineD) / Math.max(1, maxD - canineD)) ** 2 : 0;
-    const shift = id ? 0 : upperSign * c.spee * f, plane = planeAt(item.distance, maxD) + (id ? id.level : 0);
+    const f = item.distance > canineD ? Math.min(1, (item.distance - canineD) / Math.max(1, speeD - canineD)) ** 2 : 0;
+    const shift = id ? 0 : upperSign * c.spee * f, plane = planeAt(item.distance, maxD, item.position) + (id ? id.level : 0);
     const lingual = posterior && frame.jaw === 'upper' ? -c.lingualShift : 0;
     // Wortellengte: tot halverwege de basis, gemeten met een straal naar de scan.
     let root = 4;

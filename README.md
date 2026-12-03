@@ -18,6 +18,29 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 82: opstellen op de beetwal, en een plaatrand op een overhangende wand
+
+Werkwijze: de tandarts past de beetwal in de mond aan. De bovenkant wordt het occlusievlak, de labiale kant de lipsteun. Scan de wal op het model, in dezelfde stand als de kaakscan, en laad hem in stap *Opstelling* bij *Voorbeeld: oude prothese of beetwal*. Of open de gescande wal met zijn basisplaat en haal in stap *Scan & mesh* de weefselzijde eruit: de wal blijft dan als voorbeeld bewaard (laag *Voorbeeld*, in waskleur). ⚡ stelt de tanden daarna op de wal op. Het programma bepaalt zelf wat het voorbeeld is en zegt het in de melding: een beetwal, een oude prothese (dan wordt de opstelling overgenomen zoals in v81), of geen van beide (een beetplaat zonder wal, een kap over een steg). Dat laatste wordt niet gebruikt.
+
+- **Wal lezen** (`js/biterim.js`: `analyseRim`). Per millimeter langs de kamlijn: de bovenkant, de labiale/buccale en de linguale kant en het midden van de wal. Het occlusievlak is een robuust vlak door de vlakke bovenkant, ook als het zijdelings gekanteld is (de melding geeft de kanteling). Wat de wal plaatselijk hoger of lager is dan dat vlak, bijvoorbeeld een front die de tandarts korter maakte, telt ook mee (tot 1,5 mm). Een wal heeft een vlakke, glad verlopende bovenkant over minstens 25 mm aan elke kant van de middellijn; tanden hebben knobbels en tandzwikken.
+- **Opstellen op de wal** (`rimPlan`, `rimToothFit`). Front tot en met de hoektand: het labiale vlak op de labiale walrand en de snijrand op de bovenkant. Zijdelings: het tandcentrum op het midden van de wal; de knobbels volgen vanaf het vlak van de wal de compensatiecurve van het opstelconcept (Gysi, bovenkaak: 4 −0,4 / 5 −0,7 / 6 −1,0 / 7 −2 mm). Die curve loopt nu tot de tweede molaar, ook als die er niet staat: zonder 7-en kreeg de 6 anders de hele curve van 2 mm. Daarna de contacten zoals altijd (monoblock 0,05 mm), en de front nog een keer op de wal.
+- **Controle** meldt hoe ver de front van de labiale walrand staat, de snijranden van de bovenkant en de zijdelingse elementen van het midden van de wal.
+
+Getoetst op wallen op het model, waarvan de maten bekend zijn (mm; vlak = hoogte boven het boogvlak / zijdelingse helling / helling voor-achter):
+
+| Wal | Vlak gemeten | Vlak gemaakt | Front – walrand | Snijranden – bovenkant | Zijdelings – walmidden | Monoblock |
+|---|---|---|---|---|---|---|
+| C, bovenkaak, front 6 mm labiaal, 2° gekanteld | 10,97 / −0,035 / 0,098 | 10,97 / −0,035 / 0,098 | 0,00 | 0,00 | 0,02 | gesloten, 1 deel, 0 paren |
+| A, onderkaak, 1,6° gekanteld | 9,01 / −0,028 / 0,060 | 9,00 / −0,028 / 0,060 | 0,00 | 0,00 | 0,02 | gesloten, 1 deel, 0 paren |
+| Echte bovenkaak, wal volgens de regels | — | — | 0,00 | 0,00 | 0,01 | gesloten, 1 deel, 0 paren |
+| Echte bovenkaak, wal = omhulsel van de oude prothese | — | — | 0,00 | 0,01 | 0,04 | gesloten, 1 deel, 0 paren |
+
+**Plaatrand op een overhangende wand** (`js/trim.js`). Op de echte bovenkaak had de beetplaat **611 snijdende driehoekparen**, de beetplaat met wal 1.093. De omtrek ligt daar labiaal op een steile wand, en onder de rand buigt de wand onder een overhang terug naar binnen. Het uitsnijden gebeurt langs de insteekas: die strook onder de overhang lag dan binnen de lijn en kwam via een paar plekken van de wand mee. Het 'gat' tussen strook en plaat werd dichtgemaakt, en dat gaf een flap onder de plaatrand die door de wand stak. Facetten vlak bij de lijn die lager liggen dan de omtrek daar én onder ander uitgesneden oppervlak vallen, horen nu niet meer bij het plaatoppervlak; wat alleen via die facetten vastzat, valt ook weg. Dat gebeurt alleen als de uitsnede zo'n gat heeft, dus een schone uitsnede blijft precies gelijk. Een echte ondersnijding ligt boven de rand (de rand ligt in de omslagplooi) en blijft. Beetplaat 611 → 0 paren, beetplaat met wal 1.093 → 3, lepel 150 → 64 (daarna hersteld, zie hieronder). De 20 vaste gevallen veranderen niet.
+
+**Snijdende driehoeken herstellen** (`js/meshcheck.js`: `repairSelfIntersections`, in de worker). Na het samenvoegen bleven soms een paar snijdende driehoeken over. Die gaan er nu met een ring buren uit, en het gat wordt met de kleinste-oppervlak-triangulatie dichtgemaakt. Dat wordt alleen aanvaard als het werkstuk daarna gesloten en manifold is en uit evenveel delen bestaat. De melding zegt hoeveel paren er hersteld zijn en hoe ver de lap hooguit van het ontwerp ligt. Lepel aan de scanrand 32 → 0, kopieprothese 12 → 0, monoblock van de echte bovenkaak 4 → 0, lepel op de echte bovenkaak 64 → 0; de lap ligt daar hooguit 0,04–0,6 mm van het ontwerp. Ook een enkele niet-manifold rib gaat zo mee: de terugval (band) op de echte bovenkaak ging van 5 niet-manifold ribben en 246 paren naar 0 en 2 (lap tot 1,1 mm).
+
+Nog niet goed: op de echte bovenkaak zit aan de labiale plaatrand een opgekruld velletje slijmvlies van ± 1 mm in de scan. De beetplaat met wal houdt daar 3 snijdende paren over. Een monoblock op de weefselzijde van die beetplaat heeft er 1 niet-manifold rand en 480 paren.
+
 ### Nieuw in 81: opstelling overnemen van de oude prothese (kopieprothese)
 
 Werkwijze: open de oude prothese en haal in stap *Scan & mesh* de weefselzijde eruit. De oude prothese blijft dan als voorbeeld bewaard (laag *Oude prothese*, doorschijnend) en ⚡ zet de nieuwe elementen op de plek van de oude. In stap *Opstelling* kan het ook met de hand (*Opstelling overnemen*). Daar kun je ook een oude prothese laden die in dezelfde stand als de scan staat.
@@ -554,6 +577,7 @@ js/main.js                  CAD-interface
 js/orders.js, orders-ui.js  orderoverzicht (rekenwerk / interface)
 js/intaglio.js              weefselzijde uit gesloten product
 js/copysetup.js             opstelling overnemen van een oude prothese (kopieprothese, ICP op de kronen)
+js/biterim.js               beetwal lezen (occlusievlak, walranden, wal of tanden) en opstellen op de wal
 js/sculpt.js                penselen (vrij bewerken)
 js/anatomy.js               plooi, frenula, omtrek, weefselzones, scan richting ideaal
 js/shell.js, mesh.js, csg.js, construct.js, contour.js, analysis.js, setup.js, teeth.js
