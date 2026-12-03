@@ -11,7 +11,7 @@ import { selfIntersections } from './meshcheck.js';
 import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
 import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
-import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint } from './setup.js';
+import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint, CONCEPTS } from './setup.js';
 import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
@@ -1253,6 +1253,8 @@ function pushTeethHistory() { S.teethHistory.push(teethSnapshot()); if (S.teethH
 function invalidateTeethDependents() { if (S.plates.monoblock || S.plates.basis) { delete S.plates.monoblock; delete S.plates.basis; delete S.plates.elementen; showPlate('basis', null); showPlate('basisTeeth', null); $('basisResult').innerHTML = '<span class="err">Opstelling gewijzigd: genereer de prothese opnieuw.</span>'; } }
 function syncConceptUI() { $('customConcept').classList.toggle('hide', $('concept').value !== 'custom'); }
 $('concept').addEventListener('change', syncConceptUI);
+// v84: overbeet en overjet van de front volgen het gekozen opstelconcept (daarna zelf aan te passen)
+$('concept').addEventListener('change', () => { const c = CONCEPTS[$('concept').value]; if (c && $('concept').value !== 'custom') { $('frontOverbite').value = c.overbite; $('frontOverjet').value = c.overjet; $('frontOverbite').dispatchEvent(new Event('change')); $('frontOverjet').dispatchEvent(new Event('change')); } });
 // Boog en occlusievlak volgens de regels (gemeten kamlijn + plooiregel). null zonder scan of bij een standaardboog.
 function ensureAnatomy() { if (!S.scan) return null; if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); return S.anatomy; }
 // v82: met een beetwal als voorbeeld komen boog en occlusievlak uit de wal (rimPlan), ook bij een andere boogvorm.
@@ -1565,6 +1567,7 @@ async function buildBasis() {
   // de elementen ingekort waar de steg zit (soms tot halverwege de kroon): het contact dan op wat overblijft.
   let exclude = null;
   if (pb && S.teeth.length > 1) { tools.centric(); await tick('Contactpunten aansluiten…'); const g = S.teeth[0].parent; g?.updateWorldMatrix(true, false); exclude = { sd: signedDistanceTo(pb.relief), world: g?.matrixWorld ?? null }; }
+  if (window.__keepParts) window.__basisExclude = exclude; // tests: uitsparing over de steg
   if (S.teeth.length > 1 && ($('coupling').value === 'socket' || exclude)) window.__contacts = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, S.anatomy?.an ? crestArch(S.anatomy.an)?.points ?? null : null, exclude);
   const teeth = teethWorldSoups();
   if ($('gingivaOn').checked && teeth.length && S.frame) {
@@ -1716,6 +1719,14 @@ function runChecks() {
     if (S.oppRimFit?.sum) { const q = S.oppRimFit.sum; add((q.front ?? 0) <= 0.5 && (q.side ?? 0) <= 0.5 ? 'ok' : 'warn', `Tegenkaak op de tegenwal: front gemiddeld ${fmt(q.front ?? 0, 2)} mm van de labiale walrand, zijdelings ${fmt(q.side ?? 0, 2)} mm van het midden van de wal`); }
     else if (S.copySource?.opp && S.copySource.opp.kind !== 'rim') add('info', `Tegenkaak in het voorbeeld, maar geen wal: ${S.copySource.opp.reason}`);
     if (S.occlSkipped) add('info', `Niet op de antagonist gesloten: die ligt ${fmt(S.occlSkipped, 1)} mm van de tanden (tandeloze kaak?)`);
+    // v84: front zonder contact in centrische occlusie, met overbeet en overjet
+    if (S.frontRel?.teeth?.length && S.opp.length) {
+      const F = S.frontRel, inc = F.teeth.filter(t => t.fdi % 10 === 1), mean = k => inc.reduce((a, t) => a + t[k], 0) / Math.max(1, inc.length);
+      const worst = F.teeth.reduce((a, t) => (t.clearance < a.clearance ? t : a)), cmin = worst.clearance, ok = !(cmin < F.clr - 0.05);
+      const dist = Number.isFinite(cmin) ? `${fmt(cmin, 2)} mm` : 'meer dan 2,5 mm';
+      add(ok ? 'ok' : 'warn', ok ? `Front zonder contact in centrische occlusie: overbeet ${fmt(mean('overlap'), 1)} mm, overjet ${fmt(mean('overjet'), 1)} mm, kleinste afstand ${dist}` : `Front raakt in centrische occlusie: kleinste afstand ${dist} bij ${worst.fdi} (overbeet ${fmt(mean('overlap'), 1)} mm, overjet ${fmt(mean('overjet'), 1)} mm)`);
+      if (F.rim && mean('overjet') > 4) add('info', `De wallen geven een overjet van ${fmt(mean('overjet'), 1)} mm: klopt de labiale vorm van de onderwal?`);
+    }
     else if (S.copySource && S.copySource.kind !== 'none' && S.teeth.length) add('info', 'Oude prothese aanwezig, opstelling niet overgenomen');
     add(S.plates.monoblock || S.plates.basis ? 'ok' : 'warn', S.plates.monoblock || S.plates.basis ? 'Prothesebasis gegenereerd' : 'Prothesebasis nog niet gegenereerd');
     if (S.teeth.length && S.scan && S.frame) {

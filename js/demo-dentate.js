@@ -77,9 +77,11 @@ export async function dentateJaw({ noise = 0, seed = 12345, jaw = 'lower', missi
   for (const t of lay) {
     if (!ids.includes(t.fdi)) continue;
     const tooth = anatomicTooth(t.fdi, { columns, rows, rootLength: 5 });
-    const m = [t.mesial[0], t.mesial[1], 0];
+    // v84: de anatomische kronen hebben lokaal +x mesiaal in kwadrant 1 en 3 en distaal in 2 en 4 (zoals het opstellen:
+    // een draaiing, geen spiegeling); hier stond +x overal mesiaal, en de kronen in 1 en 3 lagen spiegelverkeerd
+    const q = Math.floor(t.fdi / 10), sm = q === 2 || q === 4 ? -1 : 1, m = [sm * t.mesial[0], sm * t.mesial[1], 0];
     // buccaal = loodrecht op mesiaal, van het boogmidden af
-    let b = [-m[1], m[0], 0];
+    let b = [-t.mesial[1], t.mesial[0], 0];
     const toC = [cx - t.position[0], cy - t.position[1]];
     if (b[0] * toC[0] + b[1] * toC[1] > 0) b = [-b[0], -b[1], 0];
     const up = [0, 0, 1], z0 = top - 1.6; // cervicale lijn 1,6 mm onder de tandvleesrand

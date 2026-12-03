@@ -1279,8 +1279,11 @@ await test('v78 contacten over een steg: alleen het deel van de kroon dat na het
   assert.ok(crownDistance(a, b, 6, m0) > 0.3, 'wat overblijft staat dan open: ' + crownDistance(a, b, 6, m0).toFixed(3));
   const [c, d] = pair(), rep = contactPack(row, [c, d], { overlap: -0.02, exclude });
   const m1 = contactMasks([c, d], exclude), kept = crownDistance(c, d, 6, m1);
-  assert.ok(kept > 0.005 && kept < 0.035, 'met uitsparing: 0,02 mm tussen wat overblijft, niet ' + kept.toFixed(3) + ' ' + JSON.stringify(rep.pairs));
-  assert.ok(crownDistance(c, d) < 0, 'in de uitsparing mogen ze elkaar raken (dat deel valt weg)');
+  // v84: losse elementen mogen elkaar nergens raken, ook niet in de uitsparing (elk wordt apart ingekort: de snijvlakken
+  // lagen anders op elkaar); hier zit het dichtste punt bij de hals, dus staat wat overblijft verder open
+  assert.ok(kept >= 0.015, 'met uitsparing: wat overblijft staat vrij, ' + kept.toFixed(3) + ' ' + JSON.stringify(rep.pairs));
+  const all = crownDistance(c, d, 6, null, true);
+  assert.ok(all > 0 && all < 0.03, 'nergens in elkaar, ook niet in de uitsparing: ' + all.toFixed(3));
 });
 // ---------- v79 ----------
 await test('v79 kamuiteinden: een hangend tuber (geleidelijk 2,6 mm hoger) blijft erbij, een sprong (wang) niet', async () => {
@@ -1633,6 +1636,83 @@ await test('v83 tandboog op de wal: zijdelings precies op het walmidden (geen kr
     }
     assert.ok(Math.max(...side) < 0.06, `${jaw}: zijdelings max ${Math.max(...side).toFixed(3)} mm van het walmidden`);
     assert.ok(Math.max(...lab.map(Math.abs)) < 0.12, `${jaw}: front ${Math.min(...lab).toFixed(2)}..${Math.max(...lab).toFixed(2)} mm van dLab binnen de labiale rand`);
+  }
+});
+// ---------- v84: front zonder contact in centrische occlusie ----------
+await test('v84 frontrelatie: overbeet en overjet volgens het concept, eerst minder overbeet als het raakt, speling ≥ 0,3 mm', async () => {
+  const THREE = await import('three'), { computeBoundsTree, acceleratedRaycast } = await import('../vendor/three-mesh-bvh.module.js');
+  THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
+  const { ArchRow, frontRelation } = await import(J + 'arrange.js');
+  // onderkaak stelt zich in (N = +z, naar de bovenkaak); een bijna rechte front langs y = 20
+  const row = new ArchRow({ O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1] }, t => [t * 40, 20 - 0.5 * t * t]);
+  // element als blok: lokaal y = kroonas (hals op 0), z = labiaal, x = mesiodistaal
+  const tooth = (fdi, w, h, t, X, Y, Z, pos) => {
+    const g = new THREE.BoxGeometry(w, h, t, 20, 20, 8); g.translate(0, h / 2, 0); // fijn verdeeld: de speling wordt per hoekpunt gemeten
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData = { fdi, dims: { height: h, md: w, bl: t } };
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...X), new THREE.Vector3(...Y), new THREE.Vector3(...Z)));
+    m.position.set(...pos); m.updateMatrix(); m.updateMatrixWorld(); return m;
+  };
+  const scene = (lowerY = 19.5) => {
+    // boven: snijrand op z = 9, labiaal y = 23, palatinaal y = 21; onder: snijrand z = 8, labiaal y = lowerY + 1
+    const up = [11, 21].map((f, i) => tooth(f, 7, 9, 2, [1, 0, 0], [0, 0, -1], [0, 1, 0], [i ? 3.6 : -3.6, 22, 18]));
+    const lo = [41, 31].map((f, i) => tooth(f, 5, 8, 2, [-1, 0, 0], [0, 0, 1], [0, 1, 0], [i ? 2.6 : -2.6, lowerY, 0]));
+    return { up, lo };
+  };
+  const dir = new THREE.Vector3(0, 0, 1), close = (a, b, e, msg) => assert.ok(Math.abs(a - b) <= e, `${msg}: ${a.toFixed(3)} i.p.v. ${b}`);
+  // zonder wal: overjet 2 → labiaal op y = 21 (tegen het palatinale vlak van boven); 1 mm overbeet raakt, 0 ook
+  // (de snijranden liggen dan op gelijke hoogte tegen elkaar) → overbeet 0 en 0,3 mm naar linguaal
+  { const { up, lo } = scene(), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3 });
+    for (const x of r) { close(x.overlap, 0, 0.02, `${x.fdi} overbeet`); close(x.overjet, 2.3, 0.03, `${x.fdi} overjet`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling`); } }
+  // met wal: horizontaal blijft (labiaal y = 20,5, 0,5 mm voor het palatinale vlak): 1 mm overbeet past, speling 0,5
+  { const { up, lo } = scene(), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3, keepHorizontal: true });
+    for (const x of r) { close(x.overlap, 1, 0.02, `${x.fdi} overbeet (wal)`); close(x.overjet, 2.5, 0.02, `${x.fdi} overjet (wal)`); close(x.clearance, 0.5, 0.03, `${x.fdi} speling (wal)`); } }
+  // met wal, onderfront te ver naar voren (labiaal y = 21,6: zou in de bovenfront staan): overbeet 0 en naar linguaal
+  { const { up, lo } = scene(20.6), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3, keepHorizontal: true });
+    for (const x of r) { close(x.overlap, 0, 0.02, `${x.fdi} overbeet (te ver)`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling (te ver)`); assert.ok(x.overjet > 2.25 && x.overjet < 2.35, `${x.fdi} overjet ${x.overjet.toFixed(2)}`); } }
+  // alleen meten verandert niets
+  { const { up, lo } = scene(), p = lo.map(m => m.position.clone()), r = frontRelation(lo, up, dir, row, { measureOnly: true });
+    assert.ok(lo.every((m, i) => m.position.distanceTo(p[i]) < 1e-9)); close(r[0].overlap, -1, 0.02, 'gemeten overbeet'); close(r[0].overjet, 2.5, 0.02, 'gemeten overjet'); }
+});
+await test('v84 compensatiecurve volgens het boekje: premolaren en de mesiale knobbels van de 6 op het vlak, 7 1 mm van het vlak, molaren gekanteld', async () => {
+  const THREE = await import('three');
+  for (const jawName of ['upper', 'lower']) {
+    const { frame, an } = crestSetup(jawName);
+    const ids = (jawName === 'upper' ? T.FDI_UPPER : T.FDI_LOWER).filter(i => i % 10 <= 7);
+    const placed = placeTeeth(ids, frame, { arch: A.setupArch(an, { concept: 'gysi' }), occlusalHeight: 10, concept: 'gysi' });
+    const N = new THREE.Vector3(...frame.N), O = new THREE.Vector3(...frame.O), v = new THREE.Vector3(), out = {};
+    for (const t of placed) {
+      const type = t.fdi % 10; if (type < 4) continue;
+      let top = -Infinity, mes = -Infinity, dis = -Infinity;
+      for (let i = 0; i < t.soup.length; i += 3) {
+        v.set(t.soup[i], t.soup[i + 1], t.soup[i + 2]).applyQuaternion(t.quaternion); const along = v.dot(t.mesial);
+        const h = v.add(t.position).sub(O).dot(N) - 10; top = Math.max(top, h); if (along > 0) mes = Math.max(mes, h); else dis = Math.max(dis, h);
+      }
+      out[t.fdi] = { top, mes, dis };
+      const tag = `${jawName} ${t.fdi}: top ${top.toFixed(2)} mesiaal ${mes.toFixed(2)} distaal ${dis.toFixed(2)}`;
+      // hoogte langs N van de kaak (+ = richting de andere kaak); bovenkaak: de curve gaat van het vlak af (−), onderkaak (+)
+      if (type <= 5) assert.ok(Math.abs(top) < 0.03, tag);
+      // bovenkaak: de distale knobbels van de 6 ~0,5 mm van het vlak (eigen vorm + kanteling); onderkaak: de mesiale
+      // knobbels van de anatomische 6 zijn hoger, de kanteling brengt de distale ongeveer op het vlak
+      if (type === 6) { assert.ok(Math.abs(mes) < 0.03, tag); assert.ok(jawName === 'upper' ? dis < -0.2 && dis > -1.2 : dis > -0.3 && dis < 1.2, tag); }
+      if (type === 7) assert.ok(Math.abs(mes - (jawName === 'upper' ? -1 : 1)) < 0.03, tag);
+    }
+    assert.ok(Object.keys(out).length >= 8, 'premolaren en molaren geplaatst');
+  }
+});
+await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (hoogste punt van 1, 3 en 6 mesiaal, palatinale knobbel van de 6 boven)', async () => {
+  const THREE = await import('three');
+  for (const jawName of ['upper', 'lower']) {
+    const { frame } = crestSetup(jawName, 0);
+    const placed = placeTeeth((jawName === 'upper' ? T.FDI_UPPER : T.FDI_LOWER).filter(i => i % 10 <= 6), frame, { occlusalHeight: 10, concept: 'gysi' });
+    const N = new THREE.Vector3(...frame.N), v = new THREE.Vector3();
+    for (const t of placed) {
+      const type = t.fdi % 10; if (![1, 3, 6].includes(type)) continue;
+      let top = -Infinity, at = 0, bu = 0, lo = Infinity, hi = -Infinity, blo = Infinity, bhi = -Infinity;
+      for (let i = 0; i < t.soup.length; i += 3) { v.set(t.soup[i], t.soup[i + 1], t.soup[i + 2]).applyQuaternion(t.quaternion); const a = v.dot(t.mesial), b = v.dot(t.buccal), h = v.dot(N); lo = Math.min(lo, a); hi = Math.max(hi, a); blo = Math.min(blo, b); bhi = Math.max(bhi, b); if (h > top) { top = h; at = a; bu = b; } }
+      const m = at - (lo + hi) / 2, b = bu - (blo + bhi) / 2;
+      assert.ok(m > 0, `${t.fdi}: hoogste punt ${m.toFixed(2)} mm ${m > 0 ? 'mesiaal' : 'distaal'} van het kroonmidden`);
+      if (type === 6 && jawName === 'upper') assert.ok(b < 0, `${t.fdi}: hoogste knobbel palatinaal (${b.toFixed(2)})`);
+    }
   }
 });
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

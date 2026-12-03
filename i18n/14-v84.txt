@@ -1,0 +1,9 @@
+# v84: front zonder contact in centrische occlusie (overbeet, overjet, speling)
+Frontspeling centrisch (mm) ⟫ Anterior clearance in centric (mm) ⟫ Frontabstand zentrisch (mm)
+Overbeet front (mm) ⟫ Anterior overbite (mm) ⟫ Überbiss Front (mm)
+Overjet front (mm) ⟫ Anterior overjet (mm) ⟫ Overjet Front (mm)
+Front zonder contact in centrische occlusie; overbeet en overjet volgen het opstelconcept. Met beide wallen komt de horizontale stand van de front uit de wallen. ⟫ Anterior teeth out of contact in centric occlusion; overbite and overjet follow the setup concept. With both rims, the horizontal position of the anterior teeth comes from the rims. ⟫ Frontzähne ohne Kontakt in zentrischer Okklusion; Überbiss und Overjet folgen dem Aufstellkonzept. Mit beiden Wällen kommt die horizontale Stellung der Front aus den Wällen.
+Front zonder contact in centrische occlusie: overbeet {0} mm, overjet {1} mm, kleinste afstand {2} ⟫ Anterior teeth out of contact in centric occlusion: overbite {0} mm, overjet {1} mm, smallest distance {2} ⟫ Front ohne Kontakt in zentrischer Okklusion: Überbiss {0} mm, Overjet {1} mm, kleinster Abstand {2}
+Front raakt in centrische occlusie: kleinste afstand {0} bij {1} (overbeet {2} mm, overjet {3} mm) ⟫ Anterior teeth touch in centric occlusion: smallest distance {0} at {1} (overbite {2} mm, overjet {3} mm) ⟫ Front berührt in zentrischer Okklusion: kleinster Abstand {0} bei {1} (Überbiss {2} mm, Overjet {3} mm)
+meer dan 2,5 mm ⟫ more than 2.5 mm ⟫ mehr als 2,5 mm
+De wallen geven een overjet van {0} mm: klopt de labiale vorm van de onderwal? ⟫ The rims give an overjet of {0} mm: is the labial shape of the lower rim right? ⟫ Die Wälle ergeben einen Overjet von {0} mm: stimmt die labiale Form des unteren Walls?

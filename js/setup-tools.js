@@ -2,7 +2,7 @@
 // slepen met de vinger terwijl de rij zich aanpast, naast elkaar zetten, morphen, draaien, live contactkleuren,
 // virtuele articulator en inslijpen (automatisch en handmatig).
 import * as THREE from 'three';
-import { ArchRow, rowState, extents, moveAlong, packRow, contactPack, crestOffsets, restoreCrestOffsets, groupOf, morph, rotateLocal, alignToRow } from './arrange.js';
+import { ArchRow, rowState, extents, moveAlong, packRow, contactPack, crestOffsets, restoreCrestOffsets, groupOf, morph, rotateLocal, alignToRow, frontRelation } from './arrange.js';
 import { contactsFor, clearContacts, contactSummary } from './contacts.js';
 import { articulatorPoints, mandiblePose, excursionPoses, ARTICULATOR_DEFAULTS } from './articulator.js';
 import { grindStep, brush, geometrySnapshot, restoreGeometry } from './grind.js';
@@ -147,27 +147,39 @@ export function initSetupTools(ctx) {
     // v83: met beide wallen blijft de bovenkaak op zijn wal en komt de onderkaak in occlusie (zoals opstellen tegen een
     // vlakplaat: eerst boven, dan onder). Is de werkkaak de onderkaak, dan schuift die naar de bovenkaak toe; zo geven het
     // ontwerp van de bovenkaak en dat van de onderkaak dezelfde occlusie.
-    // Het sluiten gaat per element langs N; buren schuiven daarbij 0,5–1,5 mm anders, en hun contacten gingen open (de
-    // tandboog van de onderkaak viel in 5–7 delen). Daarom daarna de contacten in die rij opnieuw (alleen langs de boog),
-    // dan nog eens sluiten en nog eens de contacten.
-    const settle = (objs, targets, dir, row, set, overlap) => {
-      let rep = null;
-      for (let k = 0; k < 2; k++) {
-        occludeSets(objs, targets, dir, num('occlClearance'));
-        if (row && objs.length > 1) { rep = contactPack(row, objs, { midShift: S.midShift[set], overlap }); if (mid) centerRow(row, objs, S.midShift[set]); }
-      }
-      return rep;
-    };
-    if (o && S.frame.jaw === 'lower') {
-      if (!silent) ctx.pushHistory?.();
-      const rep = settle(S.teeth, S.opp, new THREE.Vector3(...S.frame.N), r.main, 'main', $('coupling')?.value === 'socket' ? -0.02 : 0.05);
-      if (rep && typeof window !== 'undefined') window.__contacts = rep;
-    } else settle(S.opp, S.teeth, new THREE.Vector3(...f.N), r.opp, 'opp', 0.05);
+    if (o && S.frame.jaw === 'lower' && !silent) ctx.pushHistory?.();
+    const occ = occludeJaws({ rimMode: !!o, mid });
+    if (occ?.contacts && typeof window !== 'undefined') window.__contacts = occ.contacts;
     S.oppRimFit = o ? measureOppRim(o) : null;
     S.oppInitial = snapshot(S.opp);
     ctx.invalidate(); renderLists(); ctx.layers?.();
     if (!silent) status(`${S.opp.length} elementen in de tegenkaak opgesteld${o ? ' op de tegenwal' : ''} en in occlusie gebracht.`);
     if (S.liveContacts) refreshContacts();
+  }
+  // v84: werkkaak en tegenkaak in occlusie. Zijdelings sluit elk element langs N op de andere kaak (knobbels in de
+  // fossae). De front niet: bij een volledige prothese raakt die in centrische occlusie niet; hij krijgt de overbeet en
+  // overjet uit het opstelconcept, met speling (frontRelation). Met beide wallen komt de horizontale stand van de front
+  // uit de wallen, anders uit de overjet. Het sluiten gaat per element; buren schuiven daarbij 0,5–1,5 mm anders, en hun
+  // contacten gingen open (de tandboog viel in 5–7 delen). Daarom daarna de contacten in de rij opnieuw (alleen langs de
+  // boog), en alles nog een keer. rimMode: beide wallen (de onderkaak stelt zich in, ook als die de werkkaak is).
+  function occludeJaws({ rimMode = false, mid = null } = {}) {
+    const r = rows(); if (!r.main || !r.opp || !S.teeth.length || !S.opp.length) return null;
+    centric();
+    const lowerWorks = rimMode && S.frame.jaw === 'lower';
+    const objs = lowerWorks ? S.teeth : S.opp, targets = lowerWorks ? S.opp : S.teeth, row = lowerWorks ? r.main : r.opp, set = lowerWorks ? 'main' : 'opp';
+    const jawOf = objs === S.teeth ? S.frame.jaw : otherJaw(S.frame.jaw), dir = new THREE.Vector3(...row.frame.N);
+    const val = (id, d) => { const v = num(id); return Number.isFinite(v) ? v : d; };
+    const overlap = set === 'main' && $('coupling')?.value === 'socket' ? -0.02 : 0.05;
+    const opts = { ob: val('frontOverbite', 1), oj: val('frontOverjet', 2), clr: val('frontClearance', 0.3), keepHorizontal: rimMode, upper: jawOf === 'upper' };
+    let rep = null;
+    for (let k = 0; k < 2; k++) {
+      occludeSets(objs.filter(m => m.userData.fdi % 10 >= 4), targets, dir, num('occlClearance'));
+      frontRelation(objs, targets, dir, row, opts);
+      if (objs.length > 1) { rep = contactPack(row, objs, { midShift: S.midShift[set], overlap }); if (mid) centerRow(row, objs, S.midShift[set]); }
+    }
+    const front = frontRelation(objs, targets, dir, row, { ...opts, measureOnly: true });
+    S.frontRel = front.length ? { teeth: front, clr: opts.clr, ob: opts.ob, oj: opts.oj, rim: rimMode, upper: opts.upper } : null;
+    return { contacts: set === 'main' ? rep : null, front };
   }
   // v83: de hele rij langs de boog schuiven zodat het contact tussen de centrale snijtanden op s0 ligt (contactPack
   // gebruikt midShift alleen om de rij te splitsen; het middelste contact blijft waar het lag)
@@ -207,7 +219,7 @@ export function initSetupTools(ctx) {
   function oppCurveFn(row) { // ArchRow → curve-functie (t ∈ [-1, 1])
     const n = row.pts.length - 1; return t => { const x = (t + 1) / 2 * n, i = Math.max(0, Math.min(n - 1, Math.floor(x))), fr = x - i; return [row.pts[i][0] + (row.pts[i + 1][0] - row.pts[i][0]) * fr, row.pts[i][1] + (row.pts[i + 1][1] - row.pts[i][1]) * fr]; };
   }
-  function clearOpp() { for (const t of S.opp) { S.sel.delete(t); t.geometry.disposeBoundsTree?.(); t.geometry.dispose(); viewer.groups.oppTeeth.remove(t); } S.opp = []; S.oppRimFit = null; renderLists(); }
+  function clearOpp() { for (const t of S.opp) { S.sel.delete(t); t.geometry.disposeBoundsTree?.(); t.geometry.dispose(); viewer.groups.oppTeeth.remove(t); } S.opp = []; S.oppRimFit = null; S.frontRel = null; renderLists(); }
 
   // Elementen langs dir (wereld, naar de tegenkaak) verschuiven tot ze de doelen raken.
   function occludeSets(objs, targets, dir, clearance = 0) {
@@ -585,7 +597,7 @@ export function initSetupTools(ctx) {
   on('packNow', () => { if (!allTeeth().length) return; ctx.pushHistory(); const r = rows(); packRow(r.main, S.teeth, { midShift: S.midShift.main }); if (S.opp.length) packRow(r.opp, S.opp, { midShift: S.midShift.opp }); if (S.liveContacts) refreshContacts(); status('Alle elementen aangesloten (approximale contacten), middellijn behouden.'); });
   on('oppBuild', () => busy('Tegenkaak opstellen…', () => buildOpp()));
   on('oppClear', () => { clearOpp(); ctx.invalidate(); viewer.render(); });
-  on('oppOcclude', () => busy('Occlusie zoeken…', async () => { if (!S.opp.length) throw Error('Stel eerst de tegenkaak op.'); ctx.pushHistory(); const f = rows().opp.frame; occludeSets(S.opp, S.teeth, new THREE.Vector3(...f.N), num('occlClearance')); refreshContacts(allTeeth()); }));
+  on('oppOcclude', () => busy('Occlusie zoeken…', async () => { if (!S.opp.length) throw Error('Stel eerst de tegenkaak op.'); ctx.pushHistory(); const o = ctx.oppRim?.() ?? null; occludeJaws({ rimMode: !!o, mid: o ? ctx.sharedMidline?.() : null }); ctx.invalidate?.(); refreshContacts(allTeeth()); }));
   const sel = () => { const l = [...S.sel]; if (!l.length) throw Error('Selecteer eerst een of meer elementen.'); return l; };
   const act = (fn, msg) => () => { try { const l = sel(); ctx.pushHistory(); for (const t of l) fn(t); if (S.repack && ['morph'].includes(msg)) { const r = rows(); for (const set of ['main', 'opp']) if (l.some(t => setOf(t) === set)) packRow(r[set], teethOf(set), { midShift: S.midShift[set] }); } renderSelInfo(); if (S.liveContacts) refreshContacts(); viewer.render(); } catch (err) { status(err.message, true); } };
   for (const b of document.querySelectorAll('[data-morph]')) { const [axis, f] = b.dataset.morph.split(':'), k = Number(f); b.onclick = act(t => axis === 'all' ? morph(t, k) : axis === 'w' ? morph(t, k, 1, 1) : axis === 'h' ? morph(t, 1, k, 1) : morph(t, 1, 1, k), 'morph'); }
