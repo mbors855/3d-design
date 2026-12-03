@@ -50,3 +50,29 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const b = bar({ y0, k, x0: -16, x1: 16, implants: [-15, -6, 6, 15], zBot: 1.6, h: 3.6 }); const q = quality(weld(b, 1e-5)); console.log('steg C gesloten', q.watertight, 'niet-manifold', q.nonManifold);
   save('bk_steg_4impl', cat(soup, b));
 }
+// W (v83): bovenkaak en onderkaak in occlusie, elk met een beetwal; de wallen raken elkaar in het occlusievlak.
+// Wereld = assen van de bovenkaak (occlusaal +z). De onderkaak staat 180° om y gedraaid met de kam op z = H.
+// Het contactvlak loopt voor iets hoger (10,7 mm boven de bovenkam) dan achter (9,3 mm) en kantelt zijdelings 0,9°.
+{
+  const H = 20, plane = (x, y) => 10 + 0.05 * (y - 18) + 0.015 * x;
+  const up = anatomicJaw({ jaw: 'upper' }), lo = anatomicJaw({ jaw: 'lower' });
+  const toWorld = s => { const o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { o[i] = -s[i]; o[i + 1] = s[i + 1]; o[i + 2] = H - s[i + 2]; } return o; };
+  // wal langs y = y0 − k x² (eigen assen van de kaak): voor `front` mm labiaal van de kam, 6 mm breed voor, 9 mm achter;
+  // onderkant 2 mm onder de kam, bovenkant top(x, y) per hoekpunt (vlak, met afgeronde randen)
+  function rim({ y0, k, x0, x1, top, front, wF = 6, wB = 9, step = 1 }) {
+    const ring = x => {
+      const cy = y0 - k * x * x, tx = 1, ty = -2 * k * x, l = Math.hypot(tx, ty), bx = -ty / l, by = tx / l;
+      const u = Math.min(1, Math.abs(x) / 16), f = 1 - u * u * (3 - 2 * u), off = front * f, wd = wF + (wB - wF) * (1 - f), r = 1, hw = wd / 2; // glad (een wal heeft geen knik)
+      const P = (b, dz, fromTop) => { const px = x + bx * (off + b), py = cy + by * (off + b); return [px, py, fromTop ? top(px, py) - dz : dz]; };
+      return [P(-hw, -2, false), P(hw, -2, false), P(hw, r, true), P(hw - 0.3 * r, 0.3 * r, true), P(hw - r, 0, true), P(-hw + r, 0, true), P(-hw + 0.3 * r, 0.3 * r, true), P(-hw, r, true)];
+    };
+    const segs = [];
+    for (let x = x0; x < x1 - 1e-9; x += step) { const xe = Math.min(x1, x + step); segs.push(w.Manifold.hull([...ring(x - 0.03), ...ring(xe + 0.03)])); }
+    const u = w.Manifold.union(segs), soup = fromManifold(u); u.delete(); for (const s of segs) s.delete();
+    return soup;
+  }
+  const rU = rim({ y0: up.truth.archY.y0, k: up.truth.archY.k, x0: -22, x1: 22, top: (x, y) => plane(x, y), front: 4 });
+  const rL = toWorld(rim({ y0: lo.truth.archY.y0, k: lo.truth.archY.k, x0: -24, x1: 24, top: (x, y) => H - plane(-x, y), front: 2 }));
+  for (const [n, s] of [['BK-wal', rU], ['OK-wal', rL]]) { const q = quality(weld(s, 1e-5)); console.log(n, 'gesloten', q.watertight, 'delen', q.components); }
+  save('w_bk', up.soup); save('w_ok', toWorld(lo.soup)); save('w_wallen', cat(rU, rL));
+}

@@ -9,8 +9,11 @@
 //    het tandcentrum op het midden van de wal, de knobbels/snijranden op de bovenkant;
 //  - rimToothFit: per frontelement het labiale vlak precies op de walrand en de snijrand op de bovenkant (meten en
 //    verschuiven), en voor de rapportage per element hoe ver het van de wal staat.
+// v83: beide wallen (of beide oude prothesen) in occlusie in één voorbeeld: splitJaws deelt ze per kaak in,
+//    analyseOppRim leest de wal van de tegenkaak (die geeft boog en vlak voor de elementen van de tegenkaak).
 import { polylineArch, toothType, toothDimensions } from './teeth.js';
 import { crownSamples } from './copysetup.js';
+import { weld } from './mesh.js';
 
 const pct = (sorted, f) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))] : NaN;
 const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -67,6 +70,30 @@ function extendPolyline(P, ext, step = 1) {
   if (!(ext > 0)) return P.map(p => p.slice());
   const ray = (a, b) => { const d = [a[0] - b[0], a[1] - b[1]], l = Math.hypot(d[0], d[1]) || 1, out = []; for (let e = step; e <= ext + 1e-9; e += step) out.push([a[0] + d[0] / l * e, a[1] + d[1] / l * e, ...a.slice(2)]); return out; };
   const head = ray(P[0], P[Math.min(3, P.length - 1)]).reverse(), tail = ray(P.at(-1), P[Math.max(0, P.length - 4)]);
+  return [...head, ...P.map(p => p.slice()), ...tail];
+}
+
+// v83: polylijn doortrekken langs een rechte lijn door het laatste stuk (win mm; kleinste kwadraten), vanaf de projectie
+// van het eindpunt op die lijn: een kromme of een knik in de laatste paar punten draait de verlenging niet meer mee
+// rechte lijn (kleinste kwadraten) door het eerste stuk van Q (win mm vanaf Q[0]): { m (zwaartepunt), d (richting naar
+// buiten, van binnen naar Q[0]), t0 (plek van Q[0] langs de lijn) }
+function endLine(Q, win = 8) {
+  const pts = [Q[0]]; let L = 0;
+  for (let i = 1; i < Q.length && L < win; i++) { L += Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]); pts.push(Q[i]); }
+  const n = pts.length, mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n;
+  let sxx = 0, sxy = 0, syy = 0; for (const p of pts) { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; sxy += dx * dy; syy += dy * dy; }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); let dx = Math.cos(th), dy = Math.sin(th);
+  if (dx * (Q[0][0] - pts[n - 1][0]) + dy * (Q[0][1] - pts[n - 1][1]) < 0) { dx = -dx; dy = -dy; }
+  return { m: [mx, my], d: [dx, dy], t0: (Q[0][0] - mx) * dx + (Q[0][1] - my) * dy };
+}
+function extendFitted(P, ext, win = 8, step = 1) {
+  if (!(ext > 0) || P.length < 3) return extendPolyline(P, ext, step);
+  const end = Q => {
+    const { m, d, t0 } = endLine(Q, win), out = [];
+    for (let e = step; e <= ext + 1e-9; e += step) out.push([m[0] + d[0] * (t0 + e), m[1] + d[1] * (t0 + e), ...Q[0].slice(2)]);
+    return out;
+  };
+  const head = end(P).reverse(), tail = end(P.slice().reverse());
   return [...head, ...P.map(p => p.slice()), ...tail];
 }
 
@@ -132,6 +159,17 @@ function solve3(A, b) {
   for (let r = 2; r >= 0; r--) { let s = M[r][3]; for (let k = r + 1; k < 3; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
   return x;
 }
+// polylijn glad maken langs de booglengte (Gauss met σ in mm; de uiteinden blijven staan)
+function smoothPolyline(P, sigma) {
+  const n = P.length, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  return P.map((p, i) => {
+    if (i === 0 || i === n - 1) return p.slice();
+    let sx = 0, sy = 0, sw = 0, span = Math.min(3 * sigma, cum[i], cum[n - 1] - cum[i]); // symmetrisch venster: geen trek naar binnen bij de uiteinden
+    for (let j = i; j >= 0 && cum[i] - cum[j] <= span; j--) { const w = Math.exp(-(((cum[i] - cum[j]) / sigma) ** 2) / 2); sx += w * P[j][0]; sy += w * P[j][1]; sw += w; }
+    for (let j = i + 1; j < n && cum[j] - cum[i] <= span; j++) { const w = Math.exp(-(((cum[j] - cum[i]) / sigma) ** 2) / 2); sx += w * P[j][0]; sy += w * P[j][1]; sw += w; }
+    return [sx / sw, sy / sw];
+  });
+}
 // voortschrijdend gemiddelde over ±h stations (alleen bestaande waarden)
 function smoothArr(v, h) {
   return v.map((_, i) => { let s = 0, c = 0; for (let j = i - h; j <= i + h; j++) if (Number.isFinite(v[j])) { s += v[j]; c++; } return c ? s / c : NaN; });
@@ -147,46 +185,77 @@ function smoothArr(v, h) {
 export function analyseRim(soup, frame, crest, { ds = 1, rise = 4, reach = 16, cell = 0.12, extend = 15 } = {}) {
   const C = [];
   for (let i = 0; i <= 240; i++) { const t = -1 + 2 * i / 240, p = crest(t); C.push([p[0], p[1], crest.heightAt ? crest.heightAt(t) : 0]); }
-  const ref = curveOf(extendPolyline(C, extend)), hMin = Math.min(...C.map(p => p[2]));
+  const ref1 = curveOf(extendPolyline(C, extend)), hMin = Math.min(...C.map(p => p[2]));
   const pts = surfacePoints(soup, frame, { cell, nMin: hMin + rise });
-  const nSt = Math.floor(ref.length / ds) + 1, bins = Array.from({ length: nSt }, () => []);
-  const PB = new Float64Array(pts.count);
-  for (let k = 0; k < pts.count; k++) {
-    const pr = ref.project(pts.x[k], pts.y[k]);
-    if ((pr.end && pr.d > Math.abs(pr.b) + 0.5) || Math.abs(pr.b) > reach) continue; // voorbij het (verlengde) einde of te ver opzij
-    if (pts.n[k] < ref.at(pr.s).h + rise) continue; // plaat, kaak, model: niet de wal
-    PB[k] = pr.b; bins[Math.min(nSt - 1, Math.round(pr.s / ds))].push(k);
+  // stations langs een referentieboog (eerst de kam, dan het walmidden zelf): per mm bovenkant, labiale/linguale kant
+  const along = ref => {
+    const nSt = Math.floor(ref.length / ds) + 1, bins = Array.from({ length: nSt }, () => []), PB = new Float64Array(pts.count);
+    for (let k = 0; k < pts.count; k++) {
+      const pr = ref.project(pts.x[k], pts.y[k]);
+      if ((pr.end && pr.d > Math.abs(pr.b) + 0.5) || Math.abs(pr.b) > reach) continue; // voorbij het (verlengde) einde of te ver opzij
+      if (pts.n[k] < ref.at(pr.s).h + rise) continue; // plaat, kaak, model: niet de wal
+      PB[k] = pr.b; bins[Math.min(nSt - 1, Math.round(pr.s / ds))].push(k);
+    }
+    const st = new Array(nSt).fill(null);
+    for (let i = 0; i < nSt; i++) {
+      const B = bins[i]; if (B.length < 12) continue;
+      const top = pct(B.map(k => pts.n[k]).sort((a, b) => a - b), 0.97);
+      const band = B.filter(k => pts.n[k] >= top - 4.5 && pts.n[k] <= top - 1.2);
+      if (band.length < 8) continue;
+      const bs = band.map(k => PB[k]).sort((a, b) => a - b), lab = pct(bs, 0.97), lin = pct(bs, 0.03), a = ref.at(i * ds);
+      // bovenvlak: punten vlak onder de top, niet op de afgeronde randen
+      const tz = B.filter(k => pts.n[k] >= top - 0.6 && PB[k] >= lin + 1.2 && PB[k] <= lab - 1.2);
+      st[i] = { i, s: i * ds, p: a.p, n: a.n, crestH: a.h, top, lab, lin, center: (lab + lin) / 2, width: lab - lin, count: B.length, tz, flat: tz.length ? tz.filter(k => pts.nz[k] > 0.95).length / tz.length : 0 };
+    }
+    const ok = i => { const x = st[i]; return !!x && x.width >= 2.5 && x.width <= 16 && x.top - x.crestH >= 5; };
+    // aaneengesloten stuk wal (gaatjes tot 3 mm toegestaan), bij voorkeur over de middellijn
+    const runs = []; let cur = null, gap = 0;
+    for (let i = 0; i < nSt; i++) {
+      if (ok(i)) { if (!cur) cur = [i, i]; else cur[1] = i; gap = 0; }
+      else if (cur && ++gap > 3) { runs.push(cur); cur = null; gap = 0; }
+    }
+    if (cur) runs.push(cur);
+    const iMid = Math.round(ref.sMid / ds);
+    let run = runs.find(r => r[0] <= iMid + 5 && r[1] >= iMid - 5) ?? runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] ?? null;
+    if (run) for (let i = run[0]; i <= run[1]; i++) if (!ok(i)) { // gaatjes in het stuk opvullen (lineair tussen de buren)
+      let a = i - 1; while (a > run[0] && !ok(a)) a--; let b = i + 1; while (b < run[1] && !ok(b)) b++;
+      const A = st[a], Bq = st[b], f = (i - a) / (b - a), lp = k => A[k] + f * (Bq[k] - A[k]), r = ref.at(i * ds);
+      st[i] = { i, s: i * ds, p: r.p, n: r.n, crestH: r.h, top: lp('top'), lab: lp('lab'), lin: lp('lin'), center: lp('center'), width: lp('width'), count: 0, tz: [], flat: NaN, filled: true };
+    }
+    // v83: uiteinden zonder volledige doorsnede eraf (een station schuin over de kop van de wal, of een opgevuld gat aan het
+    // einde): duidelijk smaller dan de wal vlak ervoor. Zulke stations gaven een walmidden tot 4 mm ernaast, en de boog
+    // (en de laatste molaar) draaide mee.
+    if (run && run[1] - run[0] >= 30) {
+      const lim = Math.round(8 / ds), w0 = Math.round(8 / ds), w1 = Math.round(20 / ds);
+      const refW = (a, b) => { const w = []; for (let i = a; i <= b; i++) if (st[i] && !st[i].filled) w.push(st[i].width); w.sort((x, y) => x - y); return w.length >= 4 ? w[w.length >> 1] : NaN; };
+      const bad = (i, W) => !st[i] || st[i].filled || !(st[i].width >= 0.85 * W);
+      let [a, b] = run; const WA = refW(a + w0, a + w1), WB = refW(b - w1, b - w0);
+      while (a < run[0] + lim && bad(a, WA)) a++;
+      while (b > run[1] - lim && bad(b, WB)) b--;
+      for (let i = run[0]; i < a; i++) st[i] = null;
+      for (let i = b + 1; i <= run[1]; i++) st[i] = null;
+      run = [a, b];
+    }
+    return { ref, st, run, iMid, nSt };
+  };
+  let S0 = along(ref1);
+  // v83: tweede ronde langs het walmidden zelf (glad, aan beide kanten rechtdoor verlengd), met de hoogte van de kam eronder.
+  // Langs de kam stonden de stations schuin op de wal waar die niet recht boven de kam staat (front labiaal, of bij de
+  // tegenwal boven de kam van de andere kaak), en hield de wal op waar de kam ophield: walmidden en uiteinde verschilden
+  // dan per keer, en de laatste molaar stond tot 8° anders.
+  // Het walmidden zonder de laatste 2 mm (schuine stations over de kop), glad, en rechtdoor verlengd langs de richting van
+  // de laatste 8 mm (rechte lijn erdoor, niet de richting van het laatste stukje).
+  if (S0.run && S0.run[1] - S0.run[0] >= 20) {
+    const cut = Math.round(2 / ds), M = [];
+    for (let i = S0.run[0] + cut; i <= S0.run[1] - cut; i++) { const x = S0.st[i]; if (x) M.push([x.p[0] + x.n[0] * x.center, x.p[1] + x.n[1] * x.center]); }
+    const Ms = smoothPolyline(M, 3).map(([x, y]) => [x, y, ref1.at(ref1.project(x, y).s).h]);
+    const S1 = along(curveOf(extendFitted(Ms, extend + 2, 8)));
+    if (S1.run && S1.run[1] - S1.run[0] >= 0.8 * (S0.run[1] - S0.run[0])) S0 = S1;
   }
-  const st = new Array(nSt).fill(null);
-  for (let i = 0; i < nSt; i++) {
-    const B = bins[i]; if (B.length < 12) continue;
-    const top = pct(B.map(k => pts.n[k]).sort((a, b) => a - b), 0.97);
-    const band = B.filter(k => pts.n[k] >= top - 4.5 && pts.n[k] <= top - 1.2);
-    if (band.length < 8) continue;
-    const bs = band.map(k => PB[k]).sort((a, b) => a - b), lab = pct(bs, 0.97), lin = pct(bs, 0.03), a = ref.at(i * ds);
-    // bovenvlak: punten vlak onder de top, niet op de afgeronde randen
-    const tz = B.filter(k => pts.n[k] >= top - 0.6 && PB[k] >= lin + 1.2 && PB[k] <= lab - 1.2);
-    st[i] = { i, s: i * ds, p: a.p, n: a.n, crestH: a.h, top, lab, lin, center: (lab + lin) / 2, width: lab - lin, count: B.length, tz, flat: tz.length ? tz.filter(k => pts.nz[k] > 0.95).length / tz.length : 0 };
-  }
-  const ok = i => { const x = st[i]; return !!x && x.width >= 2.5 && x.width <= 16 && x.top - x.crestH >= 5; };
-  // aaneengesloten stuk wal (gaatjes tot 3 mm toegestaan), bij voorkeur over de middellijn
-  const runs = []; let cur = null, gap = 0;
-  for (let i = 0; i < nSt; i++) {
-    if (ok(i)) { if (!cur) cur = [i, i]; else cur[1] = i; gap = 0; }
-    else if (cur && ++gap > 3) { runs.push(cur); cur = null; gap = 0; }
-  }
-  if (cur) runs.push(cur);
-  const iMid = Math.round(ref.sMid / ds);
-  const run = runs.find(r => r[0] <= iMid + 5 && r[1] >= iMid - 5) ?? runs.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] ?? null;
+  const { ref, st, run, iMid, nSt } = S0;
   const base = { ref, ds, extend, sMid: ref.sMid, stations: st };
   if (!run) return { ...base, kind: 'none', reason: 'geen wal boven de kam gevonden' };
   const [i0, i1] = run, spanR = (iMid - i0) * ds, spanL = (i1 - iMid) * ds;
-  // gaatjes in het stuk opvullen (lineair tussen de buren)
-  for (let i = i0; i <= i1; i++) if (!ok(i)) {
-    let a = i - 1; while (a > i0 && !ok(a)) a--; let b = i + 1; while (b < i1 && !ok(b)) b++;
-    const A = st[a], Bq = st[b], f = (i - a) / (b - a), lp = k => A[k] + f * (Bq[k] - A[k]), r = ref.at(i * ds);
-    st[i] = { i, s: i * ds, p: r.p, n: r.n, crestH: r.h, top: lp('top'), lab: lp('lab'), lin: lp('lin'), center: lp('center'), width: lp('width'), count: 0, tz: [], flat: NaN, filled: true };
-  }
   // kenmerken: een wal heeft een vlak, glad verlopend bovenvlak; tanden hebben knobbels en tandzwikken (de top
   // springt tussen de elementen 1–3 mm omlaag)
   // robuust (mediaan, zonder de afgeronde uiteinden van de wal): één station op een afgerond waluiteinde (3 mm lager)
@@ -276,14 +345,47 @@ export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialD
   // de boog loopt minstens zo ver als de kam (zonder de verlenging uit analyseRim): voorbij het einde van de wal met
   // de walmaat van het uiteinde, zodat ook een element achter een korte wal en de gingivaband een boog hebben
   const ext = rim.extend ?? 15, iA = Math.min(i0, Math.ceil(ext / ds)), iB = Math.max(i1, Math.floor((ref.length - ext) / ds));
+  // v83: de front ligt dLab binnen de labiale walrand, gemeten loodrecht op die rand zelf (niet langs de normaal van de kam:
+  // die staat onder een andere hoek als de wal niet recht boven de kam staat, of bij de tegenwal boven de kam van de
+  // andere kaak, en dan verschoof de front tot een paar tiende mm en draaide de boog mee)
+  const labPt = i => { const e = st[Math.max(i0, Math.min(i1, i))], a = i < i0 || i > i1 ? ref.at(i * ds) : e; return [a.p[0] + a.n[0] * e.labS, a.p[1] + a.n[1] * e.labS]; };
+  const labIn = i => {
+    const p = labPt(i), q0 = labPt(Math.max(iA, i - 2)), q1 = labPt(Math.min(iB, i + 2)), e = st[Math.max(i0, Math.min(i1, i))], a = i < i0 || i > i1 ? ref.at(i * ds) : e;
+    let nx = q1[1] - q0[1], ny = -(q1[0] - q0[0]); const l = Math.hypot(nx, ny);
+    if (!(l > 1e-9)) return [p[0] - a.n[0] * dLab, p[1] - a.n[1] * dLab];
+    nx /= l; ny /= l; if (nx * a.n[0] + ny * a.n[1] < 0) { nx = -nx; ny = -ny; } // naar buiten, zoals de kamnormaal
+    return [p[0] - nx * dLab, p[1] - ny * dLab];
+  };
+  // v83: voorbij de uiteinden van de wal rechtdoor langs de eindrichting van de boog (niet langs de kam: bij de tegenwal is
+  // dat de kam van de andere kaak, en dan liep de boog achter de wal tot 1,2 mm anders en draaide de laatste molaar 8°)
+  // de laatste 2 mm van de wal (de afgeronde kop) niet gebruiken: daar loopt het walmidden krom en draaide de richting van
+  // de verlenging (en de laatste molaar) tot 10° mee
+  const cap = Math.max(0, Math.min(Math.round(2 / ds), Math.floor((i1 - i0) / 4))), j0 = i0 + cap, j1 = i1 - cap;
+  // v83: de boog = walmidden + een zijdelingse verschuiving langs de stationnormaal: in het front naar de labiale lijn
+  // (dLab binnen de labiale walrand), zijdelings 0. Alleen die verschuiving wordt glad gemaakt (σ 2,5 mm langs de boog),
+  // niet de boog zelf: een gladgemaakte boog krimpt in elke bocht naar binnen (bij σ 2,5 tot 0,45 mm bij de premolaren),
+  // en de zijdelingse elementen stonden dan tot 0,3 mm naast het midden van de wal. Het walmidden komt van de stations
+  // langs het walmidden zelf (analyseRim), en is al glad (ruis ±0,02 mm).
   const build = arcOf => {
-    const pts = [];
-    for (let i = iA; i <= iB; i++) {
-      const e = st[Math.max(i0, Math.min(i1, i))], a = i < i0 || i > i1 ? ref.at(i * ds) : e;
-      const wgt = 1 - smoothstep(sCan, sPre, arcOf(i)), off = wgt * (e.labS - dLab) + (1 - wgt) * e.centerS;
-      pts.push([a.p[0] + a.n[0] * off, a.p[1] + a.n[1] * off]);
+    const base = [], nrm = [], off = [];
+    for (let i = j0; i <= j1; i++) {
+      const e = st[i], c = [e.p[0] + e.n[0] * e.centerS, e.p[1] + e.n[1] * e.centerS], wgt = 1 - smoothstep(sCan, sPre, arcOf(i)), f = labIn(i);
+      base.push(c); nrm.push(e.n); off.push(wgt * ((f[0] - c[0]) * e.n[0] + (f[1] - c[1]) * e.n[1]));
     }
-    return pts;
+    const h = 2.5 / ds, os = off.map((_, k) => {
+      let a = 0, wg = 0;
+      for (let j = Math.max(0, Math.floor(k - 3 * h)); j <= Math.min(off.length - 1, Math.ceil(k + 3 * h)); j++) { const g = Math.exp(-(((j - k) / h) ** 2) / 2); a += g * off[j]; wg += g; }
+      return a / wg;
+    });
+    const pts = base.map((c, k) => [c[0] + nrm[k][0] * os[k], c[1] + nrm[k][1] * os[k]]);
+    // rechtdoor vanaf het laatste punt, langs een rechte lijn door de laatste 8 mm (niet de koorde naar één punt 6 mm
+    // terug: één station ruis draaide de verlenging al ½°)
+    const ray = (Q, count) => {
+      const a = Q[0], { d } = endLine(Q, 8), out = [];
+      for (let j = 1; j <= count; j++) out.push([a[0] + d[0] * j * ds, a[1] + d[1] * j * ds]);
+      return out;
+    };
+    return [...ray(pts, j0 - iA).reverse(), ...pts, ...ray(pts.slice().reverse(), iB - j1)];
   };
   // eerst booglengte langs de kam, dan langs de tandboog zelf (die is in het front langer: labiaal van de kam)
   let pts = build(i => Math.abs(i * ds - rim.sMid));
@@ -291,6 +393,8 @@ export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialD
     const c = curveOf(pts), cum = c.cum, flip = pts[0][0] > pts.at(-1)[0];
     pts = build(i => { const j = flip ? iB - i : i - iA; return Math.abs(cum[j] - c.sMid); });
   }
+  // dan nog licht glad tegen ruis per station, zonder krimp in de bochten: 2·G(p) − G(G(p)) (σ 1,5 mm)
+  { const a = smoothPolyline(pts, 1.5), b = smoothPolyline(a, 1.5); pts = a.map((p, i) => [2 * p[0] - b[i][0], 2 * p[1] - b[i][1]]); }
   const arch = polylineArch(pts, { extend });
   const planeAt = (x, y) => rim.plane.a + rim.plane.bx * x + rim.plane.by * y;
   // plaatselijke afwijking van het vlak, buiten de wal in 6 mm naar 0
@@ -308,6 +412,14 @@ export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialD
   return { arch, rule, heightAt, sCan, sPre, dLab };
 }
 
+// richting van een polylijn bij het punt (x, y) dat er het dichtst bij ligt (eenheidsvector) of null
+function tangentAt(P, x, y) {
+  if (!P || P.length < 2) return null;
+  let best = Infinity, bi = 1;
+  for (let i = 1; i < P.length; i++) { const A = P[i - 1], B = P[i], dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L)), d = (x - A[0] - t * dx) ** 2 + (y - A[1] - t * dy) ** 2; if (d < best) { best = d; bi = i; } }
+  const A = P[Math.max(0, bi - 3)], B = P[Math.min(P.length - 1, bi + 2)], l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  return l > 1e-9 ? [(B[0] - A[0]) / l, (B[1] - A[1]) / l] : null;
+}
 // labiale walrand en bovenkant op booglengte s (glad); NaN buiten de wal
 function rimAt(rim, s, key) {
   const { stations: st, run: [i0, i1], ds } = rim, f = s / ds, i = Math.floor(f), g = f - i;
@@ -347,7 +459,10 @@ export function rimToothFit(rim, plan, items, frame, { types = [1, 2, 3], band =
       }
       if (Number.isFinite(prot)) {
         r.labial = prot;
-        const mx = -prot * nrm[0], my = -prot * nrm[1], mz = -level;
+        // v83: alleen loodrecht op de tandboog schuiven (de kamnormaal staat daar soms 10–20° op: dan schoof het element ook
+        // langs de boog, zonder mee te draaien, en stond de hoektand na het aansluiten tot 5° verdraaid)
+        let mx = -prot * nrm[0], my = -prot * nrm[1]; const mz = -level, tg = tangentAt(plan.arch.points, c2[0], c2[1]);
+        if (tg) { const along = mx * tg[0] + my * tg[1]; mx -= along * tg[0]; my -= along * tg[1]; }
         r.move = [0, 1, 2].map(k => X[k] * mx + Y[k] * my + N[k] * mz);
       }
     } else {
@@ -359,13 +474,157 @@ export function rimToothFit(rim, plan, items, frame, { types = [1, 2, 3], band =
   return out;
 }
 
-/** Korte samenvatting voor de meldingen: { front (gem. |labiaal|), incisal (11/21 of 31/41), side (gem. |midden|), n }. */
+/**
+ * Korte samenvatting voor de meldingen: { front (gem. |labiaal|), incisal (11/21 of 31/41), side (gem. |midden|), n }.
+ * v83: side over de tweede premolaar en de molaren. De eerste premolaar staat in de overgang van de labiale lijn van de
+ * hoektand naar het walmidden (zijn buccale vlak in het verlengde van de hoektand) en ligt bewust 0,2–0,5 mm buccaal.
+ */
 export function rimSummary(fit) {
   const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
-  const front = fit.filter(r => r.labial != null), side = fit.filter(r => r.center != null);
+  const front = fit.filter(r => r.labial != null), side = fit.filter(r => r.center != null && toothType(r.fdi) >= 5);
   const inc = fit.filter(r => toothType(r.fdi) === 1);
   return {
     front: mean(front.map(r => Math.abs(r.labial))), frontMax: front.reduce((a, r) => Math.abs(r.labial) > Math.abs(a?.labial ?? 0) ? r : a, null),
     incisal: mean(inc.map(r => Math.abs(r.level))), side: mean(side.map(r => Math.abs(r.center))), n: fit.length,
   };
+}
+
+/**
+ * v83: voorbeeld met de wallen (of oude prothesen) van beide kaken, in occlusie gescand of samen geëxporteerd. Elk
+ * samenhangend deel wordt bij een kaak ingedeeld: een deel van de werkkaak reikt tot bij de kam (de wal staat op de
+ * plaat en het model, een prothese ligt op de kaak), een deel van de tegenkaak begint pas bij het occlusievlak, minstens
+ * `near` mm boven de kam (5e percentiel van de hoogte boven de kam, alleen punten boven de boog). Delen die nergens boven
+ * de boog liggen tellen niet mee. Geeft { work, opp, parts } (soups of null; parts: [{ faces, d5, side }]).
+ */
+export function splitJaws(soup, frame, crest, { reach = 16, near = 6, extend = 15, sample = 1500 } = {}) {
+  const { O, X, Y, N } = frame, m = weld(soup, 1e-5), P = m.positions, f = m.indices, nv = P.length / 3, nf = f.length / 3;
+  const par = new Int32Array(nv).map((_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (let t = 0; t < nf; t++) { const a = find(f[t * 3]); par[find(f[t * 3 + 1])] = a; par[find(f[t * 3 + 2])] = a; }
+  const comp = new Map(); for (let t = 0; t < nf; t++) { const r = find(f[t * 3]); let l = comp.get(r); if (!l) comp.set(r, l = []); l.push(t); }
+  const C = []; for (let i = 0; i <= 240; i++) { const t = -1 + 2 * i / 240, p = crest(t); C.push([p[0], p[1], crest.heightAt ? crest.heightAt(t) : 0]); }
+  const ref = curveOf(extendPolyline(C, extend));
+  const parts = [];
+  for (const faces of comp.values()) {
+    const vs = new Set(); for (const t of faces) for (let k = 0; k < 3; k++) vs.add(f[t * 3 + k]);
+    const list = [...vs], stepV = Math.max(1, Math.floor(list.length / sample)), d = [];
+    for (let i = 0; i < list.length; i += stepV) {
+      const v = list[i], dx = P[v * 3] - O[0], dy = P[v * 3 + 1] - O[1], dz = P[v * 3 + 2] - O[2];
+      const x = dx * X[0] + dy * X[1] + dz * X[2], y = dx * Y[0] + dy * Y[1] + dz * Y[2], n = dx * N[0] + dy * N[1] + dz * N[2];
+      const pr = ref.project(x, y); if ((pr.end && pr.d > Math.abs(pr.b) + 0.5) || Math.abs(pr.b) > reach) continue;
+      d.push(n - ref.at(pr.s).h);
+    }
+    d.sort((a, b) => a - b);
+    const d5 = d.length >= 8 ? pct(d, 0.05) : NaN;
+    parts.push({ faces, d5, side: !(d5 === d5) ? 'none' : d5 < near ? 'work' : 'opp' });
+  }
+  const soupOf = side => {
+    const fs = parts.filter(q => q.side === side).flatMap(q => q.faces); if (!fs.length) return null;
+    fs.sort((a, b) => a - b); const out = new Float32Array(fs.length * 9);
+    fs.forEach((t, j) => out.set(soup.subarray(t * 9, t * 9 + 9), j * 9));
+    return out;
+  };
+  return { work: soupOf('work'), opp: soupOf('opp'), parts: parts.map(q => ({ faces: q.faces.length, d5: q.d5, side: q.side })) };
+}
+
+/**
+ * v83: de wal van de tegenkaak lezen (deel 'opp' uit splitJaws, of een antagonist). frame: het werkframe; crest: kamlijn
+ * van de werkkaak (alleen voor de plek langs de boog: de wallen staan boven elkaar). Het tegenframe spiegelt N rond het
+ * vlak waar de tegenwal begint (laagste punten boven de boog): daar liggen de hoogtes zoals bij een werkkaak en is de
+ * bovenkant van de tegenwal ± de hoogte van dat vlak; de kam wordt 22 mm daaronder aangenomen (de tegenkaak zelf is
+ * niet nodig). plane0(x, y) (optioneel): occlusievlak van de werkkaak (werkframe) — de tegenwal moet daarop aansluiten
+ * (hooguit `maxGap` mm ertussen), anders is het geen tegenwal (bijv. een tandeloos model van de tegenkaak).
+ * Geeft analyseRim(...) in het tegenframe plus { frame, gap (mm, + = spleet tussen de wallen), h0 }.
+ */
+export function analyseOppRim(oppSoup, frame, crest, { plane0 = null, jaw = null, maxGap = 3, reach = 16, extend = 15, ds = 1 } = {}) {
+  const { O, X, Y, N } = frame;
+  const C = []; for (let i = 0; i <= 240; i++) { const t = -1 + 2 * i / 240, p = crest(t); C.push([p[0], p[1]]); }
+  const ref = curveOf(extendPolyline(C, extend));
+  const pts = surfacePoints(oppSoup, frame, { cell: 0.5 }), ns = [];
+  for (let k = 0; k < pts.count; k++) { const pr = ref.project(pts.x[k], pts.y[k]); if ((pr.end && pr.d > Math.abs(pr.b) + 0.5) || Math.abs(pr.b) > reach) continue; ns.push(pts.n[k]); }
+  if (ns.length < 50) return { kind: 'none', reason: 'tegenkaak niet boven de boog', stations: [] };
+  ns.sort((a, b) => a - b);
+  const h0 = pct(ns, 0.02), F = { O: O.map((v, i) => v + N[i] * 2 * h0), X: X.slice(), Y: Y.slice(), N: N.map(v => -v), jaw: jaw ?? (frame.jaw === 'upper' ? 'lower' : 'upper'), width: frame.width, depth: frame.depth, swapped: frame.swapped };
+  const pseudo = t => crest(t); pseudo.heightAt = () => h0 - 22;
+  const rim = analyseRim(oppSoup, F, pseudo, { ds, extend });
+  const out = { ...rim, frame: F, h0, gap: null };
+  if (rim.kind !== 'rim' || !plane0) return out;
+  // spleet tussen de wallen langs de boog: bovenkant tegenwal (in het werkframe: 2·h0 − hoogte in het tegenframe) min het
+  // occlusievlak van de werkkaak
+  const g = [], [i0, i1] = rim.run;
+  for (let i = i0; i <= i1; i++) {
+    const x = rim.stations[i]; if (!x || !Number.isFinite(x.centerS)) continue;
+    const px = x.p[0] + x.n[0] * x.centerS, py = x.p[1] + x.n[1] * x.centerS, top = rim.plane.a + rim.plane.bx * px + rim.plane.by * py;
+    g.push(2 * h0 - top - plane0(px, py));
+  }
+  out.gap = g.length ? median(g) : null;
+  if (out.gap != null && Math.abs(out.gap) > maxGap) { out.kind = 'none'; out.reason = `raakt het occlusievlak van de werkkaak niet (${out.gap.toFixed(1).replace('.', ',')} mm ervan)`; }
+  return out;
+}
+
+/**
+ * v83: tandmaat en aantal elementen passend op een wal: van de middellijn tot het einde van de wal (de wal loopt tot
+ * vóór het tuber of de retromolaire pad), langs de tandboog uit rimPlan. Zelfde regels als fitDentition (anatomy.js):
+ * de 7-en vallen weg als ze er pas onder 92 % in passen. Met beide wallen in het voorbeeld rekenen beide ontwerpen
+ * (BK en OK) zo met dezelfde maat. Geeft { scale, omit7, avail: [kant 1, kant 2], k7, k6 } of null.
+ */
+export function rimDentitionFit(rim, plan, { jaw, widthOf = null, gap = 0.15, min = 0.88, max = 1.05, omitBelow = 0.92 } = {}) {
+  if (!rim?.run || !plan?.arch?.points) return null;
+  const [qa, qb] = jaw === 'upper' ? [1, 2] : [4, 3], wd = id => (widthOf ? widthOf(id) : null) ?? toothDimensions(id, 1).md;
+  const w = [1, 2, 3, 4, 5, 6, 7].map(t => (wd(qa * 10 + t) + wd(qb * 10 + t)) / 2);
+  if (w.some(v => !(v > 0))) return null;
+  const W7 = w.reduce((a, b) => a + b, 0), W6 = W7 - w[6];
+  const st = rim.stations, [i0, i1] = rim.run, Q = plan.arch.points, cum = [0];
+  for (let i = 1; i < Q.length; i++) cum.push(cum[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+  const along = ([x, y]) => {
+    let best = Infinity, bs = 0;
+    for (let i = 1; i < Q.length; i++) {
+      const a = Q[i - 1], b = Q[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)), d = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy);
+      if (d < best) { best = d; bs = cum[i - 1] + u * (cum[i] - cum[i - 1]); }
+    }
+    return bs;
+  };
+  const ends = [st[i0], st[i1]].map(x => [x.p[0] + x.n[0] * x.centerS, x.p[1] + x.n[1] * x.centerS]);
+  const avail = ends.map((e, side) => side === 0 ? plan.arch.sMid - along(e) : along(e) - plan.arch.sMid);
+  const a = Math.min(...avail), k7 = (a - 6 * gap) / W7, k6 = (a - 5 * gap) / W6, omit7 = k7 < omitBelow;
+  return { scale: Math.max(min, omit7 ? Math.min(1, k6) : Math.min(max, k7)), omit7, avail, k7, k6 };
+}
+
+/**
+ * v83: symmetrie-as van de labiale walrand, los van de kamlijn (rimMidline meet langs de kamlijn en schoof mee met een
+ * kam die niet precies in het midden ligt: 0,3–0,8 mm). De rand (een punt per mm) wordt gespiegeld om een lijn
+ * (verschuiving c langs X, hoek th met Y) en die lijn gezocht waarbij de gespiegelde rand het best op de rand valt
+ * (grof, dan fijn). Geeft { c, th, rms, point: [x, y] (waar de as de rand voor snijdt) } in het frame, of null.
+ */
+export function rimSymmetryAxis(rim, { key = 'labS' } = {}) {
+  if (!rim?.run) return null;
+  const st = rim.stations, [i0, i1] = rim.run, Q = [];
+  for (let i = i0; i <= i1; i++) { const x = st[i]; if (x && Number.isFinite(x[key])) Q.push([x.p[0] + x.n[0] * x[key], x.p[1] + x.n[1] * x[key]]); }
+  if (Q.length < 30) return null;
+  const dist2 = (x, y) => {
+    let b = Infinity;
+    for (let i = 1; i < Q.length; i++) {
+      const A = Q[i - 1], B = Q[i], dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy || 1e-12;
+      const t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L)), d = (x - A[0] - t * dx) ** 2 + (y - A[1] - t * dy) ** 2;
+      if (d < b) b = d;
+    }
+    return b;
+  };
+  const cost = (c, th) => {
+    const nx = Math.cos(th), ny = -Math.sin(th); let s = 0, k = 0;
+    for (const [x, y] of Q) { const d = (x - c) * nx + y * ny; if (Math.abs(d) < 3) continue; s += Math.min(dist2(x - 2 * d * nx, y - 2 * d * ny), 4); k++; }
+    return k ? s / k : Infinity;
+  };
+  let best = { c: 0, th: 0, e: Infinity };
+  for (let c = -6; c <= 6.001; c += 0.25) for (let a = -4; a <= 4.001; a += 1) { const e = cost(c, a * Math.PI / 180); if (e < best.e) best = { c, th: a * Math.PI / 180, e }; }
+  const c0 = best.c, t0 = best.th;
+  for (let c = c0 - 0.3; c <= c0 + 0.3001; c += 0.02) for (let a = -1; a <= 1.001; a += 0.1) { const th = t0 + a * Math.PI / 180, e = cost(c, th); if (e < best.e) best = { c, th, e }; }
+  // snijpunt van de as (door (c, 0), richting (sin th, cos th)) met de rand, voor
+  const ux = Math.sin(best.th), uy = Math.cos(best.th), nx = Math.cos(best.th), ny = -Math.sin(best.th);
+  let point = null;
+  for (let i = 1; i < Q.length; i++) {
+    const da = (Q[i - 1][0] - best.c) * nx + Q[i - 1][1] * ny, db = (Q[i][0] - best.c) * nx + Q[i][1] * ny;
+    if ((da <= 0) !== (db <= 0)) { const f = da / (da - db), p = [Q[i - 1][0] + f * (Q[i][0] - Q[i - 1][0]), Q[i - 1][1] + f * (Q[i][1] - Q[i - 1][1])]; if (!point || p[0] * ux + p[1] * uy > point[0] * ux + point[1] * uy) point = p; }
+  }
+  return point ? { c: best.c, th: best.th, rms: Math.sqrt(best.e), point } : null;
 }

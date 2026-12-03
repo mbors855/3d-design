@@ -88,8 +88,40 @@ export function moveAlong(row, obj, s, d = null) {
   const st = rowState(row, obj), f0 = row.at(st.s), f1 = row.at(s), dd = d ?? st.d;
   const p = row.to3D(f1.p[0] + f1.n[0] * dd, f1.p[1] + f1.n[1] * dd, st.h);
   const da = row.angleOf(f1.t) - row.angleOf(f0.t);
-  if (Math.abs(da) > 1e-9) { _q.setFromAxisAngle(_v.set(...row.frame.N), da); obj.quaternion.premultiply(_q); }
+  // v83: draaien om X × Y (de hoeken zijn in het X,Y-vlak gemeten). Het frame van de tegenkaak is gespiegeld (N omgekeerd,
+  // X en Y gelijk): om N draaide een element van de tegenkaak bij elke verschuiving langs de boog de verkeerde kant op
+  // (hoektand en molaren tot 12–17° verdraaid).
+  if (Math.abs(da) > 1e-9) { const X = row.frame.X, Y = row.frame.Y; _q.setFromAxisAngle(_v.set(X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]).normalize(), da); obj.quaternion.premultiply(_q); }
   obj.position.set(...p); obj.updateMatrix(); obj.updateMatrixWorld();
+}
+
+/**
+ * v83: elk element in het vlak (om X × Y) zo draaien dat zijn buccale as (lokale z) loodrecht op de boog staat, op de
+ * plek waar het nu staat. Na veel kleine verschuivingen langs een boog uit 1-mm-stukjes (aansluiten, op de wal zetten,
+ * middellijn) stond een hoektand soms tot 6° scheef; zo blijft de stand van het element los van de weg ernaartoe.
+ * Alleen kleine afwijkingen (< maxDeg) worden rechtgezet. Geeft het aantal gedraaide elementen.
+ * chord: loodrecht op de koorde tussen de mesiale en distale kant van het element op de boog (niet op de raaklijn in
+ * het midden): een element staat op de boog tussen zijn contactpunten, en een golfje in de boog korter dan het element
+ * draait het dan niet mee.
+ */
+export function alignToRow(row, items, { maxDeg = 15, chord = true } = {}) {
+  const F = row.frame, ax = [F.X[1] * F.Y[2] - F.X[2] * F.Y[1], F.X[2] * F.Y[0] - F.X[0] * F.Y[2], F.X[0] * F.Y[1] - F.X[1] * F.Y[0]];
+  let n = 0;
+  for (const o of items) {
+    o.updateMatrix(); const e = o.matrix.elements, z = [e[8], e[9], e[10]];
+    const zx = z[0] * F.X[0] + z[1] * F.X[1] + z[2] * F.X[2], zy = z[0] * F.Y[0] + z[1] * F.Y[1] + z[2] * F.Y[2];
+    if (Math.hypot(zx, zy) < 0.3) continue; // as staat (bijna) loodrecht op het vlak: niets te meten
+    const st = rowState(row, o), f = row.at(st.s); let nx = f.n[0], ny = f.n[1];
+    if (chord) {
+      const e2 = extents(row, o), a = row.at(st.s + e2.lo).p, b = row.at(st.s + e2.hi).p;
+      let cx = -(b[1] - a[1]), cy = b[0] - a[0]; const l = Math.hypot(cx, cy);
+      if (l > 2 && e2.hi - e2.lo > 2) { if (cx * nx + cy * ny < 0) { cx = -cx; cy = -cy; } nx = cx / l; ny = cy / l; }
+    }
+    let d = Math.atan2(ny, nx) - Math.atan2(zy, zx); d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) < 1e-4 || Math.abs(d) > maxDeg * Math.PI / 180) continue;
+    _q.setFromAxisAngle(_v.set(...ax).normalize(), d); o.quaternion.premultiply(_q); o.updateMatrix(); o.updateMatrixWorld(); n++;
+  }
+  return n;
 }
 
 // Rij-indeling (aansluiten). items: objecten van één kaak. fixed: Set van objecten die blijven staan.

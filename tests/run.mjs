@@ -1394,8 +1394,8 @@ await test('v81 opstelling overnemen: een voorbeeld dat niet in dezelfde stand s
 // ---------- v82: opstellen op een beetwal ----------
 const B = await import(J + 'biterim.js');
 // een wal zoals een tandarts die aanpast: boog = kamlijn + front labiaal, bovenkant = gekanteld vlak (ook zijdelings)
-function testRim(jawName, { front, a, bx, by }) {
-  const { frame, an } = crestSetup(jawName);
+function testRim(jawName, { front, a, bx, by }, asym = 1) {
+  const { frame, an } = crestSetup(jawName, asym);
   const crest = A.crestArch(an), arch = T.offsetArch(crest, A.toothOffsetRule(jawName, { front }));
   const rim = C.biteRim(frame, { width: 8, anteriorWidth: 5, embed: 3, arch, height: t => { const [x, y] = arch(t); return a + bx * x + by * y; } });
   return { frame, an, crest, arch, rim };
@@ -1517,5 +1517,122 @@ await test('v82 omtrek in de omslagplooi (echte ondersnijding boven de rand) en 
   const plain = overhangScan({ corridors: false }), ring = overhangRing(0.013, 3.2);
   const r2 = TR.trimByOutline(plain, ring, [0, 0, 1]);
   assert.ok(!r2.report.overhang, JSON.stringify(r2.report));
+});
+// ---------- v83: beide wallen samen (in occlusie gescand) ----------
+// bovenwal (werkkaak) zoals in v82; onderwal in het gespiegelde frame (oorsprong H langs N, N omgekeerd) met een eigen,
+// smallere boog; de bovenkant van de onderwal ligt op het occlusievlak van de bovenwal (+ gap: spleet ertussen)
+function testRimPair({ gap = 0, shift = 0 } = {}) {
+  const P = { front: 5, a: 10, bx: 0.015, by: 0.05 };
+  const { frame, an, crest, arch, rim } = testRim('upper', P);
+  const H = 20, F = { O: frame.O.map((v, i) => v + frame.N[i] * H), X: frame.X, Y: frame.Y, N: frame.N.map(v => -v) };
+  const lowArch = t => { const [x, y] = arch(t); return [x * 0.94 + shift, y * 0.97 - 2.5]; };
+  const low = C.biteRim(F, { width: 8, anteriorWidth: 5, embed: 3, arch: lowArch, height: t => { const [x, y] = lowArch(t); return H - (P.a + P.bx * x + P.by * y) - gap; } });
+  return { P, frame, an, crest, arch, up: rim, lowArch, low };
+}
+const catSoups = (...S) => { const o = new Float32Array(S.reduce((a, s) => a + s.length, 0)); let k = 0; for (const s of S) { o.set(s, k); k += s.length; } return o; };
+await test('v83 beide wallen samen: per kaak gesplitst, tegenwal in het gespiegelde frame (vlak, walmidden, schone uiteinden)', () => {
+  const { P, frame, crest, up, low, lowArch } = testRimPair();
+  const sp = B.splitJaws(catSoups(up, low), frame, crest);
+  assert.ok(sp.work && sp.opp, JSON.stringify(sp.parts));
+  assert.equal(sp.work.length, up.length, 'werkwal'); assert.equal(sp.opp.length, low.length, 'tegenwal');
+  const rw = B.analyseRim(sp.work, frame, crest); assert.equal(rw.kind, 'rim', rw.reason);
+  const pl = rw.plane, ro = B.analyseOppRim(sp.opp, frame, crest, { plane0: (x, y) => pl.a + pl.bx * x + pl.by * y });
+  assert.equal(ro.kind, 'rim', ro.reason);
+  assert.ok(Math.abs(ro.gap) < 0.1, 'spleet ' + ro.gap?.toFixed(2));
+  assert.equal(ro.frame.jaw, 'lower');
+  // het vlak van de tegenwal, terug in het werkframe, is het occlusievlak van de bovenwal
+  for (const [x, y] of [[-20, 10], [0, 30], [20, 10]]) {
+    const hF = ro.plane.a + ro.plane.bx * x + ro.plane.by * y, w = [0, 1, 2].map(k => ro.frame.O[k] + ro.frame.X[k] * x + ro.frame.Y[k] * y + ro.frame.N[k] * hF);
+    const n = [0, 1, 2].reduce((s, k) => s + (w[k] - frame.O[k]) * frame.N[k], 0), want = P.a + P.bx * x + P.by * y;
+    assert.ok(Math.abs(n - want) < 0.15, `vlak bij (${x}, ${y}): ${n.toFixed(2)} i.p.v. ${want.toFixed(2)}`);
+  }
+  // walmidden op de boog van de onderwal, ook bij de uiteinden: geen schuine stations over de kop van de wal (die gaven
+  // een walmidden tot 4 mm ernaast), en de uiteinden even breed als de wal ervoor
+  const d = [], wd = [];
+  for (let i = ro.run[0]; i <= ro.run[1]; i++) { const x = ro.stations[i]; d.push(distToArch(lowArch, x.p[0] + x.n[0] * x.centerS, x.p[1] + x.n[1] * x.centerS)); wd.push(x.width); }
+  const mean = d.reduce((s, v) => s + v, 0) / d.length;
+  assert.ok(mean < 0.12 && Math.max(...d) < 0.4, `walmidden gem ${mean.toFixed(3)} max ${Math.max(...d).toFixed(3)} mm van de boog`);
+  assert.ok(Math.min(wd[0], wd.at(-1)) > 6.8, `breedte uiteinden ${wd[0].toFixed(2)} / ${wd.at(-1).toFixed(2)} (wal 8 mm)`);
+  assert.ok(ro.stats.spanR > 30 && ro.stats.spanL > 30, JSON.stringify(ro.stats));
+});
+await test('v83 tegenwal: niet gebruikt als die het occlusievlak niet raakt (spleet > 3 mm, of de tegenkaak zelf)', () => {
+  const { frame, crest, up, low } = testRimPair({ gap: 1 });
+  const rw = B.analyseRim(up, frame, crest), pl = rw.plane, plane0 = (x, y) => pl.a + pl.bx * x + pl.by * y;
+  const r1 = B.analyseOppRim(low, frame, crest, { plane0 });
+  assert.equal(r1.kind, 'rim', r1.reason); assert.ok(Math.abs(r1.gap - 1) < 0.15, 'spleet ' + r1.gap.toFixed(2));
+  const r4 = B.analyseOppRim(testRimPair({ gap: 4 }).low, frame, crest, { plane0 });
+  assert.equal(r4.kind, 'none'); assert.ok(/raakt/.test(r4.reason), r4.reason);
+  // de onderkaak zelf (tandeloos) in occlusiestand: geen wal op het occlusievlak
+  const { soup } = anatomicJaw({ jaw: 'lower' }), jaw = new Float32Array(soup.length);
+  for (let i = 0; i < soup.length; i += 3) { jaw[i] = -soup[i]; jaw[i + 1] = soup[i + 1]; jaw[i + 2] = 20 - soup[i + 2]; }
+  assert.notEqual(B.analyseOppRim(jaw, frame, crest, { plane0 }).kind, 'rim');
+});
+await test('v83 walanalyse los van de referentieboog: walmidden en uiteinden gelijk langs de kam of langs een andere boog', () => {
+  const { frame, crest, rim } = testRim('upper', { front: 5, a: 10, bx: 0, by: 0.05 });
+  const other = t => { const [x, y] = crest(t); return [x * 0.86, y * 0.9 + 3]; }; other.heightAt = crest.heightAt;
+  const r1 = B.analyseRim(rim, frame, crest), r2 = B.analyseRim(rim, frame, other);
+  assert.equal(r1.kind, 'rim'); assert.equal(r2.kind, 'rim', r2.reason);
+  const line = r => { const o = []; for (let i = r.run[0]; i <= r.run[1]; i++) { const x = r.stations[i]; o.push([x.p[0] + x.n[0] * x.centerS, x.p[1] + x.n[1] * x.centerS]); } return o; };
+  const L1 = line(r1), L2 = line(r2), toL1 = (x, y) => { let b = Infinity; for (let i = 1; i < L1.length; i++) { const A = L1[i - 1], Bq = L1[i], dx = Bq[0] - A[0], dy = Bq[1] - A[1], l2 = dx * dx + dy * dy || 1e-12, u = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / l2)); b = Math.min(b, Math.hypot(x - A[0] - u * dx, y - A[1] - u * dy)); } return b; };
+  const dev = L2.slice(2, -2).map(([x, y]) => toL1(x, y)); // zijdelings; een station meer of minder aan het einde telt hieronder
+  assert.ok(Math.max(...dev) < 0.1, `walmidden max ${Math.max(...dev).toFixed(3)} mm verschil`);
+  for (const k of [0, -1]) { const a = L1.at(k), b = L2.at(k); assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.2, `uiteinde ${a.map(v => v.toFixed(1))} / ${b.map(v => v.toFixed(1))}`); }
+  // de boog voor de elementen (rimPlan) is dan ook gelijk, tot achter de wal
+  const P1 = B.rimPlan(r1, { jaw: 'upper' }).arch, P2 = B.rimPlan(r2, { jaw: 'upper' }).arch;
+  let mIn = 0, mOut = 0; for (let t = -0.95; t <= 0.951; t += 0.05) { const [x, y] = P2(t), d = distToArch(P1, x, y); if (Math.abs(t) <= 0.6) mIn = Math.max(mIn, d); else mOut = Math.max(mOut, d); }
+  assert.ok(mIn < 0.06 && mOut < 0.35, `tandboog max ${mIn.toFixed(3)} mm verschil (op de wal), ${mOut.toFixed(3)} mm (erachter)`);
+});
+await test('v83 symmetrie-as van de wal: los van de kam, volgt een opzij geschoven wal', () => {
+  const P = { front: 5, a: 10, bx: 0, by: 0.05 }, { frame, crest, arch, rim } = testRim('upper', P, 0);
+  const moved = C.biteRim(frame, { width: 8, anteriorWidth: 5, embed: 3, arch: t => { const [x, y] = arch(t); return [x + 1.5, y]; }, height: t => { const [x, y] = arch(t); return P.a + P.by * y; } });
+  const a0 = B.rimSymmetryAxis(B.analyseRim(rim, frame, crest)), a1 = B.rimSymmetryAxis(B.analyseRim(moved, frame, crest));
+  assert.ok(a0 && a1 && a0.rms < 0.2 && a1.rms < 0.2, JSON.stringify({ a0, a1 }));
+  assert.ok(Math.abs(a1.point[0] - a0.point[0] - 1.5) < 0.12, `as verschoven ${(a1.point[0] - a0.point[0]).toFixed(2)} mm (wal 1,5 mm)`);
+  assert.ok(Math.abs(a1.th - a0.th) < 0.5 * Math.PI / 180, 'as gedraaid');
+});
+await test('v83 tandmaat uit de wal: beschikbare lengte tot het einde van de wal, zonder 7-en bij een korte wal', () => {
+  const P = { front: 5, a: 10, bx: 0, by: 0.05 }, { frame, crest, arch, rim } = testRim('upper', P, 0);
+  const r = B.analyseRim(rim, frame, crest), f = B.rimDentitionFit(r, B.rimPlan(r, { jaw: 'upper' }), { jaw: 'upper' });
+  assert.ok(f && f.avail.every(a => a > 30), JSON.stringify(f));
+  assert.ok(Math.abs(f.avail[0] - f.avail[1]) < 1.5, 'symmetrisch ' + f.avail.map(a => a.toFixed(1)));
+  assert.ok(f.scale >= 0.88 && f.scale <= 1.05 && f.omit7 === f.k7 < 0.92);
+  const short = C.biteRim(frame, { width: 8, anteriorWidth: 5, embed: 3, arch: t => arch(t * 0.82), height: P.a + P.by * 20 });
+  const rs = B.analyseRim(short, frame, crest), fs = B.rimDentitionFit(rs, B.rimPlan(rs, { jaw: 'upper' }), { jaw: 'upper' });
+  assert.ok(fs && Math.min(...fs.avail) < Math.min(...f.avail) - 4, `korte wal ${fs?.avail.map(a => a.toFixed(1))} vs ${f.avail.map(a => a.toFixed(1))}`);
+  assert.ok(fs.k7 < f.k7 && fs.k6 < f.k6);
+});
+await test('v83 langs de boog schuiven en rechtzetten: ook in het gespiegelde frame van de tegenkaak (N omgekeerd)', async () => {
+  const THREE = await import('three'), { ArchRow, moveAlong, alignToRow, rowState } = await import(J + 'arrange.js');
+  const curve = t => [t * 25, 30 - 25 * t * t];
+  for (const N of [[0, 0, 1], [0, 0, -1]]) {
+    const row = new ArchRow({ O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N }, curve);
+    const tooth = () => { const g = new THREE.BoxGeometry(7, 8, 6); g.translate(0, 4, 0); return new THREE.Mesh(g, new THREE.MeshBasicMaterial()); };
+    // element met de buccale as (lokaal z) naar buiten, de kroon (lokaal y) langs N
+    const put = (m, s) => { const f = row.at(s), z = new THREE.Vector3(f.n[0], f.n[1], 0), y = new THREE.Vector3(...N), x = new THREE.Vector3().crossVectors(y, z); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); m.position.set(...row.to3D(f.p[0], f.p[1], 5)); m.updateMatrix(); m.updateMatrixWorld(); };
+    const off = m => { m.updateMatrix(); const e = m.matrix.elements, f = row.at(rowState(row, m).s); let d = Math.atan2(f.n[1], f.n[0]) - Math.atan2(e[9], e[8]); d = Math.atan2(Math.sin(d), Math.cos(d)); return d * 180 / Math.PI; };
+    const a = tooth(); put(a, -22); moveAlong(row, a, 18);
+    assert.ok(Math.abs(off(a)) < 0.3, `N ${N[2]}: na verschuiven ${off(a).toFixed(2)}° scheef`);
+    const ax = new THREE.Vector3(0, 0, 1), b = tooth(), c = tooth(); put(b, 10); put(c, -10);
+    b.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, 8 * Math.PI / 180)); c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, 25 * Math.PI / 180));
+    assert.equal(alignToRow(row, [b, c], { chord: false }), 1, 'alleen het element met een kleine afwijking');
+    assert.ok(Math.abs(off(b)) < 0.05 && Math.abs(Math.abs(off(c)) - 25) < 0.5, `rechtgezet ${off(b).toFixed(2)}°, groot ${off(c).toFixed(1)}°`);
+    // langs de koorde tussen mesiaal en distaal (standaard): op een parabool een fractie anders dan de raaklijn in het midden
+    b.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, -6 * Math.PI / 180)); alignToRow(row, [b]);
+    assert.ok(Math.abs(off(b)) < 1, `koorde ${off(b).toFixed(2)}°`);
+  }
+});
+await test('v83 tandboog op de wal: zijdelings precies op het walmidden (geen krimp in de bochten), front dLab binnen de labiale rand', () => {
+  for (const [jaw, front] of [['upper', 6], ['lower', 2.5]]) {
+    const { frame, crest, rim } = testRim(jaw, { front, a: 10, bx: 0, by: 0.05 });
+    const r = B.analyseRim(rim, frame, crest), plan = B.rimPlan(r, { jaw, scale: 0.95 }), A = plan.arch, dLab = (jaw === 'upper' ? 3.2 : 2.6) * 0.95;
+    const side = [], lab = [];
+    for (let i = r.run[0] + 3; i <= r.run[1] - 3; i++) {
+      const e = r.stations[i], s = Math.abs(i * r.ds - r.sMid);
+      if (s > plan.sPre + 3) side.push(distToArch(A, e.p[0] + e.n[0] * e.centerS, e.p[1] + e.n[1] * e.centerS));
+      else if (s < plan.sCan - 4) lab.push(distToArch(A, e.p[0] + e.n[0] * e.labS, e.p[1] + e.n[1] * e.labS) - dLab);
+    }
+    assert.ok(Math.max(...side) < 0.06, `${jaw}: zijdelings max ${Math.max(...side).toFixed(3)} mm van het walmidden`);
+    assert.ok(Math.max(...lab.map(Math.abs)) < 0.12, `${jaw}: front ${Math.min(...lab).toFixed(2)}..${Math.max(...lab).toFixed(2)} mm van dLab binnen de labiale rand`);
+  }
 });
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
