@@ -17,6 +17,7 @@ import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_D
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
 import { labelFor, findLabelSite, labelStamp } from './label.js';
+import { flattenChannels } from './channel.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
 import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
@@ -355,12 +356,13 @@ $('intaglioBtn').onclick = () => busy('Weefselzijde zoeken…', async () => {
   let lmNote = '';
   try {
     S.axis = [0, 0, -(+$('intaglioSide').value)];
-    const lm = autoLandmarks(S.scan, { ...occlusalAxisCached(), axis: S.axis });
+    const lm = autoLandmarks(analysisScan(), { ...occlusalAxisCached(), axis: S.axis });
     S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.frame = null; computeFrame(false);
     updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
     lmNote = ' Referentiepunten automatisch gezet (controleer bij Analyse).';
   } catch (e) { lmNote = ' Referentiepunten niet automatisch te bepalen: zet ze bij Analyse.'; }
-  $('intaglioInfo').textContent = `Weefselzijde: ${int(report.kept)} van ${int(report.input)} facetten${report.patched ? `, ${int(report.patched)} ondersnijdingsvlakken meegenomen` : ''}${holes > 0 ? ` · ${holes} doorgaande openingen (perforaties) worden bij de plaat gedicht` : ' · één doorlopende rand'}. ↶ Terug zet het product terug.${lmNote}`;
+  const ch = analysisChannel(), chTxt = ch?.area ? ` · kanaal voor een steg herkend (${int(Math.round(ch.area))} mm², tot ${fmt(ch.rise, 1)} mm boven het tandvlees): de analyse kijkt eronder, het werkstuk gaat er weer overheen` : '';
+  $('intaglioInfo').textContent = `Weefselzijde: ${int(report.kept)} van ${int(report.input)} facetten${report.patched ? `, ${int(report.patched)} ondersnijdingsvlakken meegenomen` : ''}${holes > 0 ? ` · ${holes} doorgaande openingen (perforaties) worden bij de plaat gedicht` : ' · één doorlopende rand'}${chTxt}. ↶ Terug zet het product terug.${lmNote}`;
   status('Weefselzijde klaar. Ga naar Lepel of Beetplaat: de rand volgt het originele product, er hoeft geen omtrek getekend te worden.');
 });
 $('fileScan').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) loadScanFile(f); });
@@ -739,6 +741,18 @@ function refreshOverlay() {
 }
 let axisCache = null;
 function occlusalAxisCached() { if (!axisCache || axisCache.soup !== S.scan) axisCache = { soup: S.scan, info: occlusalAxis(S.scan) }; return axisCache.info; }
+// v88: de weefselzijde van een product dat over een steg gemaakt is, heeft het kanaal voor de steg erin (channel.js).
+// Voor de analyse (referentiepunten, kamlijn, zones) een kopie waarin het kanaal plat ligt; het werkstuk zelf gaat
+// over de echte weefselzijde, kanaal en al. Alleen bij een weefselzijde (een gewone kaakscan heeft geen kanaal, wel
+// smalle steile tanden bij een partiële).
+const ANA_SCAN = new WeakMap();
+function analysisChannel() {
+  if (!S.scan || !/weefselzijde/i.test(S.scanName ?? '')) return null;
+  let r = ANA_SCAN.get(S.scan);
+  if (!r) { r = flattenChannels(S.scan, { axis: S.axis ?? occlusalAxisCached().axis }); ANA_SCAN.set(S.scan, r); }
+  return r;
+}
+const analysisScan = () => analysisChannel()?.soup ?? S.scan;
 function refreshScanColors() {
   if (!viewer.scanMesh) return;
   const n = S.scan.length / 9;
@@ -780,7 +794,7 @@ $('axisFlip').onclick = () => { if (!S.scan) return; S.axis = (S.axis || occlusa
 $('lmAuto').onclick = () => busy('Kamlijn zoeken…', async () => {
   if (!S.scan) throw Error('Laad eerst een scan.');
   const info = { ...occlusalAxisCached() }; if (S.axis) info.axis = S.axis;
-  const lm = autoLandmarks(S.scan, info);
+  const lm = autoLandmarks(analysisScan(), info);
   S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.axis ??= info.axis; S.frame = null;
   computeFrame(true); updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
   status('Referentiepunten automatisch bepaald. Controleer ze en verplaats ze zo nodig met de knoppen Rechts/Midden/Links.');
@@ -1551,6 +1565,15 @@ $('exportSetup').onclick = () => {
 };
 function freshSoup(t) { if (t.userData.soupDirty || !t.userData.soup) { t.userData.soup = geometrySoup(t.geometry); t.userData.soupDirty = false; } return t.userData.soup; }
 // v85: halsmidden en lange as per element (wereld), voor het inkorten en de ruimte boven de kam
+// v88: kronen boven het kanaal voor een steg apart houden (crownClear.bar): daar komt de basis om de steg tegen de kroon,
+// zoals bij een steg als onderdeel (die telde nooit mee); de rest blijft 'kroon in het slijmvlies'.
+function splitOverBar(C) {
+  const ch = analysisChannel(); C.bar = [];
+  if (!ch?.area) return C;
+  const near = c => { const t = S.teeth.find(x => x.userData.fdi === c.fdi); return !!t && ch.near(t.getWorldPosition(new THREE.Vector3()).toArray()); };
+  C.bar = C.crown.filter(near); C.crown = C.crown.filter(c => !near(c));
+  return C;
+}
 function withCervix(teeth) { return teeth.map((t, i) => { const e = S.teeth[i].matrixWorld.elements, l = Math.hypot(e[4], e[5], e[6]) || 1; return { ...t, cervix: { c: [e[12], e[13], e[14]], a: [e[4] / l, e[5] / l, e[6] / l] } }; }); }
 function teethWorldSoups(list = S.teeth) { tools?.centric(); return list.map(t => { freshSoup(t); t.updateMatrixWorld(); return { fdi: t.userData.fdi, soup: applyMatrixToSoup(t.userData.soup, t.matrixWorld.elements) }; }); }
 
@@ -1750,7 +1773,10 @@ async function buildBasis() {
     const over = num('gingivaOver') || 0;
     if (teeth.length && S.frame) await tick('Ruimte boven de kam meten…');
     S.crownClear = teeth.length && S.frame ? { over, mono: true, crown: (await crownClearance(withCervix(teeth), surface, S.frame, { gap, floor: 0, pause: () => tick() })).filter(c => c.d > over + 0.05) } : null;
+    // v88: boven het kanaal voor een steg (weefselzijde van een product) is het de basis om de steg, niet het slijmvlies
+    if (S.crownClear) splitOverBar(S.crownClear);
     if (S.crownClear?.crown.length) notes.push(`<span class="warn">kroon in het slijmvlies bij ${S.crownClear.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ')}: tot zo ver boven de hals (tandvleesrand ${fmt(over, 1)} mm) wordt de kroon afgesneden; zet het occlusievlak daar hoger of kies een kleiner element</span>`);
+    if (S.crownClear?.bar.length) notes.push(`boven het kanaal voor de steg: de basis om de steg komt tot ${fmt(Math.max(...S.crownClear.bar.map(c => c.d)), 1)} mm boven de hals bij ${S.crownClear.bar.map(c => c.fdi).join(', ')} (één geheel met de kroon)`);
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
     // weergave: basis (zonder tanden) in gingivakleur, tanden apart in tandkleur — geen samenvallende vlakken
     await tick('Weergave voorbereiden…');
@@ -1796,8 +1822,10 @@ async function buildBasis() {
     S.socketFloor = fl.cut ? { floor, bottom, fdi: fl.thinnest?.fdi ?? null, deepest: fl.deepest, cut: fl.cut } : null;
     // een kroon die tot boven de tandvleesrand korter wordt, is zichtbaar korter: melden; daaronder is basaal inkorten gewoon
     const over = num('gingivaOver') || 0, vis = fl.crown.filter(c => c.d > over + 0.05);
-    S.crownClear = { over, floor, crown: vis };
-    const crownTxt = vis.length ? ` · <span class="warn">te weinig ruimte boven de kam: kroon zichtbaar korter bij ${vis.map(c => `${c.fdi} (tot ${fmt(c.d, 1)} mm boven de hals)`).join(', ')}; zet het occlusievlak daar hoger of kies een kleiner element</span>` : '';
+    S.crownClear = splitOverBar({ over, floor, crown: vis }); // v88: boven het kanaal voor een steg apart
+    const cv = S.crownClear.crown, cb = S.crownClear.bar;
+    const crownTxt = (cv.length ? ` · <span class="warn">te weinig ruimte boven de kam: kroon zichtbaar korter bij ${cv.map(c => `${c.fdi} (tot ${fmt(c.d, 1)} mm boven de hals)`).join(', ')}; zet het occlusievlak daar hoger of kies een kleiner element</span>` : '')
+      + (cb.length ? ` · <span class="warn">boven het kanaal voor de steg kroon korter bij ${cb.map(c => `${c.fdi} (tot ${fmt(c.d, 1)} mm boven de hals)`).join(', ')}: de sockets moeten over de steg</span>` : '');
     const floorTxt = fl.cut ? ` · ${fl.cut === 1 ? '1 element' : `${fl.cut} elementen`} basaal aangepast aan de kam (tot ${fmt(fl.deepest, 1)} mm ingekort), bodem onder de sockets minstens ${fmt(bottom, 2)} mm${crownTxt}` : '';
     // sockets: de basis is boven de steg open (de elementen vullen dat); de losse elementen worden ingekort en per
     // element wordt de dunste plek boven of naast de steg gemeten
@@ -1887,7 +1915,9 @@ function runChecks() {
   if ((S.plates.basis || S.plates.monoblock) && S.crownClear) {
     const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
     if (C.mono) add(C.crown.length ? 'warn' : 'ok', C.crown.length ? `Kroon in het slijmvlies bij ${list}: tot zo ver boven de hals wordt de kroon afgesneden (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.` : 'Ruimte boven de kam: geen kroon in het slijmvlies boven de tandvleesrand');
+    if (C.mono && C.bar?.length) add('info', `Boven het kanaal voor de steg komt de basis om de steg tegen de kroon bij ${C.bar.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ')}: één geheel met de kroon, zoals over een steg`);
     else if (C.crown.length) add('warn', `Kroon zichtbaar korter bij ${list}: tot zo ver boven de hals is minder dan ${fmt(C.floor, 1)} mm ruimte voor de bodem (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.`);
+    if (!C.mono && C.bar?.length) add('warn', `Boven het kanaal voor de steg kroon korter bij ${C.bar.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ')}: de sockets moeten over de steg (bodem ${fmt(C.floor, 1)} mm)`);
   }
   // v87: gravure van de projectcode per werkstuk (en of die nog bij de projectcode hoort)
   for (const p of Object.values(S.plates)) {
@@ -2182,6 +2212,11 @@ document.addEventListener('keydown', e => {
 const ZONE_COLORS = [[0.27, 0.75, 0.45], [0.62, 0.85, 0.55], [0.93, 0.33, 0.38], [0.33, 0.5, 0.95], [0.97, 0.75, 0.3]];
 const LAB_REF = { upper: { width: 42, depth: 27 }, lower: { width: 50, depth: 34 } }; // mediaan uit 39 labproducten (3Shape-export)
 function scanCaster() {
+  const flat = analysisScan();
+  if (flat && flat !== S.scan) { // v88: kanaal plat (zelfde facetten, eigen BVH)
+    const T = new TriBVH(flat);
+    return (o, d) => { const t = T.ray(o[0], o[1], o[2], d[0], d[1], d[2], 1e-6, 1e5); return Number.isFinite(t) ? { point: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t] } : null; };
+  }
   const mesh = viewer.scanMesh; if (!mesh) throw Error('Laad eerst een scan.');
   const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
   const o = new THREE.Vector3(), d = new THREE.Vector3();
@@ -2190,7 +2225,7 @@ function scanCaster() {
 function ensureFrame() {
   if (S.frame || computeFrame()) return S.frame;
   const info = { ...occlusalAxisCached() }; if (S.axis) info.axis = S.axis;
-  const lm = autoLandmarks(S.scan, info);
+  const lm = autoLandmarks(analysisScan(), info);
   S.landmarks = { R: lm.R, M: lm.M, L: lm.L, ...(lm.dir ? { dir: lm.dir } : {}) }; S.axis ??= info.axis; S.frame = null;
   computeFrame(false); updateLandmarkInfo(); updateAxisInfo(); refreshOverlay(); updateDone();
   if (!S.frame) throw Error('Referentiepunten konden niet automatisch gezet worden. Zet ze bij Analyse.');
@@ -2202,7 +2237,7 @@ function runAnatomy() {
   // twee rondes: eerst langs de standaardboog, daarna langs de gemeten kamlijn (nauwkeuriger bij scheve kaken)
   // v76: tweede ronde langs de gemeten kamlijn, voorbij de uiteinden doorgetrokken (zie analyseJaw)
   const cast = scanCaster(), { an, crest } = analyseJaw(cast, S.frame, { form: $('archForm').value });
-  const zi = tissueZones(S.scan, an);
+  const zi = tissueZones(analysisScan(), an);
   S.anatomy = { soup: S.scan, an, zones: zi.zones, info: zi, cast, arch: crest };
   const counts = new Map(); for (const z of zi.zones) counts.set(z, (counts.get(z) || 0) + 1);
   const total = zi.zones.length, pct = z => Math.round((counts.get(z) || 0) / total * 100);
@@ -2211,7 +2246,8 @@ function runAnatomy() {
   $('anaInfo').innerHTML = `<b>${S.frame.jaw === 'upper' ? 'Bovenkaak' : 'Onderkaak'}</b> · boog ${fmt(S.frame.width)} × ${fmt(S.frame.depth)} mm (lab-mediaan ${ref.width} × ${ref.depth})<br>`
     + (st.sulcusDepthMedian != null ? `Plooidiepte mediaan ${fmt(st.sulcusDepthMedian)} mm${st.edge > st.profiles * 0.5 ? ' · <span class="err">vestibulum grotendeels niet gescand (scan eindigt bij de plaatrand)</span>' : ''}<br>` : '')
     + `Frenula: ${fr.length ? fr.join(', ') : 'geen duidelijk gevonden'}${zi.torus ? ` · <b>torus palatinus</b> (${fmt(zi.torus.height)} mm)` : ''}<br>`
-    + `Drukdragend ${pct(1) + pct(2)}% · ontlasten ${pct(3)}% · afsluiting ${pct(4)}% · plooi/rand ${pct(5)}%`;
+    + `Drukdragend ${pct(1) + pct(2)}% · ontlasten ${pct(3)}% · afsluiting ${pct(4)}% · plooi/rand ${pct(5)}%`
+    + (analysisChannel()?.area ? `<br>Kanaal voor een steg in de weefselzijde (${int(Math.round(analysisChannel().area))} mm²): kamlijn en referentiepunten eronder bepaald` : '');
   $('anaLegend').classList.remove('hide'); $('anaIdealBox').classList.remove('hide');
   $('anaPostDam').disabled = S.frame.jaw !== 'upper';
   refreshScanColors();

@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 88: weefselzijde met een kanaal voor een steg — analyse eronder, werkstuk eroverheen
+
+- **Wat er mis was.** De weefselzijde van een beetplaat of prothese die over een steg gemaakt is, heeft het kanaal voor de steg erin: een smalle band met loodrechte wanden, 5–7 mm boven de kam. De analyse zag het plafond van dat kanaal als kamtop: het middelste referentiepunt kwam 5 mm te hoog en het hele frame kantelde 11°. Het vlak uit de wal werd daardoor voor 6,8 / achter 9,5 mm (voor lager dan achter), en de opstelling zette 14 elementen op 104 % met kronen tot 4,3 mm 'in het slijmvlies'. (In v86 schreef ik dat aan de onderkant van de wal toe; het was het kanaal.)
+- **Nu** (`js/channel.js`, nieuw): bij een weefselzijde een kopie voor de analyse waarin het kanaal plat ligt. Hoogteveld langs de occlusale as, morfologische opening (schijf van 3,5 mm) haalt smalle verhogingen weg, maar alleen als het een tafelberg is: mediaan ≥ 3 mm boven het tandvlees ernaast, binnen 1 mm erbuiten ≥ 2,5 mm lager, en vrijwel rondom een wand. Het kanaal voor de steg: 7 mm, 5,9 mm, 84 % wand. De smalle, hoge voorkam van de echte bovenkaak (kopieprothese, beetwal): 2 mm, 0,6–0,9 mm, haast geen wand, en blijft dus staan (de eerste versie haalde die ook weg en brak de kopieprothese). Zelfde facetten in dezelfde volgorde, dus zones en kleuren blijven kloppen. Langs het midden van het kanaal een flauwe rug (0,6 × de afstand tot de rand): op een vlak plateau knikte de kamlijn en brak de walanalyse af (*te kort*).
+- Referentiepunten, kamlijn en weefselzones komen uit de kopie; het werkstuk wordt op de echte weefselzijde gebouwd, kanaal en al.
+- **Kronen boven het kanaal**: niet meer *kroon in het slijmvlies*, maar *boven het kanaal voor de steg: de basis om de steg komt tot … mm boven de hals* (monoblock: één geheel met de kroon, ter info; met sockets een waarschuwing, want de sockets moeten over de steg).
+- Alleen bij een weefselzijde (naam met *weefselzijde*): een gewone kaakscan heeft geen kanaal, en een partiële heeft smalle, steile tanden.
+
+| *C_binnenkant_wal* | Eerst | Nu | Zelfde kaak, steg als onderdeel (*C_wal_regels*) |
+|---|---|---|---|
+| Frame | 11,3° gekanteld | 1,5° | — |
+| Vlak uit de wal | voor 6,8 / achter 9,5 mm | 13,6 / 9,0 mm | 12,9 / 9,0 mm |
+| Opstelling | 14 elementen, 104 % | 12 elementen, 90 % (zonder 7-en: te weinig kamlengte) | 12 elementen, 88 % |
+| Kronen | 8 'in het slijmvlies', tot 4,3 mm | 6 boven het kanaal, tot 2,3 mm (basis om de steg) | — |
+| Monoblock | gesloten, 0 snijdende paren | gesloten, 0 snijdende paren | gesloten |
+
+De andere 33 vaste gevallen zijn identiek (bij de kopieprothese en de echte beetplaat wordt geen kanaal gevonden). Geprobeerd en weggelaten: punten óp de scan niet als wal meetellen. De weefselzijde bevat ook een stukje van de wal zelf, en dan kreeg de wal gaten.
+
 ### Nieuw in 87: projectcode in het werkstuk gegraveerd, front met overbeet én overjet
 
 - **Projectcode graveren** (`js/label.js`, nieuw). Elke prothese, lepel en beetplaat krijgt de projectcode uit de opdrachtbon in de polijstzijde, zoals de forensische literatuur het aanraadt: in de bovenkaak posterolateraal in het verhemelte, in de onderkaak linguaal bij de molaren. Nooit in de middellijn (daar breekt een bovenprothese het eerst), niet tegen de elementen (≥ 1,2 mm), alleen waar onder de groef nog minstens 1,5 mm materiaal blijft, en op een gelijkmatig vlak (niet over een festoen of papil). Tekst: de projectcode in hoofdletters, de eerste woorden tot 14 tekens (`1234 jansen beetplaat bk` → `1234 JANSEN`).
@@ -705,6 +723,7 @@ js/library.js, off.js, aes.js  tandenbibliotheek importeren (exocad .eoff + Toot
 js/arrange.js               rij: boog, langs de boog schuiven, aansluiten, morphen, draaien
 js/sockets.js               sockets basaal aanpassen aan de kam, ruimte boven de kam (v85–v86)
 js/label.js                 projectcode graveren: enkellijnsletters, stempel, plek in verhemelte of linguaal (v87)
+js/channel.js               kanaal voor een steg in een weefselzijde: platte kopie voor de analyse (v88)
 js/setup-tools.js           opstelgereedschap: selectie, slepen, BK+OK, contact, articulator, inslijpen (UI)
 js/contacts.js              getekende afstanden en contactkleuren
 js/articulator.js           virtuele articulator (protrusie, laterotrusie, openen)
