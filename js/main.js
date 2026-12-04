@@ -16,6 +16,7 @@ import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
+import { labelFor, findLabelSite, labelStamp } from './label.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
 import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
@@ -1171,12 +1172,13 @@ async function buildLepel() {
     soup = await unionSubtract([soup, ...extras], cutters);
   }
   const siFix = await cleanIntersections(soup); soup = siFix.soup;
+  const lab = await engraveCode(soup); if (lab?.soup) soup = lab.soup; // v87
   await tick('Pasvlak controleren…');
   const { text } = plateSummary(soup), fitTxt = fitCheck('lepel', surface, shellSoup, gap, 0, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null) + siFix.note;
-  S.plates.lepel = { soup, name: 'Individuele lepel', file: `LEPEL_${safe($('caseName').value)}${partSuffix()}.stl` };
+  S.plates.lepel = { soup, name: 'Individuele lepel', file: `LEPEL_${safe($('caseName').value)}${partSuffix()}.stl`, label: lab?.info ?? null };
   showPlate('lepel', soup, COLORS.plate.lepel);
   const edgeTxt = edge ? ` · rand langs de scanrand${edge.inset ? ` (${fmt(edge.inset)} mm erbinnen)` : ''}${rep.openedFaces ? ` · ${int(rep.openedFaces)} facetten van dunne punten aan de scanrand weggelaten` : ''}` : '';
-  result('lepelResult', `Lepel klaar: ${text}${edgeTxt}${fitTxt}${thinNote(rep)}${reducedNote(rep)}${rep.holesFilled ? ` · ${rep.holesFilled} gaten in de scan gedicht` : ''}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('lepel', 'Lepel-STL')}`);
+  result('lepelResult', `Lepel klaar: ${text}${edgeTxt}${fitTxt}${thinNote(rep)}${reducedNote(rep)}${rep.holesFilled ? ` · ${rep.holesFilled} gaten in de scan gedicht` : ''}${notes.length ? ' · ' + notes.join(', ') : ''}${labelNote(lab?.info)}.<br>${plateLink('lepel', 'Lepel-STL')}`);
   status('Lepel gegenereerd.'); updateDone();
 }
 $('lepelBuild').onclick = () => busy('Lepel berekenen…', buildLepel);
@@ -1226,15 +1228,16 @@ async function buildBeet() {
     if (makers.length && rr.clip < 0) { console.warn('weefselblok', rr.clipError); clipWarn(); }
   }
   const siFix = await cleanIntersections(soup); soup = siFix.soup;
+  const lab = await engraveCode(soup); if (lab?.soup) soup = lab.soup; // v87
   await tick('Pasvlak controleren…');
   const edge = S.contours.get('beetplaat')?.edge;
   const { text } = plateSummary(soup), fitTxt = fitCheck('beetplaat', surf2, soup, gap, seal, rimBandOf(rep)) + waxNote() + partNote(pb ? wall : null) + siFix.note;
-  S.plates.beetplaat = { soup, name: 'Beetplaat', file: `BEETPLAAT_${safe($('caseName').value)}${partSuffix()}.stl` };
+  S.plates.beetplaat = { soup, name: 'Beetplaat', file: `BEETPLAAT_${safe($('caseName').value)}${partSuffix()}.stl`, label: lab?.info ?? null };
   showPlate('beetplaat', soup, COLORS.plate.beetplaat);
   const edgeTxt = edge ? ` · rand langs de scanrand${edge.inset ? ` (${fmt(edge.inset)} mm erbinnen)` : ' (plaatrand = scanrand)'}${rep.openedFaces ? ` · ${int(rep.openedFaces)} facetten van dunne punten aan de scanrand weggelaten` : ''}` : '';
   const sealTxt = seal ? ` · rand ligt op de scan (afstand loopt in de laatste ${fmt(seal)} mm naar 0)` : '';
   const tip = gap > 0 && S.fit.beetplaat && S.fit.beetplaat.within < 0.5 ? ' · tip: een beetplaat heeft normaal 0 mm afstand tot de scan' : '';
-  result('beetResult', `Beetplaat klaar: ${text}${edgeTxt}${sealTxt}${fitTxt}${thinNote(rep)}${tip}${reducedNote(rep)}${draft ? ` · uitblokken ${draft}° (${rep.changed} punten, max ${fmt(rep.maxLift, 2)} mm)` : ''}${capTxt}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('beetplaat', 'Beetplaat-STL')}`);
+  result('beetResult', `Beetplaat klaar: ${text}${edgeTxt}${sealTxt}${fitTxt}${thinNote(rep)}${tip}${reducedNote(rep)}${draft ? ` · uitblokken ${draft}° (${rep.changed} punten, max ${fmt(rep.maxLift, 2)} mm)` : ''}${capTxt}${notes.length ? ' · ' + notes.join(', ') : ''}${labelNote(lab?.info)}.<br>${plateLink('beetplaat', 'Beetplaat-STL')}`);
   status('Beetplaat gegenereerd.'); updateDone();
 }
 $('beetBuild').onclick = () => busy('Beetplaat berekenen…', buildBeet);
@@ -1610,6 +1613,27 @@ async function trimRoots(teeth, keep) {
   }
   return out;
 }
+// v87: projectcode in de polijstzijde graveren (label.js): bovenkaak in het verhemelte, onderkaak linguaal (bij de
+// molaren). Alleen waar de plaat dik en gelijkmatig genoeg is; lukt het niet, dan blijft het werkstuk zoals het was.
+// Geeft null (uit, of geen projectcode) of { soup, stamp, info }; info hoort bij de plaat (S.plates[k].label).
+const LABEL_DEPTH = 0.35;
+async function engraveCode(soup, teeth = null) {
+  if (!$('labelOn')?.checked || !S.frame || !soup?.length) return null;
+  const text = labelFor($('caseName').value); if (!text) return null;
+  await tick('Projectcode graveren…');
+  const fail = reason => ({ soup: null, stamp: null, info: { ok: false, text, reason } });
+  const site = await findLabelSite(soup, { frame: S.frame, text, depth: LABEL_DEPTH, pause: () => tick(),
+    teeth: teeth?.length ? S.teeth.map(t => ({ fdi: t.userData.fdi, p: t.getWorldPosition(new THREE.Vector3()).toArray() })) : [], teethSoup: teeth?.length ? concatSoups(teeth.map(t => t.soup)) : null });
+  if (!site.ok) return fail(site.reason);
+  const stamp = labelStamp(site, { depth: LABEL_DEPTH }); if (!stamp) return fail('geen gesloten vlak (rand van de basis)');
+  const r = {}; let out = null;
+  try { out = await unionSubtract([soup], [stamp], r); } catch (e) { console.warn('gravure', e); }
+  const q0 = quality(weld(soup, 1e-6)), q1 = out && !r.loose && !r.skipped ? quality(weld(out, 1e-6)) : null;
+  if (!q1 || q1.open || q1.nonManifold > q0.nonManifold || q1.components !== q0.components) return fail('de plaat bleef na het graveren niet gesloten');
+  const place = site.fdi ? `bij ${site.fdi}` : site.side > 0 ? 'links' : 'rechts';
+  return { soup: out, stamp, info: { ok: true, text, lines: site.lines, h: site.h, depth: LABEL_DEPTH, fdi: site.fdi, at: site.C, normal: site.W, up: site.V, where: S.frame.jaw === 'upper' ? `in het verhemelte ${place}` : `linguaal ${place}` } };
+}
+const labelNote = L => !L ? '' : L.ok ? ` · projectcode «${L.lines.join(' ')}» gegraveerd (${fmt(L.h, 1)} mm hoog, ${fmt(L.depth, 2)} mm diep), ${L.where}` : ` · <span class="warn">projectcode «${L.text}» niet gegraveerd: ${L.reason}</span>`;
 async function buildBasis() {
   ensureWorkableScan();
   const surface = surfaceFor('basis'), gap = num('basisGap'), wall = num('basisWall'), reverse = $('basisReverse').checked, rep = {};
@@ -1716,8 +1740,9 @@ async function buildBasis() {
     if (best !== res) { res = best; simpler = best.step; parts[gingivaFallback.index] = simpler === 0 && gingivaAnat ? gingivaAnat.soup : gingivaFallback.steps[simpler - 1](); }
     if (simpler) { const gi = notes.findIndex(n => n.startsWith('gingiva') || n.startsWith('anatomisch tandvlees')); if (gi >= 0) notes[gi] = gingivaAnat && simpler === 1 ? `gingiva met festoenen, papillen en wortelreliëf (band: het anatomische tandvlees sloot niet bij deze opstelling)` : `gingiva met festoenen en papillen (eenvoudig profiel: de anatomische vorm sloot niet bij deze opstelling)`; if (res.final != null ? res.final > 0 : !res.ok) notes.push('let op: delen raken elkaar; controleer in de slicer'); }
     if (!res.clipped) clipWarn();
-    const siFix = res.fin ?? await cleanIntersections(res.m), mono = siFix.soup;
-    S.plates.monoblock = { soup: mono, name: 'Monoblock prothese', file: `MONOBLOCK_${safe($('caseName').value)}${partSuffix()}.stl` };
+    const siFix = res.fin ?? await cleanIntersections(res.m); let mono = siFix.soup;
+    const lab = await engraveCode(mono, teeth); if (lab?.soup) mono = lab.soup; // v87
+    S.plates.monoblock = { soup: mono, name: 'Monoblock prothese', file: `MONOBLOCK_${safe($('caseName').value)}${partSuffix()}.stl`, label: lab?.info ?? null };
     delete S.plates.basis; S.socketFloor = null;
     // v85: steekt een kroon boven de tandvleesrand in het slijmvlies, dan snijdt het weefselblok hem daar af: de kroon
     // wordt zichtbaar korter (bv. een 7 op het tuber). Daaronder (onder de rand van het tandvlees) is dat gewoon basaal
@@ -1729,7 +1754,7 @@ async function buildBasis() {
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
     // weergave: basis (zonder tanden) in gingivakleur, tanden apart in tandkleur — geen samenvallende vlakken
     await tick('Weergave voorbereiden…');
-    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers); } catch { /* alleen weergave */ }
+    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers); if (lab?.stamp) display = await unionSubtract([display], [lab.stamp]); } catch { /* alleen weergave */ }
     showPlate('basis', display, COLORS.plate.basis);
     showPlate('basisTeeth', teeth.length ? concatSoups(teeth.map(t => t.soup)) : null, COLORS.tooth);
     const { text } = plateSummary(mono), fitTxt = fitCheck('basis', surface, mono, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + (pb && teeth.length ? wallNote(mono, pb.relief, surface) : '') + siFix.note;
@@ -1738,7 +1763,7 @@ async function buildBasis() {
     // precies het tanddeel van de monoblock, in plaats van twaalf elkaar snijdende schillen; per FDI blijven ze los.
     // (eerst samenvoegen, dan één keer de steg eruit: geen samenvallende snijvlakken van twee buren op de uitsparing)
     if (teeth.length > 1) try { await tick('Tandboog samenvoegen…'); archSoup = await unionSubtract(teeth.map(t => t.soup), pb ? [pb.relief] : []); archSoup = (await cleanIntersections(archSoup)).soup; } catch (e) { console.warn('tandboog', e); } // v86: ook de tandboog herstellen (één snijdend paar in een contact)
-    result('basisResult', `Monoblock klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('monoblock', 'Monoblock-STL')}`);
+    result('basisResult', `Monoblock klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)}${notes.length ? ' · ' + notes.join(', ') : ''}${labelNote(lab?.info)}.<br>${plateLink('monoblock', 'Monoblock-STL')}`);
   } else {
     const g = num('socketGap'), floor = Math.max(0.3, num('socketFloor') || 1);
     // v85: de elementen basaal aanpassen aan de kam: wat dichter dan (ruimte + bodem) bij de scan komt, gaat eraf. Met de
@@ -1761,7 +1786,8 @@ async function buildBasis() {
     if (rs.quality?.components > 1) { const d = dropTissueIslands(basis, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) basis = d.soup; } // v80: losse stukjes in het weefsel weg
     if (makers.length && rs.clip < 0) { console.warn('weefselblok', rs.clipError); clipWarn(); }
     const siFix = await cleanIntersections(basis); basis = siFix.soup;
-    S.plates.basis = { soup: basis, name: 'Prothesebasis met sockets', file: `BASIS_${safe($('caseName').value)}${partSuffix()}.stl` };
+    const lab = await engraveCode(basis, teeth); if (lab?.soup) basis = lab.soup; // v87
+    S.plates.basis = { soup: basis, name: 'Prothesebasis met sockets', file: `BASIS_${safe($('caseName').value)}${partSuffix()}.stl`, label: lab?.info ?? null };
     delete S.plates.monoblock;
     showPlate('basis', basis, COLORS.plate.basis);
     showPlate('basisTeeth', concatSoups(teethIn.map(t => t.soup)), COLORS.tooth);
@@ -1783,7 +1809,7 @@ async function buildBasis() {
         cutTxt = ` · ${tc.cut === 1 ? '1 element' : `${tc.cut} elementen`} ingekort waar ${partDe(S.parts[0])} zit${th ? (th.d < 1 ? ` · <span class="warn">dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi}): te dun, zet het occlusievlak hoger of kies ${S.parts[0].kind === 'steg' ? 'een lagere steg' : 'een lager onderdeel'}</span>` : ` · dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi})`) : ''}`;
       }
     }
-    result('basisResult', `Basis met ${teeth.length} sockets klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)} · socketspeling ${fmt(g, 2)} mm${floorTxt}${cutTxt}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('basis', 'Basis-STL')}`);
+    result('basisResult', `Basis met ${teeth.length} sockets klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)} · socketspeling ${fmt(g, 2)} mm${floorTxt}${cutTxt}${notes.length ? ' · ' + notes.join(', ') : ''}${labelNote(lab?.info)}.<br>${plateLink('basis', 'Basis-STL')}`);
   }
   if (teethTrimmed.length) S.plates.elementen = { soup: archSoup ?? concatSoups(teethTrimmed.map(t => t.soup)), arch: !!archSoup, name: archSoup ? 'Elementen (tandboog)' : 'Elementen', file: `ELEMENTEN_${safe($('caseName').value)}.stl`, parts: teethTrimmed };
   viewer.groups.teeth.visible = false;
@@ -1862,6 +1888,13 @@ function runChecks() {
     const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
     if (C.mono) add(C.crown.length ? 'warn' : 'ok', C.crown.length ? `Kroon in het slijmvlies bij ${list}: tot zo ver boven de hals wordt de kroon afgesneden (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.` : 'Ruimte boven de kam: geen kroon in het slijmvlies boven de tandvleesrand');
     else if (C.crown.length) add('warn', `Kroon zichtbaar korter bij ${list}: tot zo ver boven de hals is minder dan ${fmt(C.floor, 1)} mm ruimte voor de bodem (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.`);
+  }
+  // v87: gravure van de projectcode per werkstuk (en of die nog bij de projectcode hoort)
+  for (const p of Object.values(S.plates)) {
+    const L = p?.soup && p.label; if (!L) continue;
+    const now = labelFor($('caseName').value);
+    if (L.ok && now !== L.text) add('warn', `${p.name}: gravure «${L.lines.join(' ')}» hoort niet bij de projectcode (${now || 'leeg'}): maak het werkstuk opnieuw`);
+    else add(L.ok ? 'ok' : 'warn', L.ok ? `${p.name}: projectcode «${L.lines.join(' ')}» gegraveerd (${fmt(L.h, 1)} mm hoog, ${fmt(L.depth, 2)} mm diep), ${L.where}` : `${p.name}: projectcode «${L.text}» niet gegraveerd: ${L.reason}`);
   }
   if (S.designedFrom != null) add('warn', `Aangevuld (niet gescand) gebied in de scan (paars): ${int(S.scan.length / 9 - S.designedFrom)} facetten. Controleer de rand daar klinisch.`);
   add('info', 'Geen klinische validatie: controleer alle bestanden in slicer/CAM en klinisch');
@@ -1953,6 +1986,7 @@ $('exportZip').onclick = () => busy('Productiepakket samenstellen…', async () 
     const q = quality(weld(soup, 1e-6));
     report.push(`${name}: ${int(q.faces)} driehoeken · ${q.dimensions.map(v => fmt(v)).join(' × ')} mm · ${q.watertight ? `gesloten, volume ${fmt(Math.abs(q.volume))} mm³` : `NIET gesloten (${q.open} open randen)`}`);
   }
+  for (const p of Object.values(S.plates)) if (p?.soup && p.label?.ok) report.push('', `${p.name}: projectcode «${p.label.lines.join(' ')}» gegraveerd (${fmt(p.label.h, 1)} mm hoog, ${fmt(p.label.depth, 2)} mm diep), ${p.label.where}`); // v87
   report.push('', 'Geen klinische validatie. Controleer alle bestanden vóór productie.');
   if ($('includeProject').checked) { files.push({ name: dir + 'rapport.txt', data: report.map(l => tr(l)).join('\n') }); files.push({ name: dir + 'project.ddcad.json', data: JSON.stringify(projectData(false)) }); }
   download(makeZip(files), `${safe($('caseName').value)}_productie.zip`);

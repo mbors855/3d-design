@@ -18,6 +18,29 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 87: projectcode in het werkstuk gegraveerd, front met overbeet én overjet
+
+- **Projectcode graveren** (`js/label.js`, nieuw). Elke prothese, lepel en beetplaat krijgt de projectcode uit de opdrachtbon in de polijstzijde, zoals de forensische literatuur het aanraadt: in de bovenkaak posterolateraal in het verhemelte, in de onderkaak linguaal bij de molaren. Nooit in de middellijn (daar breekt een bovenprothese het eerst), niet tegen de elementen (≥ 1,2 mm), alleen waar onder de groef nog minstens 1,5 mm materiaal blijft, en op een gelijkmatig vlak (niet over een festoen of papil). Tekst: de projectcode in hoofdletters, de eerste woorden tot 14 tekens (`1234 jansen beetplaat bk` → `1234 JANSEN`).
+- **Letters** zoals van een graveermachine: enkellijnsletters A–Z, 0–9, `- . / : +` (nul met schuine streep: geen verwarring met de O), 3, 2,5 of 2 mm hoog op één of twee regels (de grootste die past), lijndikte 0,35–0,5 mm, 0,35 mm diep. De omtrek van de lijnen komt uit marching squares op de afstand tot de lijnen (raster 0,04 mm), wordt een gesloten stempel (0,4 mm boven het oppervlak, 0,35 mm erin, de bodem volgt het oppervlak) en gaat er in de worker met Manifold af.
+- **Plek**: per kant (links eerst) aanzetpunten bij de 5/6, de 6, de 4/5 en de 6/7 (zonder elementen uit het boogframe: ⅕, ⅓ en 1/12 van de boogdiepte), bovenkaak 7,5–12 mm van de middellijn, onderkaak 2–7 mm onder de hals (lepel en beetplaat: 0–6 mm onder de kamtop; een ondiep gescand model gaf soms maar een flens van 6 mm). Het vlak van de tekst is de gemiddelde normaal onder de tekst; van alle plekken die passen wint de gelijkmatigste (hoogteverschil plus grootste kanteling).
+- **Instellen**: *Projectcode in het werkstuk graveren* in de opdrachtbon (staat aan; zonder projectcode gebeurt er niets). De melding van het werkstuk en *Controle* zeggen wat er waar gegraveerd is, of waarom niet; *Controle* waarschuwt als de projectcode daarna veranderd is (een verkeerde code op een prothese). Het productierapport noemt de gravure.
+
+Getoetst met projectcode `1234 jansen prothese`:
+
+| Werkstuk | Plek | Hoogte |
+|---|---|---|
+| Monoblock en sockets onderkaak (A_prothese, A_prothese_sockets, A_prothese_sockets_zonder) | linguaal bij 36 | 3,0 mm |
+| Monoblock bovenkaak (C_prothese, D_prothese_boven, C_prothese_zonder) | in het verhemelte bij 16 / 26 | 2,5 mm |
+| Echte bovenkaak (V_vb_prothese) | in het verhemelte bij 17 | 2,5 mm |
+| Lepels onderkaak (A, B_scanrand, B2, D) | linguaal links / rechts | 2,0–3,0 mm |
+| Lepel bovenkaak (C) | in het verhemelte rechts | 2,5 mm |
+| Beetplaten (A en B3 onder, D boven met wal en handvat) | linguaal / in het verhemelte | 2,0–3,0 mm |
+
+Alle 15 gesloten, 1 deel, 0 snijdende paren. Buiten de tekst blijft het werkstuk precies gelijk (grootste afwijking 0 mm, ook het pasvlak); er gaat letteroppervlak × 0,35 mm af (A_prothese: 11,4 mm³ bij 34 mm² letters). Kost 1–2 s per werkstuk. In de eerste versie werd het overal 2 mm: het vlak in het midden van de tekst als maat (± 1,2 mm, 37°) was op een gebogen flens te streng; nu de gemiddelde normaal onder de tekst (± 2,5 mm, 44°). Zonder projectcode (alle vaste gevallen) verandert er niets.
+
+- **Front: overbeet én overjet** (`js/arrange.js`: `frontRelation`). Is er te weinig speling, dan gaat de overbeet nu eerst tot de helft omlaag, dan hooguit 1 mm meer overjet, dan de rest van de overbeet en pas dan meer overjet. Na een horizontale stap komt de overbeet terug zover de speling het toelaat (bij een steil palatinaal vlak hielp minder overbeet niets, en bleef de overbeet onnodig 0). Met de wallen blijft de volgorde: eerst de hele overbeet, de stand uit de wal zo lang mogelijk. Onderkaak ontworpen, bovenfront sluit (A_prothese, A_prothese_sockets, A_prothese_sockets_zonder): snijtanden overbeet 0,13–0,17 → 0,5 mm, overjet 2,0 → 2,6 mm, speling 0,30 mm; de overige gevallen en de twee met wallen blijven gelijk. Alleen de elementen van de tegenkaak bewegen: de werkstukken van de ontworpen kaak zijn in alle 34 vaste gevallen identiek.
+- **Geprobeerd en niet overgenomen: flappen uit de weefselzijde** (gescande beetplaat als scan, *V_binnenkant_wal*). Omgeslagen flapjes (rug aan rug binnen 0,4 mm) weghalen en het gat met een gladde vulling dichten gaf 456 → 378 snijdende paren in de monoblock, maar bij de kopieprothese (*K_kopieprothese*) verschoof de schatting van het vlak achter van 6,1 naar 9,2 mm boven de kam. Te veel risico voor die winst. Bij het voorbereiden van elke scan maakte het de echte gevallen veel slechter (tot 6.423 paren).
+
 ### Nieuw in 86: ruimte boven de kam bij het opstellen (occlusievlak hoger of de 7 van het tuber weg)
 
 - **Opstellen met ruimte voor de basis** (`js/main.js`: `roomForTeeth`; `js/sockets.js`: `roomPlan`). De controle uit v85 liet zien dat de opstelling volgens de plooiregel op de demo-onderkaak de kronen in de kam zette: de hals van de molaren 0,5 mm en die van de hoektanden 1,9 mm ín het slijmvlies (de kam is daar hoog, en zonder gevonden retromolaire pad ligt het vlak achter 4 mm lager dan voor). Op de echte bovenkaak stond de 27 op het tuber. Nu meet het opstellen na de eerste ronde voor elke kroon hoe ver de bodem (*Bodem onder de elementen*, 1,0 mm) boven de tandvleesrand in de kroon zou komen, tegen het draagvlak (de omtrek van de basis, of de omtrek die de anatomie voorstelt; niet de hele scan, want daar horen lip en wang bij). Een 7 die als enige geen ruimte heeft (minstens 1 mm, en 1 mm meer dan de 6 ernaast: tuber of pad) valt weg; voor de rest gaat het occlusievlak recht omhoog, voor en achter apart, zo weinig mogelijk en hooguit 2,5 mm. Daarna een tweede opstelling met dezelfde tandmaat. De melding zegt wat er gebeurde; *Controle* ook.
@@ -680,6 +703,8 @@ js/isofield.js              iso-oppervlak van een veld (surface nets, altijd ges
 js/capsmooth.js             gladde, afgeronde kap over de steg (veld)
 js/library.js, off.js, aes.js  tandenbibliotheek importeren (exocad .eoff + ToothBow, ZIP/AES), op het apparaat bewaren
 js/arrange.js               rij: boog, langs de boog schuiven, aansluiten, morphen, draaien
+js/sockets.js               sockets basaal aanpassen aan de kam, ruimte boven de kam (v85–v86)
+js/label.js                 projectcode graveren: enkellijnsletters, stempel, plek in verhemelte of linguaal (v87)
 js/setup-tools.js           opstelgereedschap: selectie, slepen, BK+OK, contact, articulator, inslijpen (UI)
 js/contacts.js              getekende afstanden en contactkleuren
 js/articulator.js           virtuele articulator (protrusie, laterotrusie, openen)

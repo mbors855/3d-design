@@ -1639,7 +1639,7 @@ await test('v83 tandboog op de wal: zijdelings precies op het walmidden (geen kr
   }
 });
 // ---------- v84: front zonder contact in centrische occlusie ----------
-await test('v84 frontrelatie: overbeet en overjet volgens het concept, eerst minder overbeet als het raakt, speling ≥ 0,3 mm', async () => {
+await test('v84/v87 frontrelatie: overbeet en overjet volgens het concept; raakt het, dan de halve overbeet, dan overjet, en de overbeet terug als die niet hielp; speling ≥ 0,3 mm', async () => {
   const THREE = await import('three'), { computeBoundsTree, acceleratedRaycast } = await import('../vendor/three-mesh-bvh.module.js');
   THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
   const { ArchRow, frontRelation } = await import(J + 'arrange.js');
@@ -1659,16 +1659,26 @@ await test('v84 frontrelatie: overbeet en overjet volgens het concept, eerst min
     return { up, lo };
   };
   const dir = new THREE.Vector3(0, 0, 1), close = (a, b, e, msg) => assert.ok(Math.abs(a - b) <= e, `${msg}: ${a.toFixed(3)} i.p.v. ${b}`);
-  // zonder wal: overjet 2 → labiaal op y = 21 (tegen het palatinale vlak van boven); 1 mm overbeet raakt, 0 ook
-  // (de snijranden liggen dan op gelijke hoogte tegen elkaar) → overbeet 0 en 0,3 mm naar linguaal
+  // zonder wal: overjet 2 → labiaal op y = 21 (tegen het palatinale vlak van boven); 1 mm overbeet raakt, de halve
+  // ook (het palatinale vlak staat hier loodrecht: minder overbeet helpt niet) → 0,3 mm naar linguaal, en dan komt de
+  // overbeet terug (v87; eerst bleef die op 0)
   { const { up, lo } = scene(), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3 });
-    for (const x of r) { close(x.overlap, 0, 0.02, `${x.fdi} overbeet`); close(x.overjet, 2.3, 0.03, `${x.fdi} overjet`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling`); } }
+    for (const x of r) { close(x.overlap, 1, 0.02, `${x.fdi} overbeet`); close(x.overjet, 2.3, 0.03, `${x.fdi} overjet`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling`); assert.ok(x.vert < 0.02 && Math.abs(x.hor - 0.3) < 0.03, `${x.fdi} v ${x.vert} h ${x.hor}`); } }
+  // bovensnijtanden 20° geprotrudeerd (schuin palatinaal vlak): minder overbeet geeft wel speling, maar de overbeet
+  // gaat maar tot de helft weg; de rest komt uit de overjet. Speling van de snijrand van onder tot het palatinale vlak
+  // = (overjet − 2·cos 20°)·cos 20° − overbeet·sin 20° → bij 0,5 mm overbeet overjet 2,38 (eerst: overbeet 0, overjet 2,2)
+  { const a = 20 * Math.PI / 180, sa = Math.sin(a), ca = Math.cos(a);
+    // palatinale snijhoek op y = 21, z = 9 (hals op 0 langs de kroonas Y, labiaal Z, dikte 2)
+    const up = [11, 21].map((f, i) => tooth(f, 7, 9, 2, [1, 0, 0], [0, sa, -ca], [0, ca, sa], [i ? 3.6 : -3.6, 21 - 9 * sa + ca, 9 + 9 * ca + sa]));
+    const { lo } = scene(), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3 });
+    for (const x of r) { close(x.overlap, 0.5, 0.03, `${x.fdi} overbeet (schuin)`); close(x.overjet, 2.38, 0.04, `${x.fdi} overjet (schuin)`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling (schuin)`); } }
   // met wal: horizontaal blijft (labiaal y = 20,5, 0,5 mm voor het palatinale vlak): 1 mm overbeet past, speling 0,5
   { const { up, lo } = scene(), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3, keepHorizontal: true });
     for (const x of r) { close(x.overlap, 1, 0.02, `${x.fdi} overbeet (wal)`); close(x.overjet, 2.5, 0.02, `${x.fdi} overjet (wal)`); close(x.clearance, 0.5, 0.03, `${x.fdi} speling (wal)`); } }
-  // met wal, onderfront te ver naar voren (labiaal y = 21,6: zou in de bovenfront staan): overbeet 0 en naar linguaal
+  // met wal, onderfront te ver naar voren (labiaal y = 21,6: zou in de bovenfront staan): eerst overbeet 0 (helpt hier
+  // niet), dan naar linguaal tot 0,3 mm speling, en dan de overbeet terug
   { const { up, lo } = scene(20.6), r = frontRelation(lo, up, dir, row, { ob: 1, oj: 2, clr: 0.3, keepHorizontal: true });
-    for (const x of r) { close(x.overlap, 0, 0.02, `${x.fdi} overbeet (te ver)`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling (te ver)`); assert.ok(x.overjet > 2.25 && x.overjet < 2.35, `${x.fdi} overjet ${x.overjet.toFixed(2)}`); } }
+    for (const x of r) { close(x.overlap, 1, 0.02, `${x.fdi} overbeet (te ver)`); close(x.clearance, 0.3, 0.03, `${x.fdi} speling (te ver)`); assert.ok(x.overjet > 2.25 && x.overjet < 2.35, `${x.fdi} overjet ${x.overjet.toFixed(2)}`); } }
   // alleen meten verandert niets
   { const { up, lo } = scene(), p = lo.map(m => m.position.clone()), r = frontRelation(lo, up, dir, row, { measureOnly: true });
     assert.ok(lo.every((m, i) => m.position.distanceTo(p[i]) < 1e-9)); close(r[0].overlap, -1, 0.02, 'gemeten overbeet'); close(r[0].overjet, 2.5, 0.02, 'gemeten overjet'); }
@@ -1792,5 +1802,63 @@ await test('v86 ruimte boven de kam: 7 op het tuber weg, anders het vlak recht o
   assert.ok(r.capped && r.raise.dv === 2.5, JSON.stringify(r));
   // kleine tekorten (≤ 0,1 mm) tellen niet
   assert.deepEqual(roomPlan(new Map([[16, 0.08]]), tOf), { omit: [], raise: null, capped: false });
+});
+await test('v87 gravure: letters als gesloten stempel (buitenlussen en gaten), projectcode ingekort', async () => {
+  const L = await import(J + 'label.js');
+  const lay = L.layoutText(['AB-8'], 3), loops = L.strokeLoops(lay.polys, L.strokeWidth(3) / 2);
+  const outer = loops.filter(l => L.loopArea(l) > 0).length, holes = loops.filter(l => L.loopArea(l) < 0).length;
+  assert.equal(outer, 4, 'A, B, -, 8'); assert.equal(holes, 5, 'A 1, B 2, 8 2');
+  assert.ok(Math.abs(lay.height - 3) < 1e-9 && lay.width > 10 && lay.width < 11, `${lay.width}`);
+  // alle tekens: elke stempel gesloten en manifold, één deel per samenhangende letter
+  const all = L.layoutText(['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', '0123456789-./:+'], 2.5), sh = L.groupLoops(L.strokeLoops(all.polys, L.strokeWidth(2.5) / 2));
+  const st = L.stampSoup(sh, (u, v) => ({ s: [u, v, 0.05 * u], w: [0, 0, 1] })), q = quality(weld(st, 1e-6));
+  assert.equal(q.open, 0); assert.equal(q.nonManifold, 0); assert.equal(q.components, sh.length);
+  assert.equal(L.labelFor('1234 jansen beetplaat bk'), '1234 JANSEN');
+  assert.equal(L.labelFor('LAB-2026-001'), 'LAB-2026-001');
+  assert.equal(L.labelFor('Müller_ok'), 'MULLER-OK');
+  assert.deepEqual(L.splitTwo('LAB-2026-001'), ['LAB-2026-', '001']);
+  assert.equal(L.labelFor(''), '');
+});
+await test('v87 gravure: plek in het verhemelte (bovenkaak, links, 9 mm van de middellijn), diepte volgt het oppervlak; te dun → niet', async () => {
+  const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
+  await loadManifold();
+  const frame = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'upper' };
+  // 'verhemelte': plaat x −25…25, y −15…35, polijstzijde z = 0 (naar N), dikte 'th'
+  const slab = th => { const b = [[-25, 25], [-15, 35], [-th, 0]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
+    const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
+    quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
+    quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1)); return Float32Array.from(f); };
+  // zijdelingse elementen op 22 mm van de middellijn (patiënt-links = +X = −x)
+  const teeth = []; for (const [k, y] of [[4, 25], [5, 18], [6, 10], [7, 2]]) { teeth.push({ fdi: 20 + k, p: [-22, y, 3] }, { fdi: 10 + k, p: [22, y, 3] }); }
+  const plate = slab(2.2), site = await L.findLabelSite(plate, { frame, teeth, text: 'LAB-2026-001' });
+  assert.ok(site.ok, site.reason); assert.equal(site.h, 3); assert.equal(site.lines.length, 1); assert.equal(site.side, 1);
+  assert.ok(Math.abs(site.C[0] + 9) < 1e-6 && Math.abs(site.C[1] - 14) < 1e-6 && Math.abs(site.C[2]) < 1e-6, site.C.join());
+  assert.ok(Math.abs(site.U[1] - 1) < 1e-9 && Math.abs(site.W[2] - 1) < 1e-9, 'tekst langs de boog, normaal naar de tong');
+  const stamp = L.labelStamp(site, { depth: 0.35 }), out = await unionSubtract([plate], [stamp]);
+  const q0 = quality(weld(plate, 1e-6)), q1 = quality(weld(out, 1e-6));
+  assert.equal(q1.open, 0); assert.equal(q1.nonManifold, 0); assert.equal(q1.components, 1);
+  const lay = L.layoutText(site.lines, site.h), area = L.strokeLoops(lay.polys, L.strokeWidth(site.h) / 2).reduce((a, l) => a + L.loopArea(l), 0);
+  const lost = Math.abs(q0.volume) - Math.abs(q1.volume);
+  assert.ok(Math.abs(lost - area * 0.35) < 0.03 * area * 0.35, `weg ${lost.toFixed(2)} mm³, letters ${area.toFixed(2)} mm² × 0,35`);
+  // te dun (1,6 mm: na 0,35 mm graveren minder dan 1,5 mm over) → geen plek
+  const thin = await L.findLabelSite(slab(1.6), { frame, teeth, text: 'LAB-2026-001' });
+  assert.equal(thin.ok, false); assert.equal(thin.reason, 'basis te dun');
+});
+await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale flens links, tekst rechtop, niet gespiegeld', async () => {
+  const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
+  await loadManifold();
+  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'lower', width: 40, depth: 30 };
+  // linguale flens links: wand x 12…15, y −15…25, z −10…4 (de tongkant x = 12 kijkt naar de middellijn)
+  const b = [[12, 15], [-15, 25], [-10, 4]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
+  const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
+  quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
+  quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1));
+  const wall = Float32Array.from(f), site = await L.findLabelSite(wall, { frame, text: '1234 JANSEN' });
+  assert.ok(site.ok, site.reason); assert.equal(site.side, 1); assert.equal(site.h, 3); assert.equal(site.fdi, null);
+  const near = (a, e, m) => assert.ok(a.every((x, i) => Math.abs(x - e[i]) < 1e-6), `${m}: ${a.map(x => x.toFixed(3))}`);
+  near(site.W, [-1, 0, 0], 'naar de tong'); near(site.V, [0, 0, 1], 'letters rechtop'); near(site.U, [0, -1, 0], 'van voor naar achter gelezen');
+  near(site.C, [12, 6, -1.5], 'midden'); // ⅕ van de diepte, 1,5 mm onder de kamtop
+  const q = quality(weld(await unionSubtract([wall], [L.labelStamp(site)]), 1e-6));
+  assert.equal(q.open, 0); assert.equal(q.nonManifold, 0); assert.equal(q.components, 1);
 });
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

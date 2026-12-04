@@ -178,10 +178,14 @@ export function frontRelation(objs, targets, dir, row, opts = {}) {
       move(A, d, ob - m.overlap);
       c = clearance(A);
       // te weinig speling: eerst minder overbeet (bij een volledige prothese liever een vlakke incisale geleiding), dan
-      // pas horizontaal (de overjet bepaalt de lipsteun)
-      for (const kind of ['v', 'h']) {
+      // pas horizontaal (de overjet bepaalt de lipsteun). v87: de overbeet eerst tot de helft, dan hooguit 1 mm meer
+      // overjet, dan pas de rest van de overbeet. Sloot de bovenfront (onderkaak ontworpen), dan bleef er anders
+      // 0,1–0,2 mm overbeet over: de snijrand van een bovensnijtand is dikker dan die van een ondersnijtand. Met wallen
+      // blijft de horizontale stand van de wal zo lang mogelijk staan (eerst de hele overbeet).
+      const steps = keepHorizontal ? [['v', Math.max(0, ob)], ['h', 3]] : [['v', Math.max(0, ob) / 2], ['h', 1], ['v', Math.max(0, ob) / 2], ['h', 2]];
+      for (const [kind, lim] of steps) {
         if (!(c < clr)) break;
-        const v = kind === 'v' ? d.clone().negate() : away, lim = kind === 'v' ? Math.max(0, ob) : 3;
+        const v = kind === 'v' ? d.clone().negate() : away;
         if (!(lim > 0)) continue;
         // kleinste stap met genoeg speling (binair zoeken); lukt het binnen de grens niet, dan de hele grens
         move(A, v, lim); const cl = clearance(A); move(A, v, -lim);
@@ -189,6 +193,15 @@ export function frontRelation(objs, targets, dir, row, opts = {}) {
         if (cl >= clr) { let lo = 0, hi = lim; for (let k = 0; k < 8; k++) { const mid = (lo + hi) / 2; move(A, v, mid); const cm = clearance(A); move(A, v, -mid); if (cm >= clr) hi = mid; else lo = mid; } step = hi; }
         move(A, v, step); c = clearance(A);
         if (kind === 'v') vert += step; else hor += step;
+      }
+      // na een horizontale stap: overbeet terug zolang de speling blijft. Minder overbeet helpt alleen bij een schuin
+      // palatinaal vlak; bij een steil vlak (of een stompe snijrand) gaf het niets en bleef de overbeet onnodig weg.
+      if (vert > 0 && hor > 0 && c >= clr) {
+        let back = 0;
+        move(A, d, vert); const cv = clearance(A); move(A, d, -vert);
+        if (cv >= clr) back = vert;
+        else { let lo = 0, hi = vert; for (let k = 0; k < 8; k++) { const mid = (lo + hi) / 2; move(A, d, mid); const cm = clearance(A); move(A, d, -mid); if (cm >= clr) lo = mid; else hi = mid; } back = lo; }
+        if (back > 0) { move(A, d, back); vert -= back; c = clearance(A); }
       }
       m = measure(A, Ts, n3);
     } else c = clearance(A);
