@@ -18,6 +18,29 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 86: ruimte boven de kam bij het opstellen (occlusievlak hoger of de 7 van het tuber weg)
+
+- **Opstellen met ruimte voor de basis** (`js/main.js`: `roomForTeeth`; `js/sockets.js`: `roomPlan`). De controle uit v85 liet zien dat de opstelling volgens de plooiregel op de demo-onderkaak de kronen in de kam zette: de hals van de molaren 0,5 mm en die van de hoektanden 1,9 mm ín het slijmvlies (de kam is daar hoog, en zonder gevonden retromolaire pad ligt het vlak achter 4 mm lager dan voor). Op de echte bovenkaak stond de 27 op het tuber. Nu meet het opstellen na de eerste ronde voor elke kroon hoe ver de bodem (*Bodem onder de elementen*, 1,0 mm) boven de tandvleesrand in de kroon zou komen, tegen het draagvlak (de omtrek van de basis, of de omtrek die de anatomie voorstelt; niet de hele scan, want daar horen lip en wang bij). Een 7 die als enige geen ruimte heeft (minstens 1 mm, en 1 mm meer dan de 6 ernaast: tuber of pad) valt weg; voor de rest gaat het occlusievlak recht omhoog, voor en achter apart, zo weinig mogelijk en hooguit 2,5 mm. Daarna een tweede opstelling met dezelfde tandmaat. De melding zegt wat er gebeurde; *Controle* ook.
+- Alleen bij de plooiregel: een beetwal, een kopieprothese of een vast occlusievlak bepalen de hoogte zelf; daar meldt *Controle* het alleen (en blijven gekozen elementen staan).
+- **Tandboog-STL** bij een monoblock: snijdende driehoeken worden ook daar hersteld (één paar in een contact na het hoger zetten).
+- **Terugval van het tandvlees** (band, eenvoudig profiel): het resultaat telt nu ná het herstel van snijdende driehoeken.
+
+Getoetst:
+
+| Geval | Eerst | Nu |
+|---|---|---|
+| Demo-onderkaak (monoblock) | vlak 10,1 / 6,1 mm boven de kam; hals 33/43 −1,9 mm, premolaren −0,4…−0,7, molaren −0,5 (in de kam); kroon 33/43 tot 2,1 mm boven de hals in het slijmvlies | vlak 2,5 / 1,8 mm hoger (12,6 / 7,9); hals 33/43 +0,3, premolaren +1,3…+1,7, molaren +1,3; geen kroon in het slijmvlies |
+| Demo-onderkaak met sockets (A_prothese_sockets) | kroon zichtbaar korter: 33/43 tot 3,0 mm boven de hals, 36/46 2,0, premolaren 1,5–1,8; ingekort tot 5,2 mm | geen kroon korter dan de tandvleesrand; ingekort tot 3,1 mm, bodem ≥ 1,01 mm |
+| Echte bovenkaak (plooiregel) | 27 op het tuber, kroon tot 3,3 mm boven de hals in het slijmvlies | 27 weggelaten (13 elementen, tandmaat 99 % zoals eerst); vlak ongewijzigd |
+| Demo-bovenkaak | — | niets nodig, ongewijzigd |
+
+Monoblock van de demo-onderkaak 19 % meer volume (meer basis onder de hogere elementen). Alle andere vaste gevallen ongewijzigd.
+
+Nog niet goed:
+- *V_vb_terugval* (het gedwongen terugvalpad op de echte bovenkaak): zonder 27 sluit de band niet (7 niet-manifold randen) en houdt het eenvoudige profiel 229 snijdende paren die het herstel niet wegkrijgt. Het anatomische tandvlees sluit daar wel (geval *V_vb_prothese*: 0 en 0).
+- *C_binnenkant_wal* (weefselzijde van een gescande beetplaat met wal): de weefselzijde neemt de onderkant van de wal mee waar die labiaal over de plaat uitsteekt (7.390 facetten tot 6 mm boven de kam). Het frame kantelt daardoor 11°, het vlak uit de wal wordt 6,8 / 9,5 mm in plaats van ± 11, en de front komt tot 4,3 mm boven de hals in die 'scan'. Met de wal apart gescand (*C_wal_regels*) klopt het wel. Volgende stap.
+- Met een beetwal of kopieprothese staat de 27 op de echte bovenkaak nog op het tuber (kroon 2,8 mm in het slijmvlies; *Controle* meldt het).
+
 ### Nieuw in 85: losse elementen in sockets basaal aangepast aan de kam (pasvlak zonder gaten), ruimte boven de kam
 
 - **Sockets gingen door de basis heen** (`js/sockets.js`). De sockets werden uitgesneden met de hele elementen, wortelstift en al. Die stiften staken 1–3 mm in de kaak (de wortellengte wordt bij het opstellen geschat en de elementen schuiven daarna nog), dus elke socket ging dwars door de basis: onder elk element een gat in het pasvlak, en de losse elementen staken door het pasvlak in het slijmvlies. Een monoblock had dat niet (daar snijdt het weefselblok alles onder het pasvlak weg), dus het viel alleen op aan het pasvlakgetal van de basis.

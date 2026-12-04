@@ -1482,4 +1482,11 @@ export default {
   "Ruimte boven de kam: geen kroon in het slijmvlies boven de tandvleesrand": ["Space above the ridge: no crown in the mucosa above the gingival margin", "Platz über dem Kieferkamm: keine Krone in der Schleimhaut über dem Zahnfleischrand"],
   "Basis met {0} sockets klaar": ["Base with {0} sockets ready", "Basis mit {0} Sockets fertig"],
   "socketspeling {0} mm": ["socket clearance {0} mm", "Socket-Spalt {0} mm"],
+  "Ruimte boven de kam…": ["Space above the ridge…", "Platz über dem Kieferkamm…"],
+  "occlusievlak {0} mm (voor) / {1} mm (achter) hoger: anders kwamen kronen minder dan {2} mm boven het pasvlak": ["occlusal plane {0} mm (front) / {1} mm (back) higher: otherwise crowns came less than {2} mm above the fitting surface", "Okklusionsebene {0} mm (vorne) / {1} mm (hinten) höher: sonst lagen Kronen weniger als {2} mm über der Basisunterseite"],
+  "{0} weggelaten: geen ruimte boven het tuber": ["{0} omitted: no space above the tuberosity", "{0} weggelassen: kein Platz über dem Tuber"],
+  "{0} weggelaten: geen ruimte boven de pad": ["{0} omitted: no space above the retromolar pad", "{0} weggelassen: kein Platz über dem retromolaren Polster"],
+  "Ruimte boven de kam: occlusievlak {0} mm (voor) / {1} mm (achter) hoger dan de plooiregel": ["Space above the ridge: occlusal plane {0} mm (front) / {1} mm (back) higher than the fold rule", "Platz über dem Kieferkamm: Okklusionsebene {0} mm (vorne) / {1} mm (hinten) höher als nach der Umschlagfaltenregel"],
+  "Ruimte boven de kam: {0} weggelaten (geen ruimte boven het tuber)": ["Space above the ridge: {0} omitted (no space above the tuberosity)", "Platz über dem Kieferkamm: {0} weggelassen (kein Platz über dem Tuber)"],
+  "Ruimte boven de kam: {0} weggelaten (geen ruimte boven de pad)": ["Space above the ridge: {0} omitted (no space above the retromolar pad)", "Platz über dem Kieferkamm: {0} weggelassen (kein Platz über dem retromolaren Polster)"],
 };

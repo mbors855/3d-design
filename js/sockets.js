@@ -148,3 +148,27 @@ export async function trimToFloor(teeth, surface, F, { gap = 0, floor = 1, cell 
 export async function crownClearance(teeth, surface, F, { gap = 0, floor = 1, pause = null } = {}) {
   return (await trimToFloor(teeth.filter(t => t.cervix), surface, F, { gap, floor: Math.max(0, floor - 0.05), pause })).crown;
 }
+
+/**
+ * v86: ruimte boven de kam bij het opstellen. need: Map fdi → mm die de kroon te laag staat (boven de tandvleesrand
+ * minder dan de bodem boven het pasvlak); tOf: Map fdi → plek langs de boog (0 voor, 1 achter). Een 7 met een eigen
+ * bult (≥ 1 mm, en ≥ 1 mm meer dan de 6 ernaast: tuber, pad) valt weg (niet als de elementen gekozen zijn); voor de
+ * rest de kleinste rechte verhoging Δ(t) = Δv (1 − t) + Δa t ≥ nodig + 0,05 (som zo klein mogelijk, elk ≤ cap).
+ * Geeft { omit: [fdi], raise: { dv, da } | null, capped }.
+ */
+export function roomPlan(need, tOf, { explicit = false, cap = 2.5, step = 0.05 } = {}) {
+  const left = new Map([...need].filter(([, d]) => d > 0.1));
+  const omit = explicit ? [] : [...left].filter(([f, d]) => f % 10 === 7 && d >= 1 && d >= (left.get(f - 1) ?? 0) + 1).map(([f]) => f);
+  for (const f of omit) left.delete(f);
+  const rows = [...left].map(([f, d]) => [tOf.get(f) ?? 0.5, d + 0.05]);
+  let best = null;
+  for (let dv = 0; rows.length && dv <= cap + 1e-9; dv += step) {
+    let da = 0;
+    for (const [t, d] of rows) { const r = d - dv * (1 - t); if (r > 1e-9) da = Math.max(da, t > 0.05 ? r / t : Infinity); }
+    if (!(da <= cap + 1e-9)) continue;
+    if (!best || dv + da < best.dv + best.da - 1e-9) best = { dv, da };
+  }
+  const capped = rows.length > 0 && !best;
+  if (capped) best = { dv: cap, da: cap }; // past het niet: zo hoog als mag (Controle meldt de rest)
+  return { omit: omit.sort((a, b) => a - b), raise: best && (best.dv > 0.02 || best.da > 0.02) ? best : null, capped };
+}

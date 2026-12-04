@@ -111,7 +111,7 @@ for (const c of cases) {
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__oppDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__opp.json`, JSON.stringify(d)); }
   { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) console.log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
   if (errors.length) console.log('  FOUTEN:', errors.slice(0, 5).join(' || '));
-  if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.slice(0, 8).join(' || ').slice(0, 1500));
+  if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.filter(w => !process.env.WARN_GREP || w.includes(process.env.WARN_GREP)).slice(0, +(process.env.WARN_N ?? 8)).join(' || ').slice(0, +(process.env.WARN_LEN ?? 1500)));
   await ctx.close();
 }
 writeFileSync(`${outdir}/summary.json`, JSON.stringify(summary, null, 1));

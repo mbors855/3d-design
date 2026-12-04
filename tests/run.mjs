@@ -1768,4 +1768,29 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
     assert.ok(c.length === 1 && c[0].fdi === 46 && c[0].d > 0.4 && c[0].d < 0.8, `alleen 46 te laag: ${JSON.stringify(c)}`);
   });
 }
+// ---------- v86: ruimte boven de kam bij het opstellen ----------
+await test('v86 ruimte boven de kam: 7 op het tuber weg, anders het vlak recht omhoog (kleinste som, ≤ 2,5 mm)', async () => {
+  const { roomPlan } = await import(J + 'sockets.js');
+  const tOf = new Map([[11, 0.05], [13, 0.3], [14, 0.45], [15, 0.6], [16, 0.78], [17, 0.95], [21, 0.05], [23, 0.3], [26, 0.78], [27, 0.95]]);
+  // alleen de 27 op het tuber: weglaten, niets optillen
+  let r = roomPlan(new Map([[27, 3.4], [26, 0.02]]), tOf);
+  assert.deepEqual(r.omit, [27]); assert.equal(r.raise, null);
+  // gekozen elementen: niet weglaten, dan het vlak achter omhoog
+  r = roomPlan(new Map([[27, 3.4]]), tOf, { explicit: true });
+  assert.deepEqual(r.omit, []); assert.ok(r.raise && r.raise.da > 2.4, JSON.stringify(r));
+  // 7 en 6 allebei te laag (het hele vlak achter te laag): niet weglaten, achter omhoog
+  r = roomPlan(new Map([[17, 1.2], [16, 1.0]]), tOf);
+  assert.deepEqual(r.omit, []);
+  for (const [f, d] of [[17, 1.2], [16, 1.0]]) { const t = tOf.get(f), got = r.raise.dv * (1 - t) + r.raise.da * t; assert.ok(got >= d + 0.05 - 1e-6, `${f}: ${got.toFixed(2)} ≥ ${d + 0.05}`); }
+  assert.ok(r.raise.dv < 0.2, `voor nauwelijks: ${JSON.stringify(r.raise)}`);
+  // hoektanden 2 mm en molaren 1 mm te laag (demo-onderkaak): beide eisen gehaald, som minimaal (± 2,5 / 1,1)
+  r = roomPlan(new Map([[13, 2.0], [23, 2.0], [16, 1.0], [26, 1.0], [14, 0.6]]), tOf);
+  for (const [f, d] of [[13, 2.0], [16, 1.0], [14, 0.6]]) { const t = tOf.get(f), got = r.raise.dv * (1 - t) + r.raise.da * t; assert.ok(got >= d + 0.05 - 1e-6, `${f}: ${got.toFixed(2)}`); }
+  assert.ok(r.raise.dv <= 2.5 + 1e-9 && r.raise.da <= 2.5 + 1e-9 && r.raise.dv + r.raise.da < 4, JSON.stringify(r.raise));
+  // past niet binnen 2,5 mm: zo hoog als mag, gemeld
+  r = roomPlan(new Map([[11, 4]]), tOf);
+  assert.ok(r.capped && r.raise.dv === 2.5, JSON.stringify(r));
+  // kleine tekorten (≤ 0,1 mm) tellen niet
+  assert.deepEqual(roomPlan(new Map([[16, 0.08]]), tOf), { omit: [], raise: null, capped: false });
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
