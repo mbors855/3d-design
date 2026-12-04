@@ -1861,4 +1861,25 @@ await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale f
   const q = quality(weld(await unionSubtract([wall], [L.labelStamp(site)]), 1e-6));
   assert.equal(q.open, 0); assert.equal(q.nonManifold, 0); assert.equal(q.components, 1);
 });
+await test('v88 kanaal voor een steg in een weefselzijde: plat voor de analyse (zelfde facetten), een smalle kam niet', async () => {
+  const { flattenChannels } = await import(J + 'channel.js');
+  // hoogteveld als gaas (0,25 mm): z = f(x, y)
+  const sheet = f => { const out = [], g = 0.25; for (let y = -10; y < 35; y += g) for (let x = -30; x < 30; x += g) {
+    const a = [x, y, f(x, y)], b = [x + g, y, f(x + g, y)], c = [x + g, y + g, f(x + g, y + g)], d = [x, y + g, f(x, y + g)];
+    out.push(...a, ...b, ...c, ...a, ...c, ...d); } return Float32Array.from(out); };
+  // boog (straal 20 rond (0, 10)) voor y > 10: kanaal 5 mm breed, 6 mm hoog met loodrechte wanden
+  const r = (x, y) => Math.hypot(x, y - 10), inBand = (x, y) => y > 10 && Math.abs(r(x, y) - 20) < 2.5;
+  const chan = sheet((x, y) => inBand(x, y) ? 6 : 0), res = flattenChannels(chan, { axis: [0, 0, 1] });
+  const bandArea = Math.PI * 20 * 5; // halve ring: π·r·breedte
+  assert.ok(res.area > 0.8 * bandArea && res.area < 1.4 * bandArea, `oppervlak ${res.area.toFixed(0)} (band ${bandArea.toFixed(0)})`);
+  assert.ok(res.rise > 5.5, `hoogte ${res.rise}`); assert.equal(res.soup.length, chan.length);
+  let hiBand = 0, moved = 0;
+  for (let i = 0; i < chan.length; i += 3) { if (inBand(chan[i], chan[i + 1])) hiBand = Math.max(hiBand, res.soup[i + 2]); if (res.soup[i + 2] !== chan[i + 2]) moved++;
+    else if (Math.abs(res.soup[i] - chan[i]) > 0) moved++; }
+  assert.ok(hiBand < 2.2, `kanaal na afvlakken ${hiBand.toFixed(2)} mm (rug langs het midden ≤ 0,6 × 2,5 mm)`);
+  assert.equal(res.near([0, 30, 0]), true, 'boven het kanaal'); assert.equal(res.near([0, 0, 0]), false, 'ver ervandaan');
+  // een smalle, hoge maar glooiende kam (Gauss, σ 1,5 mm, 3 mm hoog) is geen kanaal
+  const ridge = sheet((x, y) => y > 10 ? 3 * Math.exp(-((r(x, y) - 20) ** 2) / (2 * 1.5 ** 2)) : 0), r2 = flattenChannels(ridge, { axis: [0, 0, 1] });
+  assert.equal(r2.area, 0); assert.equal(r2.soup, ridge);
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
