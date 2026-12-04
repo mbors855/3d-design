@@ -2,7 +2,7 @@
 // slepen met de vinger terwijl de rij zich aanpast, naast elkaar zetten, morphen, draaien, live contactkleuren,
 // virtuele articulator en inslijpen (automatisch en handmatig).
 import * as THREE from 'three';
-import { ArchRow, rowState, extents, moveAlong, packRow, groupOf, morph, rotateLocal } from './arrange.js';
+import { ArchRow, rowState, extents, moveAlong, packRow, contactPack, crestOffsets, restoreCrestOffsets, groupOf, morph, rotateLocal, alignToRow, frontRelation } from './arrange.js';
 import { contactsFor, clearContacts, contactSummary } from './contacts.js';
 import { articulatorPoints, mandiblePose, excursionPoses, ARTICULATOR_DEFAULTS } from './articulator.js';
 import { grindStep, brush, geometrySnapshot, restoreGeometry } from './grind.js';
@@ -10,6 +10,7 @@ import { readLibraryFiles, saveSets, listSets, deleteSet, loadSet, bowIdeal } fr
 import { placeTeeth } from './setup.js';
 import { FDI_UPPER, FDI_LOWER } from './teeth.js';
 import { weld } from './mesh.js';
+import { rimToothFit, rimSummary } from './biterim.js';
 
 export function geometryFromMesh(mesh) {
   const g = new THREE.BufferGeometry();
@@ -41,6 +42,7 @@ export function initSetupTools(ctx) {
   const otherJaw = j => j === 'upper' ? 'lower' : 'upper';
   function meanPlane() { const p = S.teeth.map(t => t.userData.planeHeight).filter(Number.isFinite); return p.length ? p.reduce((a, b) => a + b, 0) / p.length : (S.teethPlan?.plane ?? 10); }
   function oppFrame() {
+    const o = ctx.oppRim?.(); if (o) return o.frame; // v83: op de tegenwal: het frame waarin die gelezen is
     const f = S.frame, h = meanPlane();
     return { O: f.O.map((v, i) => v + f.N[i] * 2 * h), X: f.X.slice(), Y: f.Y.slice(), N: f.N.map(v => -v), width: f.width, depth: f.depth, swapped: f.swapped, jaw: otherJaw(f.jaw) };
   }
@@ -62,8 +64,10 @@ export function initSetupTools(ctx) {
     if (!S.frame) return {};
     const curve = S.teethPlan?.curve ?? ctx.currentArchFn();
     if (!curve) return {};
-    if (!S.rowCache || S.rowCache.frame !== S.frame || S.rowCache.curve !== curve) {
-      S.rowCache = { frame: S.frame, curve, main: new ArchRow(S.frame, curve), opp: new ArchRow(oppFrame(), oppCurve(curve, S.frame.jaw)) };
+    // v83: met een wal van de tegenkaak loopt de rij van de tegenkaak langs die wal
+    const oppArch = ctx.oppRim?.()?.plan.arch ?? null;
+    if (!S.rowCache || S.rowCache.frame !== S.frame || S.rowCache.curve !== curve || S.rowCache.oppArch !== oppArch) {
+      S.rowCache = { frame: S.frame, curve, oppArch, main: new ArchRow(S.frame, curve), opp: new ArchRow(oppFrame(), oppArch ?? oppCurve(curve, S.frame.jaw)) };
     }
     return S.rowCache;
   }
@@ -114,6 +118,7 @@ export function initSetupTools(ctx) {
   async function buildOpp({ silent = false } = {}) {
     clearOpp();
     if (!S.teeth.length || !S.frame) throw Error('Stel eerst de werkkaak op.');
+    const o = ctx.oppRim?.() ?? null; // v83: wal van de tegenkaak
     const r = rows(), f = r.opp.frame, lib = await librarySetting();
     const ids = (f.jaw === 'upper' ? FDI_UPPER : FDI_LOWER).filter(id => {
       const t = id % 10; if (t === 8) return false;
@@ -122,22 +127,99 @@ export function initSetupTools(ctx) {
     });
     const ideal = lib.librarySet && $('setupMode').value === 'ideal' ? bowIdeal(lib.librarySet, f.jaw) : null;
     const placed = placeTeeth(ids, f, {
-      arch: r.opp.pts ? oppCurveFn(r.opp) : null, scale: num('toothScale') / 100 * (S.libScale || 1), shape: $('anteriorShape').value, concept: $('concept').value,
-      occlusalHeight: meanPlane(), gap: num('basisGap'), wall: num('basisWall'), library: lib.library, librarySet: lib.librarySet, ideal, rootMax: 3,
+      arch: o ? o.plan.arch : r.opp.pts ? oppCurveFn(r.opp) : null, scale: num('toothScale') / 100 * (S.libScale || 1), shape: $('anteriorShape').value, concept: $('concept').value,
+      occlusalHeight: o ? o.plan.rule.at : meanPlane(), gap: num('basisGap'), wall: num('basisWall'), library: lib.library, librarySet: lib.librarySet, ideal, rootMax: 3,
       custom: { spee: num('cSpee'), wilson: num('cWilson'), labial: num('cLabial'), cusp: num('cCusp') },
     }, null);
     for (const t of placed) { const m = makeToothMesh(t, ctx.toothMaterial()); m.userData.opp = true; viewer.groups.oppTeeth.add(m); S.opp.push(m); }
+    // v83: beide wallen: middellijn van de bovenwal, voor beide kaken dezelfde
+    const mid = o ? ctx.sharedMidline?.() : null; if (mid) S.midShift.opp = r.opp.project(...r.opp.to2D(mid).slice(0, 2)).s;
     packRow(r.opp, S.opp, { midShift: S.midShift.opp });
-    occludeSets(S.opp, S.teeth, new THREE.Vector3(...f.N), num('occlClearance'));
+    contactPack(r.opp, S.opp, { midShift: S.midShift.opp }); // v78: contacten met de echte kronen
+    if (mid) centerRow(r.opp, S.opp, S.midShift.opp);
+    // v83: op de tegenwal: front met het labiale vlak op de walrand en de snijrand op de bovenkant (twee rondes, met
+    // tussendoor de contacten), zoals bij de werkkaak
+    if (o) {
+      fitOppToRim(o, r.opp); if (mid) { centerRow(r.opp, S.opp, S.midShift.opp); fitOppToRim(o, r.opp); }
+      // loodrecht op de boog, en daarna de contacten opnieuw (het draaien opent of sluit ze een paar tiende mm)
+      if (alignToRow(r.opp, S.opp)) { contactPack(r.opp, S.opp, { midShift: S.midShift.opp }); if (mid) centerRow(r.opp, S.opp, S.midShift.opp); }
+    }
+    // v83: met beide wallen blijft de bovenkaak op zijn wal en komt de onderkaak in occlusie (zoals opstellen tegen een
+    // vlakplaat: eerst boven, dan onder). Is de werkkaak de onderkaak, dan schuift die naar de bovenkaak toe; zo geven het
+    // ontwerp van de bovenkaak en dat van de onderkaak dezelfde occlusie.
+    if (o && S.frame.jaw === 'lower' && !silent) ctx.pushHistory?.();
+    const occ = occludeJaws({ rimMode: !!o, mid });
+    if (occ?.contacts && typeof window !== 'undefined') window.__contacts = occ.contacts;
+    S.oppRimFit = o ? measureOppRim(o) : null;
     S.oppInitial = snapshot(S.opp);
     ctx.invalidate(); renderLists(); ctx.layers?.();
-    if (!silent) status(`${S.opp.length} elementen in de tegenkaak opgesteld en in occlusie gebracht.`);
+    if (!silent) status(`${S.opp.length} elementen in de tegenkaak opgesteld${o ? ' op de tegenwal' : ''} en in occlusie gebracht.`);
     if (S.liveContacts) refreshContacts();
   }
+  // v84: werkkaak en tegenkaak in occlusie. Zijdelings sluit elk element langs N op de andere kaak (knobbels in de
+  // fossae). De front niet: bij een volledige prothese raakt die in centrische occlusie niet; hij krijgt de overbeet en
+  // overjet uit het opstelconcept, met speling (frontRelation). Met beide wallen komt de horizontale stand van de front
+  // uit de wallen, anders uit de overjet. Het sluiten gaat per element; buren schuiven daarbij 0,5–1,5 mm anders, en hun
+  // contacten gingen open (de tandboog viel in 5–7 delen). Daarom daarna de contacten in de rij opnieuw (alleen langs de
+  // boog), en alles nog een keer. rimMode: beide wallen (de onderkaak stelt zich in, ook als die de werkkaak is).
+  function occludeJaws({ rimMode = false, mid = null } = {}) {
+    const r = rows(); if (!r.main || !r.opp || !S.teeth.length || !S.opp.length) return null;
+    centric();
+    const lowerWorks = rimMode && S.frame.jaw === 'lower';
+    const objs = lowerWorks ? S.teeth : S.opp, targets = lowerWorks ? S.opp : S.teeth, row = lowerWorks ? r.main : r.opp, set = lowerWorks ? 'main' : 'opp';
+    const jawOf = objs === S.teeth ? S.frame.jaw : otherJaw(S.frame.jaw), dir = new THREE.Vector3(...row.frame.N);
+    const val = (id, d) => { const v = num(id); return Number.isFinite(v) ? v : d; };
+    const overlap = set === 'main' && $('coupling')?.value === 'socket' ? -0.02 : 0.05;
+    const opts = { ob: val('frontOverbite', 1), oj: val('frontOverjet', 2), clr: val('frontClearance', 0.3), keepHorizontal: rimMode, upper: jawOf === 'upper' };
+    let rep = null;
+    for (let k = 0; k < 2; k++) {
+      occludeSets(objs.filter(m => m.userData.fdi % 10 >= 4), targets, dir, num('occlClearance'));
+      frontRelation(objs, targets, dir, row, opts);
+      if (objs.length > 1) { rep = contactPack(row, objs, { midShift: S.midShift[set], overlap }); if (mid) centerRow(row, objs, S.midShift[set]); }
+    }
+    const front = frontRelation(objs, targets, dir, row, { ...opts, measureOnly: true });
+    S.frontRel = front.length ? { teeth: front, clr: opts.clr, ob: opts.ob, oj: opts.oj, rim: rimMode, upper: opts.upper } : null;
+    return { contacts: set === 'main' ? rep : null, front };
+  }
+  // v83: de hele rij langs de boog schuiven zodat het contact tussen de centrale snijtanden op s0 ligt (contactPack
+  // gebruikt midShift alleen om de rij te splitsen; het middelste contact blijft waar het lag)
+  function centerRow(row, list, s0) {
+    if (!row || list.length < 2 || !Number.isFinite(s0)) return 0;
+    const info = list.map(o => ({ o, e: extents(row, o) })).sort((a, b) => a.e.s - b.e.s);
+    const inc = info.filter(x => x.o.userData.fdi % 10 === 1);
+    let a, b;
+    if (inc.length === 2) [a, b] = inc;
+    else { const k = info.findIndex(x => x.e.s >= s0); if (k <= 0 || k >= info.length) return 0; a = info[k - 1]; b = info[k]; }
+    const ds = s0 - (a.e.s + a.e.hi + b.e.s + b.e.lo) / 2;
+    if (Math.abs(ds) < 0.01) return 0;
+    for (const x of info) moveAlong(row, x.o, rowState(row, x.o).s + ds);
+    return ds;
+  }
+  // v83: elementen van de tegenkaak t.o.v. de tegenwal (wereldmatrices via de groep)
+  function oppItems() {
+    const g = viewer.groups.oppTeeth; g.updateWorldMatrix(true, false);
+    const W = g.matrixWorld.clone();
+    return { W, items: S.opp.map(t => { t.updateMatrix(); return { fdi: t.userData.fdi, soup: t.userData.soup, M: W.clone().multiply(t.matrix) }; }) };
+  }
+  function fitOppToRim(o, row) {
+    for (let round = 0; round < 2; round++) {
+      const { W, items } = oppItems(), Wi = W.clone().invert();
+      const fit = rimToothFit(o.rim, o.plan, items, o.frame);
+      let moved = 0;
+      fit.forEach((q, i) => {
+        if (!q.move || Math.hypot(...q.move) < 0.02) return;
+        const t = S.opp[i], p = new THREE.Vector3().setFromMatrixPosition(items[i].M).add(new THREE.Vector3(...q.move)).applyMatrix4(Wi);
+        t.position.copy(p); t.updateMatrix(); t.updateMatrixWorld(); moved++;
+      });
+      if (!moved) break;
+      contactPack(row, S.opp, { midShift: S.midShift.opp });
+    }
+  }
+  function measureOppRim(o) { const { items } = oppItems(), fit = rimToothFit(o.rim, o.plan, items, o.frame); return { fit, sum: rimSummary(fit) }; }
   function oppCurveFn(row) { // ArchRow → curve-functie (t ∈ [-1, 1])
     const n = row.pts.length - 1; return t => { const x = (t + 1) / 2 * n, i = Math.max(0, Math.min(n - 1, Math.floor(x))), fr = x - i; return [row.pts[i][0] + (row.pts[i + 1][0] - row.pts[i][0]) * fr, row.pts[i][1] + (row.pts[i + 1][1] - row.pts[i][1]) * fr]; };
   }
-  function clearOpp() { for (const t of S.opp) { S.sel.delete(t); t.geometry.disposeBoundsTree?.(); t.geometry.dispose(); viewer.groups.oppTeeth.remove(t); } S.opp = []; renderLists(); }
+  function clearOpp() { for (const t of S.opp) { S.sel.delete(t); t.geometry.disposeBoundsTree?.(); t.geometry.dispose(); viewer.groups.oppTeeth.remove(t); } S.opp = []; S.oppRimFit = null; S.frontRel = null; renderLists(); }
 
   // Elementen langs dir (wereld, naar de tegenkaak) verschuiven tot ze de doelen raken.
   function occludeSets(objs, targets, dir, clearance = 0) {
@@ -226,7 +308,7 @@ export function initSetupTools(ctx) {
     if (!d.moved) { ctx.dropHistory(); tap(d.hit); return; }
     if (!d.rotate && S.repack && d.mode === 'row') {
       const r = rows()[d.set];
-      if (d.members.length === 1) packRow(r, teethOf(d.set), { midShift: S.midShift[d.set] });
+      if (d.members.length === 1) { packRow(r, teethOf(d.set), { midShift: S.midShift[d.set] }); contactPack(r, teethOf(d.set), { midShift: S.midShift[d.set] }); } // v78: daarna exact op de kronen
       else { packRow(r, teethOf(d.set), { fixed: new Set(d.members) }); updateMidShift(d.set); }
     }
     if (S.liveContacts) refreshContacts();
@@ -515,7 +597,7 @@ export function initSetupTools(ctx) {
   on('packNow', () => { if (!allTeeth().length) return; ctx.pushHistory(); const r = rows(); packRow(r.main, S.teeth, { midShift: S.midShift.main }); if (S.opp.length) packRow(r.opp, S.opp, { midShift: S.midShift.opp }); if (S.liveContacts) refreshContacts(); status('Alle elementen aangesloten (approximale contacten), middellijn behouden.'); });
   on('oppBuild', () => busy('Tegenkaak opstellen…', () => buildOpp()));
   on('oppClear', () => { clearOpp(); ctx.invalidate(); viewer.render(); });
-  on('oppOcclude', () => busy('Occlusie zoeken…', async () => { if (!S.opp.length) throw Error('Stel eerst de tegenkaak op.'); ctx.pushHistory(); const f = rows().opp.frame; occludeSets(S.opp, S.teeth, new THREE.Vector3(...f.N), num('occlClearance')); refreshContacts(allTeeth()); }));
+  on('oppOcclude', () => busy('Occlusie zoeken…', async () => { if (!S.opp.length) throw Error('Stel eerst de tegenkaak op.'); ctx.pushHistory(); const o = ctx.oppRim?.() ?? null; occludeJaws({ rimMode: !!o, mid: o ? ctx.sharedMidline?.() : null }); ctx.invalidate?.(); refreshContacts(allTeeth()); }));
   const sel = () => { const l = [...S.sel]; if (!l.length) throw Error('Selecteer eerst een of meer elementen.'); return l; };
   const act = (fn, msg) => () => { try { const l = sel(); ctx.pushHistory(); for (const t of l) fn(t); if (S.repack && ['morph'].includes(msg)) { const r = rows(); for (const set of ['main', 'opp']) if (l.some(t => setOf(t) === set)) packRow(r[set], teethOf(set), { midShift: S.midShift[set] }); } renderSelInfo(); if (S.liveContacts) refreshContacts(); viewer.render(); } catch (err) { status(err.message, true); } };
   for (const b of document.querySelectorAll('[data-morph]')) { const [axis, f] = b.dataset.morph.split(':'), k = Number(f); b.onclick = act(t => axis === 'all' ? morph(t, k) : axis === 'w' ? morph(t, k, 1, 1) : axis === 'h' ? morph(t, 1, k, 1) : morph(t, 1, 1, k), 'morph'); }
@@ -538,7 +620,22 @@ export function initSetupTools(ctx) {
     handleTap, select, expand, refreshContacts, clearContacts: () => { clearContacts(allTeeth()); viewer.render(); },
     snapshot, applySnapshot, buildOpp, clearOpp, rows, renderLists, centric, refreshLibraryOptions, setOf,
     allTeeth, librarySetting, makeToothMesh, occludeSets, packMain: () => packRow(rows().main, S.teeth, { midShift: S.midShift.main }),
+    // v78: aansluiten op de echte kronen (alle tandvormen): buren raken elkaar met 0,05 mm, geen diepe overlap of spleet
+    // distaal einde van de rij per kant (booglengte vanaf de middellijn, mm): [rechts, links]
+    dentitionEnds: () => { const row = rows().main, e = S.teeth.map(t => extents(row, t)); return [Math.max(0, ...e.map(x => -(x.s + x.lo))), Math.max(0, ...e.map(x => x.s + x.hi))]; },
+    contactMain: async (overlap = 0.05, crest = null, exclude = null) => { // rondes met tussendoor de beurt aan de pagina
+      const row = rows().main, opts = { midShift: S.midShift.main, overlap, exclude }, before = crestOffsets(row, S.teeth, crest);
+      let rep = contactPack(row, S.teeth, opts);
+      for (let r = 0; r < 2 && crest?.length; r++) {
+        await new Promise(res => setTimeout(res, 0));
+        if (!restoreCrestOffsets(row, S.teeth, crest, before)) break;
+        rep = contactPack(row, S.teeth, opts);
+      }
+      return rep;
+    },
     resetRows: () => { S.rowCache = null; S.midShift = { main: 0, opp: 0 }; },
+    centerMain: s0 => centerRow(rows().main, S.teeth, s0), // v83
+    alignMain: () => alignToRow(rows().main, S.teeth), // v83
     onStep: id => { if (id !== 'opstelling') { if (anim) play(); centric(); if (S.mode === 'grind') { ctx.setMode('orbit'); $('grindManual')?.setAttribute('aria-pressed', 'false'); } S.placeFdi = null; } renderLists(); },
   };
 }

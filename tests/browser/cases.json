@@ -149,5 +149,21 @@
    "coupling": "socket"
   },
   "partMode": "apart"
+ },
+ {
+  "name": "W_bk_wallen",
+  "file": "out/cases/w_bk.stl",
+  "antFile": "out/cases/w_ok.stl",
+  "copyFile": "out/cases/w_wallen.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "W_ok_wallen",
+  "file": "out/cases/w_ok.stl",
+  "antFile": "out/cases/w_bk.stl",
+  "copyFile": "out/cases/w_wallen.stl",
+  "jaw": "onder",
+  "work": "prothese"
  }
 ]

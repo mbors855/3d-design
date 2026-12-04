@@ -121,14 +121,19 @@ export function analyseJaw(cast, frame, { form = 'oval', extend = 8 } = {}) {
   const an1 = analyseArch(cast, frame, { form }), c1 = crestArch(an1, { extend });
   if (!c1) return { an: an1, crest: null };
   const tLo = extend / c1.sMid - 1, tHi = (c1.length_ - extend - c1.sMid) / (c1.length_ - c1.sMid);
-  const an = trimCrestEnds(analyseArch(cast, frame, { arch: c1 }), { tLo, tHi, up: frame.jaw === 'upper' ? 2 : 1.2, down: frame.jaw === 'upper' ? 2 : 0.8, cast });
+  const an = trimCrestEnds(analyseArch(cast, frame, { arch: c1 }), { tLo, tHi, up: frame.jaw === 'upper' ? 2 : 1.2, down: frame.jaw === 'upper' ? 2 : 0.8, jump: frame.jaw === 'upper' ? 1.2 : null, cast });
   const crest = crestArch(an);
   return crest ? { an, crest } : { an: an1, crest: crestArch(an1) };
 }
 
 /** Profielen buiten [tLo, tHi] die niet meer op kamhoogte liggen als 'missing' markeren: van binnen naar buiten
- *  lopen; vanaf het eerste profiel dat afwijkt hoort alles verder naar buiten er niet meer bij. */
-export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, cast = null } = {}) {
+ *  lopen; vanaf het eerste profiel dat afwijkt hoort alles verder naar buiten er niet meer bij.
+ *  v79: omhoog telt pas als afwijking bij een sprong (> jump mm t.o.v. het vorige profiel) of ver boven de kam
+ *  (> up + 3 mm). Een hangend tuber loopt geleidelijk 2–3 mm op en daarna weer af; met alleen 'boven de mediaan + 2 mm'
+ *  viel het bij de echte bovenkaak net wel of net niet af (47,6 of 52,3 mm kamlengte links: zonder of met 7-en),
+ *  afhankelijk van hoe een paar kleine gaatjes in de scan gedicht waren. Een wang of tong ernaast geeft een sprong.
+ *  Alleen met 'jump' (bovenkaak); in de onderkaak blijft de oplopende retromolaire pad het einde van de kam. */
+export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, jump = null, cast = null } = {}) {
   const P = an.profiles;
   for (const side of [-1, 1]) {
     const inside = p => side < 0 ? p.t >= tLo : p.t <= tHi;
@@ -136,9 +141,13 @@ export function trimCrestEnds(an, { tLo = -1, tHi = 1, up = 2, down = 2, cast = 
     if (ref.length < 3) continue;
     const level = ref[Math.floor(ref.length / 2)];
     const outward = P.filter(p => !inside(p)).sort((a, b) => side * (a.t - b.t));
-    let cut = false;
+    const last = P.filter(p => !p.missing && inside(p)).sort((a, b) => side * (b.t - a.t))[0];
+    let cut = false, prev = last ? last.h : level;
     for (const p of outward) {
-      if (!cut && !p.missing && (p.h < level - down || p.h > level + up)) cut = true;
+      if (!cut && !p.missing) {
+        if (p.h < level - down || (jump == null ? p.h > level + up : p.h > level + up + 3 || (p.h > level + up && p.h - prev > jump))) cut = true;
+        else prev = p.h;
+      }
       if (cut && !p.missing) { p.missing = true; p.trimmed = true; }
     }
   }
@@ -200,7 +209,7 @@ export function setupArch(an, opts = {}) {
  *  - nooit kleiner dan min (88 %); wat dan nog niet past, meldt de statiek.
  * widthOf(fdi) → mesiodistale breedte bij maat 1. Geeft { scale, omit7, avail: [rechts, links], need7, k7, k6 } of null.
  */
-export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, gap = 0.15, concept = 'gysi', front = null, min = 0.88, max = 1.05, omitBelow = 0.92, margin = null } = {}) {
+export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, gap = 0.15, concept = 'gysi', front = null, min = 0.88, max = 1.05, omitBelow = 0.92, margin = null, archAt = null } = {}) {
   const crest = crestArch(an); if (!crest) return null;
   const upper = an.frame.jaw === 'upper', [qr, ql] = upper ? [1, 2] : [4, 3];
   margin ??= upper ? -4 : -2;
@@ -210,7 +219,8 @@ export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, ga
   if (w.some(v => !(v > 0))) return null;
   const W7 = w.reduce((a, b) => a + b, 0), W6 = W7 - w[6];
   const availAt = scale => {
-    const arch = setupArch(an, { concept, front, scale, extend: 14 }); if (!arch) return null;
+    // v82: archAt(scale) = eigen boog (bv. uit de beetwal); anders de kamlijn volgens de regels
+    const arch = archAt ? archAt(scale) : setupArch(an, { concept, front, scale, extend: 14 }); if (!arch) return null;
     const Q = arch.points, cum = [0];
     for (let i = 1; i < Q.length; i++) cum.push(cum[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
     return lim.map((L, side) => {
@@ -240,18 +250,33 @@ export function fitDentition(an, { widthOf = id => toothDimensions(id, 1).md, ga
  * Hoogtes langs N vanaf het boogvlak (frame), zodat ze direct bruikbaar zijn als 'kam → occlusievlak'.
  * Geeft { front, back, at(s, sMax), notes[] }.
  */
-export function occlusalPlaneRule(an, { upperFront = 22, upperBack = 18, lowerFront = 18, padFraction = 2 / 3 } = {}) {
+export const FOLD_RULE_DEPTH = { upper: 10, lower: 7 };
+export function occlusalPlaneRule(an, { upperFront = 22, upperBack = 18, lowerFront = 18, padFraction = 2 / 3, assumedDepth = null } = {}) {
   const upper = an.frame.jaw === 'upper', notes = [];
+  // v80: de plooi telt alleen als ze echt gescand is: na het dal stijgt de wand (lip/wang) ≥ 2 mm en loopt nog ≥ 3 mm
+  // door, of de plooi ligt ≥ 7 mm onder de kam. Bij een opgekrulde scanrand (binnenkant van een oude prothese, kopieprothese) of een scan die bij de plooi
+  // ophoudt is het 'dal' de scanrand: die ligt ondieper dan de echte plooi, dus kwam het occlusievlak te hoog
+  // (echte bovenkaak: 15,9 mm boven de kam, de kopieprothese 11). Dan geldt: minstens zo diep als de scan, en
+  // minstens de aangenomen plooidiepte (randdiepte van een functionele afdruk: BK ± 10 mm, OK ± 7 mm onder de kam).
+  const depth0 = assumedDepth ?? FOLD_RULE_DEPTH[upper ? 'upper' : 'lower'];
   const fold = sel => {
-    const v = an.profiles.filter(p => !p.missing && p.buccal?.pts?.length && sel(Math.abs(p.t))).map(p => ({ h: (p.buccal.sulcus ?? p.buccal.pts.at(-1)).h, edge: p.buccal.edge }));
+    const v = an.profiles.filter(p => !p.missing && p.buccal?.pts?.length && sel(Math.abs(p.t))).map(p => {
+      const bu = p.buccal, s = bu.sulcus ?? bu.pts.at(-1), after = bu.pts.slice(Math.max(0, bu.pts.indexOf(s)));
+      const beyond = bu.pts.at(-1).d - s.d, rise = Math.max(...after.map(q => q.h)) - s.h;
+      const scanned = !bu.edge && rise >= 2 && (beyond >= 3 || p.h - s.h >= 7); // een diepe plooi met korte wand telt ook
+      return { h: scanned ? s.h : Math.min(s.h, p.h - depth0), scanned };
+    });
     if (!v.length) return null;
-    const hs = v.map(x => x.h).sort((a, b) => a - b);
-    // diepste plooi: BK ligt de plooi 'boven' de kam (kleinere h), OK eronder (ook kleinere h) → laag kwartiel
-    return { h: hs[Math.floor(hs.length * 0.25)], edge: v.filter(x => x.edge).length > v.length / 2 };
+    // diepste plooi: BK ligt de plooi 'boven' de kam (kleinere h), OK eronder (ook kleinere h) → laag kwartiel van de
+    // gescande profielen (een ongescand stukje, bv. bij een frenulum, telt dan niet mee). Is de plooi grotendeels niet
+    // gescand: de mediaan van de aangenomen plooi; het lage kwartiel zou de laagste kam (één kant van een scheve kaak)
+    // kiezen en het occlusievlak daar te laag leggen (echte bovenkaak: molaren 2,4 mm lager dan de kopieprothese).
+    const sc = v.filter(x => x.scanned), pick = (a, q) => { const s2 = a.map(x => x.h).sort((x, y) => x - y); return s2[Math.floor(s2.length * q)]; };
+    return sc.length > v.length / 2 ? { h: pick(sc, 0.25), edge: false } : { h: pick(v, 0.5), edge: true };
   };
   const ff = fold(t => t < 0.3), fb = fold(t => t > 0.7);
   if (!ff) return null;
-  if (ff.edge || fb?.edge) notes.push('plooi niet volledig gescand: scanrand gebruikt');
+  if (ff.edge || fb?.edge) notes.push(`plooi niet gescand: ${String(depth0).replace('.', ',')} mm onder de kam aangenomen`);
   // de plooi ligt aan de andere kant van de kam dan het occlusievlak: hoogte = plooihoogte + regelafstand
   const front = ff.h + (upper ? upperFront : lowerFront);
   let back;

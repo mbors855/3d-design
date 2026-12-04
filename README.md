@@ -18,6 +18,227 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 87: projectcode in het werkstuk gegraveerd, front met overbeet én overjet
+
+- **Projectcode graveren** (`js/label.js`, nieuw). Elke prothese, lepel en beetplaat krijgt de projectcode uit de opdrachtbon in de polijstzijde, zoals de forensische literatuur het aanraadt: in de bovenkaak posterolateraal in het verhemelte, in de onderkaak linguaal bij de molaren. Nooit in de middellijn (daar breekt een bovenprothese het eerst), niet tegen de elementen (≥ 1,2 mm), alleen waar onder de groef nog minstens 1,5 mm materiaal blijft, en op een gelijkmatig vlak (niet over een festoen of papil). Tekst: de projectcode in hoofdletters, de eerste woorden tot 14 tekens (`1234 jansen beetplaat bk` → `1234 JANSEN`).
+- **Letters** zoals van een graveermachine: enkellijnsletters A–Z, 0–9, `- . / : +` (nul met schuine streep: geen verwarring met de O), 3, 2,5 of 2 mm hoog op één of twee regels (de grootste die past), lijndikte 0,35–0,5 mm, 0,35 mm diep. De omtrek van de lijnen komt uit marching squares op de afstand tot de lijnen (raster 0,04 mm), wordt een gesloten stempel (0,4 mm boven het oppervlak, 0,35 mm erin, de bodem volgt het oppervlak) en gaat er in de worker met Manifold af.
+- **Plek**: per kant (links eerst) aanzetpunten bij de 5/6, de 6, de 4/5 en de 6/7 (zonder elementen uit het boogframe: ⅕, ⅓ en 1/12 van de boogdiepte), bovenkaak 7,5–12 mm van de middellijn, onderkaak 2–7 mm onder de hals (lepel en beetplaat: 0–6 mm onder de kamtop; een ondiep gescand model gaf soms maar een flens van 6 mm). Het vlak van de tekst is de gemiddelde normaal onder de tekst; van alle plekken die passen wint de gelijkmatigste (hoogteverschil plus grootste kanteling).
+- **Instellen**: *Projectcode in het werkstuk graveren* in de opdrachtbon (staat aan; zonder projectcode gebeurt er niets). De melding van het werkstuk en *Controle* zeggen wat er waar gegraveerd is, of waarom niet; *Controle* waarschuwt als de projectcode daarna veranderd is (een verkeerde code op een prothese). Het productierapport noemt de gravure.
+
+Getoetst met projectcode `1234 jansen prothese`:
+
+| Werkstuk | Plek | Hoogte |
+|---|---|---|
+| Monoblock en sockets onderkaak (A_prothese, A_prothese_sockets, A_prothese_sockets_zonder) | linguaal bij 36 | 3,0 mm |
+| Monoblock bovenkaak (C_prothese, D_prothese_boven, C_prothese_zonder) | in het verhemelte bij 16 / 26 | 2,5 mm |
+| Echte bovenkaak (V_vb_prothese) | in het verhemelte bij 17 | 2,5 mm |
+| Lepels onderkaak (A, B_scanrand, B2, D) | linguaal links / rechts | 2,0–3,0 mm |
+| Lepel bovenkaak (C) | in het verhemelte rechts | 2,5 mm |
+| Beetplaten (A en B3 onder, D boven met wal en handvat) | linguaal / in het verhemelte | 2,0–3,0 mm |
+
+Alle 15 gesloten, 1 deel, 0 snijdende paren. Buiten de tekst blijft het werkstuk precies gelijk (grootste afwijking 0 mm, ook het pasvlak); er gaat letteroppervlak × 0,35 mm af (A_prothese: 11,4 mm³ bij 34 mm² letters). Kost 1–2 s per werkstuk. In de eerste versie werd het overal 2 mm: het vlak in het midden van de tekst als maat (± 1,2 mm, 37°) was op een gebogen flens te streng; nu de gemiddelde normaal onder de tekst (± 2,5 mm, 44°). Zonder projectcode (alle vaste gevallen) verandert er niets.
+
+- **Front: overbeet én overjet** (`js/arrange.js`: `frontRelation`). Is er te weinig speling, dan gaat de overbeet nu eerst tot de helft omlaag, dan hooguit 1 mm meer overjet, dan de rest van de overbeet en pas dan meer overjet. Na een horizontale stap komt de overbeet terug zover de speling het toelaat (bij een steil palatinaal vlak hielp minder overbeet niets, en bleef de overbeet onnodig 0). Met de wallen blijft de volgorde: eerst de hele overbeet, de stand uit de wal zo lang mogelijk. Onderkaak ontworpen, bovenfront sluit (A_prothese, A_prothese_sockets, A_prothese_sockets_zonder): snijtanden overbeet 0,13–0,17 → 0,5 mm, overjet 2,0 → 2,6 mm, speling 0,30 mm; de overige gevallen en de twee met wallen blijven gelijk. Alleen de elementen van de tegenkaak bewegen: de werkstukken van de ontworpen kaak zijn in alle 34 vaste gevallen identiek.
+- **Geprobeerd en niet overgenomen: flappen uit de weefselzijde** (gescande beetplaat als scan, *V_binnenkant_wal*). Omgeslagen flapjes (rug aan rug binnen 0,4 mm) weghalen en het gat met een gladde vulling dichten gaf 456 → 378 snijdende paren in de monoblock, maar bij de kopieprothese (*K_kopieprothese*) verschoof de schatting van het vlak achter van 6,1 naar 9,2 mm boven de kam. Te veel risico voor die winst. Bij het voorbereiden van elke scan maakte het de echte gevallen veel slechter (tot 6.423 paren).
+
+### Nieuw in 86: ruimte boven de kam bij het opstellen (occlusievlak hoger of de 7 van het tuber weg)
+
+- **Opstellen met ruimte voor de basis** (`js/main.js`: `roomForTeeth`; `js/sockets.js`: `roomPlan`). De controle uit v85 liet zien dat de opstelling volgens de plooiregel op de demo-onderkaak de kronen in de kam zette: de hals van de molaren 0,5 mm en die van de hoektanden 1,9 mm ín het slijmvlies (de kam is daar hoog, en zonder gevonden retromolaire pad ligt het vlak achter 4 mm lager dan voor). Op de echte bovenkaak stond de 27 op het tuber. Nu meet het opstellen na de eerste ronde voor elke kroon hoe ver de bodem (*Bodem onder de elementen*, 1,0 mm) boven de tandvleesrand in de kroon zou komen, tegen het draagvlak (de omtrek van de basis, of de omtrek die de anatomie voorstelt; niet de hele scan, want daar horen lip en wang bij). Een 7 die als enige geen ruimte heeft (minstens 1 mm, en 1 mm meer dan de 6 ernaast: tuber of pad) valt weg; voor de rest gaat het occlusievlak recht omhoog, voor en achter apart, zo weinig mogelijk en hooguit 2,5 mm. Daarna een tweede opstelling met dezelfde tandmaat. De melding zegt wat er gebeurde; *Controle* ook.
+- Alleen bij de plooiregel: een beetwal, een kopieprothese of een vast occlusievlak bepalen de hoogte zelf; daar meldt *Controle* het alleen (en blijven gekozen elementen staan).
+- **Tandboog-STL** bij een monoblock: snijdende driehoeken worden ook daar hersteld (één paar in een contact na het hoger zetten).
+- **Terugval van het tandvlees** (band, eenvoudig profiel): het resultaat telt nu ná het herstel van snijdende driehoeken.
+
+Getoetst:
+
+| Geval | Eerst | Nu |
+|---|---|---|
+| Demo-onderkaak (monoblock) | vlak 10,1 / 6,1 mm boven de kam; hals 33/43 −1,9 mm, premolaren −0,4…−0,7, molaren −0,5 (in de kam); kroon 33/43 tot 2,1 mm boven de hals in het slijmvlies | vlak 2,5 / 1,8 mm hoger (12,6 / 7,9); hals 33/43 +0,3, premolaren +1,3…+1,7, molaren +1,3; geen kroon in het slijmvlies |
+| Demo-onderkaak met sockets (A_prothese_sockets) | kroon zichtbaar korter: 33/43 tot 3,0 mm boven de hals, 36/46 2,0, premolaren 1,5–1,8; ingekort tot 5,2 mm | geen kroon korter dan de tandvleesrand; ingekort tot 3,1 mm, bodem ≥ 1,01 mm |
+| Echte bovenkaak (plooiregel) | 27 op het tuber, kroon tot 3,3 mm boven de hals in het slijmvlies | 27 weggelaten (13 elementen, tandmaat 99 % zoals eerst); vlak ongewijzigd |
+| Demo-bovenkaak | — | niets nodig, ongewijzigd |
+
+Monoblock van de demo-onderkaak 19 % meer volume (meer basis onder de hogere elementen). Alle andere vaste gevallen ongewijzigd.
+
+Nog niet goed:
+- *V_vb_terugval* (het gedwongen terugvalpad op de echte bovenkaak): zonder 27 sluit de band niet (7 niet-manifold randen) en houdt het eenvoudige profiel 229 snijdende paren die het herstel niet wegkrijgt. Het anatomische tandvlees sluit daar wel (geval *V_vb_prothese*: 0 en 0).
+- *C_binnenkant_wal* (weefselzijde van een gescande beetplaat met wal): de weefselzijde neemt de onderkant van de wal mee waar die labiaal over de plaat uitsteekt (7.390 facetten tot 6 mm boven de kam). Het frame kantelt daardoor 11°, het vlak uit de wal wordt 6,8 / 9,5 mm in plaats van ± 11, en de front komt tot 4,3 mm boven de hals in die 'scan'. Met de wal apart gescand (*C_wal_regels*) klopt het wel. Volgende stap.
+- Met een beetwal of kopieprothese staat de 27 op de echte bovenkaak nog op het tuber (kroon 2,8 mm in het slijmvlies; *Controle* meldt het).
+
+### Nieuw in 85: losse elementen in sockets basaal aangepast aan de kam (pasvlak zonder gaten), ruimte boven de kam
+
+- **Sockets gingen door de basis heen** (`js/sockets.js`). De sockets werden uitgesneden met de hele elementen, wortelstift en al. Die stiften staken 1–3 mm in de kaak (de wortellengte wordt bij het opstellen geschat en de elementen schuiven daarna nog), dus elke socket ging dwars door de basis: onder elk element een gat in het pasvlak, en de losse elementen staken door het pasvlak in het slijmvlies. Een monoblock had dat niet (daar snijdt het weefselblok alles onder het pasvlak weg), dus het viel alleen op aan het pasvlakgetal van de basis.
+- Nu wordt elk element **basaal aangepast aan de kam**, zoals *Under teeth min. thickness* bij exocad: wat dichter dan socketspeling + bodem bij het pasvlak komt, gaat eraf, langs een vlak dat de kam op die afstand volgt (hoogteveld van de scan onder het element, uitgezet met een bol; op een steile helling, zoals het tuber, nog eens met een grotere straal tot de bodem klopt). Onder elke socket blijft zo overal minstens de ingestelde bodem (nieuw veld *Bodem onder de elementen*, standaard 1,0 mm), het element staat met zijn onderkant op de bodem van de socket, en het pasvlak is dicht. De Elementen-STL bij sockets zijn de aangepaste elementen. Alleen tegen het pasvlak: buiten de omtrek staan in de scan ook lip en wang, en die kwamen bij een hoektand tot 2 mm boven de kam.
+- **Ruimte boven de kam** (resultaat en *Controle*). Steekt een kroon boven de tandvleesrand in het slijmvlies (monoblock: daar snijdt het weefselblok hem af), of wordt hij bij sockets boven de tandvleesrand korter, dan staat er welk element en tot hoe ver boven de hals. Daaronder is basaal inkorten gewoon, zoals in het lab. Dat laat zien wat eerst onzichtbaar bleef: op de echte bovenkaak staat de 27 op het tuber (kroon tot 3,3 mm boven de hals in het slijmvlies; met wal of kopieprothese 2,8 mm), en op de demo-onderkaak staan de hoektanden te laag (33/43: 2,1 mm in het slijmvlies; met sockets tot 3,0 mm korter, de zijdelingse elementen 1,5–2,0 mm).
+
+Getoetst (pasvlak van de basis binnen 0,05 mm van de scan, 99e percentiel; bodem = dunste basis tussen socket en pasvlak):
+
+| Geval | Eerst | Nu | Bodem | Ingekort tot |
+|---|---|---|---|---|
+| Demo onderkaak | 82,3 %, 2,2 mm | 100 %, 0,000 mm | 1,01 mm | 5,3 mm |
+| Demo bovenkaak | 96,8 %, 1,0 mm | 100 %, 0,000 mm | 1,02 mm | 2,2 mm |
+| A_prothese_sockets (steg) | 86,9 %, 2,1 mm | 99,9 %, 0,000 mm | 1,01 mm | 5,2 mm |
+| A_prothese_sockets_zonder | 81,7 %, 2,2 mm | 100 %, 0,000 mm | 1,01 mm | 5,2 mm |
+| V_vb_sockets (echte bovenkaak) | 93,7 %, 1,5 mm | 99,9 %, 0,000 mm | 1,00 mm | 4,8 mm |
+
+Basis 5–9 % meer volume, elementen 8–21 % minder; alles gesloten, 1 deel (elementen 12 of 14 losse delen), 0 overlap. Alle andere producten van de vaste gevallen zijn ongewijzigd (zelfde facetten en volume). *V_binnenkant_wal* gaf nu twee keer een monoblock met 0 niet-manifold randen en 456 snijdende paren (het anatomische tandvlees sluit nu); dat geval wisselt tussen runs (v84: 674–893 paren, 1–3 randen) en blijft op de lijst.
+
+### Nieuw in 84: front zonder contact in centrische occlusie, compensatiecurve volgens het boekje, anatomische kronen niet meer gespiegeld
+
+- **Front zonder contact** (`js/arrange.js`: `frontRelation`; `js/setup-tools.js`: `occludeJaws`). Bij een volledige prothese hoort de front in centrische occlusie niet te raken: een onderfront die tegen de bovenfront drukt, duwt de bovenprothese los, en een steile incisale geleiding haalt de zijdelingse elementen bij het vooruitschuiven uit contact. Tot nu toe sloot elk element van de front op de andere kaak, zoals de zijdelingse elementen: overbeet 2,2–2,5 mm, de onderhoektand 1 mm eerder op de hoektand van boven, en dus contact. Nu sluiten alleen de zijdelingse elementen (twee keer, met de contacten opnieuw gelegd), en krijgt de front van de kaak die sluit een vaste overbeet en overjet: eerst de overjet (labiaal vlak tot labiaal vlak bij de snijranden, alleen bij de snijtanden: de hoektand houdt zijn plek op de boog), dan de overbeet (snijrand tot snijrand), met minstens 0,3 mm speling tot de andere kaak. Is er te weinig speling, dan eerst minder overbeet (een vlakkere incisale geleiding is bij een volledige prothese beter) en pas daarna meer overjet (die bepaalt de lipsteun).
+- **Instellen** in *Occlusie en contact*: overbeet, overjet en de speling in centrische occlusie. Het opstelconcept zet overbeet en overjet (Gysi, Gerber, gelingualiseerd en individueel 1,0 / 2,0 mm; monoplane 0 / 2,0 mm). Met beide wallen komt de horizontale stand uit de wallen (de lipsteun is in de mond bepaald): alleen de overbeet wordt gezet. *Controle* meldt overbeet, overjet en kleinste afstand van de front (of welk element raakt), en vraagt bij een overjet van meer dan 4 mm tussen de wallen of de labiale vorm van de onderwal klopt.
+- **Compensatiecurve** (`js/setup.js`). Eerst liep de curve kwadratisch vanaf de hoektand (Gysi, bovenkaak 4 −0,4 / 5 −0,7 / 6 −1,0 / 7 −2 mm): de premolaren en de 6 raakten het occlusievlak niet, en de onderkaak sloot tot 1,7 mm voorbij het vlak. Nu zoals in het boekje (Gysi; Heartwell): de premolaren en de mesiale knobbels van de eerste molaar op het vlak, de molaren 3° per mm Spee gekanteld (Gysi 6°; distale knobbels van de 6 ongeveer 0,5 mm van het vlak), de 7 bovendien Spee/2 (Gysi 1 mm) van het vlak.
+- **Anatomische kronen** (`js/crowns.js`, zonder bibliotheek). Ze stonden in spiegelbeeld: de mesiale kant lag distaal (de mesiopalatinale knobbel van de 6 distaal, de scherpe snijhoek van de 1 distaal, de punt van de 3 distaal van het midden). Nu ligt de mesiale kant mesiaal. Het voorbeeldgebit (`js/demo-dentate.js`) had dezelfde fout andersom en is mee rechtgezet.
+- **Contacten**. Het masker over de uitsparing van de steg hangt nu van de stand van het element af (per verschuiving opnieuw): één masker vooraf liet een contact meetellen dat na het verschuiven in de uitsparing lag, en het uitsnijden nam het dan weg (tandboog als los deel in 3 delen, 0,1 mm spleet bij 33/34 en 43/44). Losse elementen in sockets mogen elkaar nergens raken, ook niet met hals en wortelstift (in het smalle onderfront kwamen de halzen 0,1 mm in elkaar; na het inkorten gaf dat 73 snijdende paren). En als de afstand verspringt (een knobbeltje dat vrijkomt), blijft de beste stand aan de goede kant staan in plaats van de laatste.
+
+Getoetst (mm, per snijtand / hoektand; speling = kleinste afstand tot de andere kaak):
+
+| Geval | Overbeet | Overjet | Speling |
+|---|---|---|---|
+| Bovenkaak ontworpen, onderfront sluit (A_prothese_sockets, C_prothese, demo) | 0,9–1,0 / 1,0 | 2,0 / 3,5–4,0 | 0,30 / 0,8–0,9 |
+| Onderkaak ontworpen, bovenfront sluit (A_prothese, C_prothese_zonder) | 0,1–0,2 / 1,0 | 2,0 / 4,3 | 0,30 / 1,4 |
+| Twee wallen, boven of onder ontworpen | 1,0 / 0,3–0,55 | 2,4–3,1 (uit de wallen) / 1,4–1,5 | ≥ 0,30 |
+
+Met de onderkaak als werkkaak heeft de bovenfront bij 1 mm overbeet geen 0,3 mm speling (de snijrand van een bovensnijtand is dikker dan die van een ondersnijtand); de overbeet wordt dan 0,1–0,2 mm. Met de wallen blijven beide ontwerpen gelijk (gemiddeld / grootst): bovenkaak zijwaarts 0,12 / 0,20 mm (de linkerhelft schuift 0,1–0,2 mm langs de boog: contacten die elk 0,03 mm anders sluiten), hoogte 0,03 / 0,07 mm, 0,8°; onderkaak 0,07 / 0,13 mm, 0,07 mm, 1,0°.
+
+Alle vaste gevallen (23 + 11, plus de twee met wallen): monoblock en elementen gesloten, 1 deel (sockets: 12 of 14 losse elementen), 0 overlap. Het volume van de elementen verandert 6 % minder tot 5 % meer (kronen goed om, molaren gekanteld). Nog steeds niet goed: de gescande beetplaat met wal als scan (*V_binnenkant_wal*): monoblock 1 niet-manifold rand en 893 snijdende paren (was 3 en 648).
+
+### Nieuw in 83: boven- en onderwal samen (in occlusie gescand), tegenkaak op de tegenwal
+
+Werkwijze: de tandarts past beide wallen in de mond aan en registreert de beet. Scan de wallen samen op de modellen in occlusie (of elk apart, in dezelfde stand als de kaakscans) en laad dat bij *Voorbeeld: oude prothese of beetwal*; meerdere STL-bestanden tegelijk kan ook. Het programma deelt het voorbeeld zelf in: de wal van de werkkaak en die van de tegenkaak. ⚡ stelt de tanden op de werkwal op; met *Ook de tegenkaak opstellen* komen de elementen van de tegenkaak op de tegenwal. Of je nu de bovenkaak of de onderkaak ontwerpt: de opstelling is dezelfde.
+
+- **Wallen scheiden** (`js/biterim.js`: `splitJaws`). Per samenhangend deel: wat vlak boven de kam van de werkkaak begint (binnen 6 mm), hoort bij de werkkaak, de rest bij de tegenkaak. Zitten de wallen aan elkaar vast (één deel: de bovenkant ligt dan voor en achter meer dan 17 mm boven de kam, bij de testwallen 22 mm), dan zegt de melding dat: laad ze als aparte delen.
+- **Tegenwal lezen** (`analyseOppRim`). In het gespiegelde frame (zelfde X en Y, N omgekeerd), met het occlusievlak van de werkwal als maat: de tegenwal moet dat vlak raken (spleet of overlap tot 3 mm). De tegenkaak zelf (een tandeloze kam) of een wal die er ver vanaf ligt, wordt niet gebruikt.
+- **Walanalyse los van de referentieboog** (`analyseRim`, tweede ronde). De stations lagen langs de kam: bij de tegenwal is dat de kam van de andere kaak, en dan stonden ze schuin op de wal. Nu eerst langs de kam en dan nog eens langs het walmidden zelf (glad, rechtdoor verlengd langs een rechte lijn door de laatste 8 mm), en stations aan de uiteinden zonder volledige doorsnede (smaller dan 85 % van de wal ervoor) vallen weg. Dezelfde wal geeft zo hetzelfde walmidden, langs welke boog ook gemeten (verschil 0,05 mm; aan de uiteinden eerst tot 4 mm).
+- **Boog op de wal** (`rimPlan`). De boog is het walmidden plus een zijdelingse verschuiving: in het front naar de labiale lijn (het labiale vlak op de labiale walrand), zijdelings 0. Alleen die verschuiving wordt glad gemaakt (σ 2,5 mm), niet de boog zelf: een gladgemaakte boog krimpt in elke bocht, en de zijdelingse elementen stonden dan tot 0,3 mm naast het midden van de wal. Nu staan tweede premolaar en molaren op 0,00–0,02 mm van het walmidden. De eerste premolaar staat in de overgang van de hoektand naar het walmidden (zijn buccale vlak in het verlengde van de hoektand), 0,0–0,5 mm buccaal.
+- **Tegenkaak op de tegenwal** (`js/setup-tools.js`). Dezelfde regels als op de werkwal: front labiaal op de walrand, zijdelings op het walmidden. Tandmaat en 7-en passen op beide wallen (de kortste wal beslist); één middellijn voor beide kaken, uit de symmetrie-as van de labiale rand van de bovenwal (`rimSymmetryAxis`: los van de kam, 1,5 mm verschoven wal → as 1,54 mm verschoven).
+- **Occlusie**: de bovenkaak staat op zijn wal (de bovenkant van de bovenwal is het occlusievlak), de onderkaak sluit daarop, ook als de onderkaak de werkkaak is. Zo is de opstelling gelijk, welke kaak je ook ontwerpt.
+- **Stand**: langs de boog schuiven draaide een element van de tegenkaak de verkeerde kant op (het gespiegelde frame is linkshandig: draaien om X × Y in plaats van om N). Na alle verschuivingen wordt elk element rechtgezet, loodrecht op de koorde tussen zijn mesiale en distale kant op de boog (`alignToRow`; een golfje in de wal korter dan het element draait het niet mee).
+- **Antagonist zonder gebit**: sluiten op een tandeloze tegenkaak trok de tanden 9–12 mm weg. Ligt de antagonist gemiddeld meer dan 4 mm van de tanden, dan blijven de tanden staan en zegt de melding waarom.
+
+Getoetst met een paar wallen op een boven- en onderkaak (`tests/browser/make-cases.mjs`: `w_bk.stl`, `w_ok.stl`, `w_wallen.stl`), één keer de bovenkaak ontworpen en één keer de onderkaak (gemiddeld / grootst):
+
+| Elementen | Zijwaarts | Hoogte | Draaiing |
+|---|---|---|---|
+| Bovenkaak (werkkaak vs. tegenkaak) | 0,07 / 0,13 mm | 0,02 / 0,06 mm | 0,8° / 1,0° |
+| Onderkaak (tegenkaak vs. werkkaak) | 0,09 / 0,18 mm | 0,06 / 0,13 mm | 0,9° / 1,5° |
+
+Eerst stonden de laatste molaren tot 8° (en na de eerste versie van de tweede ronde tot 17°) anders. Beide monoblocks gesloten, 1 deel, 0 overlap. De wallen van v82 (één wal) blijven even goed: front 0,00–0,02 mm van de labiale walrand, snijranden 0,00–0,01 mm, tweede premolaar en molaren 0,00–0,01 mm van het walmidden.
+
+**Contacten na draaien en sluiten.** Het rechtzetten (draaien om de eigen as) en het sluiten op de andere kaak (per element langs N) openden contacten die al gesloten waren: tot 0,14 mm, en buren in de onderkaak schoven 0,5–1,5 mm anders in hoogte. De monoblock bleef heel (het tandvlees houdt alles bij elkaar), maar de tandboog als los deel (*Elementen*) viel in 2–7 delen. Na het draaien en na het sluiten worden de contacten nu opnieuw gelegd (alleen langs de boog), en het sluiten gebeurt twee keer. Tandboog weer 1 deel, alle contacten 0,04–0,065 mm in elkaar.
+
+**Stand van de bovenkaak, ook zonder wal.** Het frame van de bovenkaak is linkshandig (X × Y = −N). Bij het aansluiten draaide `moveAlong` een element van de bovenkaak om N, dus bij elke verschuiving langs de boog de verkeerde kant op. Dat gold voor elke opstelling van de bovenkaak: gemeten tegen de koorde van de boog over het element stonden de eerste premolaren 33–39° gedraaid, de hoektanden 15° en de laterale snijtanden 6–10° (gemiddeld 11°). Nu draait het om X × Y: premolaren 1–13°, hoektanden 1–4°, gemiddeld 3,5°; de onderkaak (rechtshandig) blijft gelijk. Het volume van de elementen in de vaste gevallen van de bovenkaak verandert daardoor 0,8–1,6 % (maat en overlap bij het aansluiten); gesloten en 1 deel blijven ze allemaal.
+
+Nog niet: de onderfront sluit per element op de bovenfront. Dat geeft een overbeet van 2,2–2,5 mm, en de onderhoektand stopt 1 mm eerder op de hoektand van boven. Voor een volledige prothese is een vaste overbeet en overjet zonder contact in centrische occlusie beter; dat is een volgende stap. De hoogte van de onderkaak verschilt tussen beide ontwerpen tot 0,13 mm (iets andere knobbelhellingen als de elementen 0,1–0,2 mm anders staan). De weefselzijde van een gescande beetplaat met wal als scan (echte bovenkaak) geeft nog steeds snijdende driehoeken in de monoblock (v82: 1 niet-manifold rand en 480 paren; nu 3 en 648, en het tandvlees valt terug op de band).
+
+### Nieuw in 82: opstellen op de beetwal, en een plaatrand op een overhangende wand
+
+Werkwijze: de tandarts past de beetwal in de mond aan. De bovenkant wordt het occlusievlak, de labiale kant de lipsteun. Scan de wal op het model, in dezelfde stand als de kaakscan, en laad hem in stap *Opstelling* bij *Voorbeeld: oude prothese of beetwal*. Of open de gescande wal met zijn basisplaat en haal in stap *Scan & mesh* de weefselzijde eruit: de wal blijft dan als voorbeeld bewaard (laag *Voorbeeld*, in waskleur). ⚡ stelt de tanden daarna op de wal op. Het programma bepaalt zelf wat het voorbeeld is en zegt het in de melding: een beetwal, een oude prothese (dan wordt de opstelling overgenomen zoals in v81), of geen van beide (een beetplaat zonder wal, een kap over een steg). Dat laatste wordt niet gebruikt.
+
+- **Wal lezen** (`js/biterim.js`: `analyseRim`). Per millimeter langs de kamlijn: de bovenkant, de labiale/buccale en de linguale kant en het midden van de wal. Het occlusievlak is een robuust vlak door de vlakke bovenkant, ook als het zijdelings gekanteld is (de melding geeft de kanteling). Wat de wal plaatselijk hoger of lager is dan dat vlak, bijvoorbeeld een front die de tandarts korter maakte, telt ook mee (tot 1,5 mm). Een wal heeft een vlakke, glad verlopende bovenkant over minstens 25 mm aan elke kant van de middellijn; tanden hebben knobbels en tandzwikken.
+- **Opstellen op de wal** (`rimPlan`, `rimToothFit`). Front tot en met de hoektand: het labiale vlak op de labiale walrand en de snijrand op de bovenkant. Zijdelings: het tandcentrum op het midden van de wal; de knobbels volgen vanaf het vlak van de wal de compensatiecurve van het opstelconcept (Gysi, bovenkaak: 4 −0,4 / 5 −0,7 / 6 −1,0 / 7 −2 mm). Die curve loopt nu tot de tweede molaar, ook als die er niet staat: zonder 7-en kreeg de 6 anders de hele curve van 2 mm. Daarna de contacten zoals altijd (monoblock 0,05 mm), en de front nog een keer op de wal.
+- **Controle** meldt hoe ver de front van de labiale walrand staat, de snijranden van de bovenkant en de zijdelingse elementen van het midden van de wal.
+
+Getoetst op wallen op het model, waarvan de maten bekend zijn (mm; vlak = hoogte boven het boogvlak / zijdelingse helling / helling voor-achter):
+
+| Wal | Vlak gemeten | Vlak gemaakt | Front – walrand | Snijranden – bovenkant | Zijdelings – walmidden | Monoblock |
+|---|---|---|---|---|---|---|
+| C, bovenkaak, front 6 mm labiaal, 2° gekanteld | 10,97 / −0,035 / 0,098 | 10,97 / −0,035 / 0,098 | 0,00 | 0,00 | 0,02 | gesloten, 1 deel, 0 paren |
+| A, onderkaak, 1,6° gekanteld | 9,01 / −0,028 / 0,060 | 9,00 / −0,028 / 0,060 | 0,00 | 0,00 | 0,02 | gesloten, 1 deel, 0 paren |
+| Echte bovenkaak, wal volgens de regels | — | — | 0,00 | 0,00 | 0,01 | gesloten, 1 deel, 0 paren |
+| Echte bovenkaak, wal = omhulsel van de oude prothese | — | — | 0,00 | 0,01 | 0,04 | gesloten, 1 deel, 0 paren |
+
+**Plaatrand op een overhangende wand** (`js/trim.js`). Op de echte bovenkaak had de beetplaat **611 snijdende driehoekparen**, de beetplaat met wal 1.093. De omtrek ligt daar labiaal op een steile wand, en onder de rand buigt de wand onder een overhang terug naar binnen. Het uitsnijden gebeurt langs de insteekas: die strook onder de overhang lag dan binnen de lijn en kwam via een paar plekken van de wand mee. Het 'gat' tussen strook en plaat werd dichtgemaakt, en dat gaf een flap onder de plaatrand die door de wand stak. Facetten vlak bij de lijn die lager liggen dan de omtrek daar én onder ander uitgesneden oppervlak vallen, horen nu niet meer bij het plaatoppervlak; wat alleen via die facetten vastzat, valt ook weg. Dat gebeurt alleen als de uitsnede zo'n gat heeft, dus een schone uitsnede blijft precies gelijk. Een echte ondersnijding ligt boven de rand (de rand ligt in de omslagplooi) en blijft. Beetplaat 611 → 0 paren, beetplaat met wal 1.093 → 3, lepel 150 → 64 (daarna hersteld, zie hieronder). De 20 vaste gevallen veranderen niet.
+
+**Snijdende driehoeken herstellen** (`js/meshcheck.js`: `repairSelfIntersections`, in de worker). Na het samenvoegen bleven soms een paar snijdende driehoeken over. Die gaan er nu met een ring buren uit, en het gat wordt met de kleinste-oppervlak-triangulatie dichtgemaakt. Dat wordt alleen aanvaard als het werkstuk daarna gesloten en manifold is en uit evenveel delen bestaat. De melding zegt hoeveel paren er hersteld zijn en hoe ver de lap hooguit van het ontwerp ligt. Lepel aan de scanrand 32 → 0, kopieprothese 12 → 0, monoblock van de echte bovenkaak 4 → 0, lepel op de echte bovenkaak 64 → 0; de lap ligt daar hooguit 0,04–0,6 mm van het ontwerp. Ook een enkele niet-manifold rib gaat zo mee: de terugval (band) op de echte bovenkaak ging van 5 niet-manifold ribben en 246 paren naar 0 en 2 (lap tot 1,1 mm).
+
+Nog niet goed: op de echte bovenkaak zit aan de labiale plaatrand een opgekruld velletje slijmvlies van ± 1 mm in de scan. De beetplaat met wal houdt daar 3 snijdende paren over. Een monoblock op de weefselzijde van die beetplaat heeft er 1 niet-manifold rand en 480 paren.
+
+### Nieuw in 81: opstelling overnemen van de oude prothese (kopieprothese)
+
+Werkwijze: open de oude prothese en haal in stap *Scan & mesh* de weefselzijde eruit. De oude prothese blijft dan als voorbeeld bewaard (laag *Oude prothese*, doorschijnend) en ⚡ zet de nieuwe elementen op de plek van de oude. In stap *Opstelling* kan het ook met de hand (*Opstelling overnemen*). Daar kun je ook een oude prothese laden die in dezelfde stand als de scan staat.
+
+- **Passen** (`js/copysetup.js`). Eerst de hele opstelling als één geheel naar de kronen van de oude prothese (punt-naar-vlak-ICP op de zichtbare kroon, van grof naar fijn). Daarna elk element apart, in hoogte, boog en stand, maar niet langs de boog: de plek langs de boog volgt uit de contacten (v78). Anders sprong een premolaar soms naar de oude buurman (3 mm overlap aan de ene kant, 5 mm spleet aan de andere). Draaien ten opzichte van de beginstand kost iets en is begrensd op 15°: een ronde kroon bleef anders bij elke poging 10–19° verder draaien. Een element met weinig houvast (alleen basis, of sterk versleten) blijft staan zoals de opstelling als geheel; het wordt niet weggelaten.
+- **Daarna** dezelfde contacten als altijd (monoblock 0,05 mm, sockets 0,02 mm speling), met de middellijn waar de oude prothese die had.
+- De weefselzijde halen loopt nu in de worker: bij een oude prothese van 350.000 facetten blokkeerde dat de pagina 3,1 s.
+- Controle meldt hoe goed de nieuwe elementen op de oude kronen staan.
+
+Echte bovenkaak (Dental Wings-kopieprothese), hoogte van onze kroon ten opzichte van de oude (mediaan over de voetafdruk):
+
+| | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v80 (regels) | −1,1 | −1,4 | −0,9 | −0,3 | −1,9 | −2,0 | −0,4 | −0,2 | −0,9 | −1,3 | −1,5 | −1,4 | −1,3 |
+| v81 (overgenomen) | +0,2 | −0,2 | 0,0 | +0,1 | +0,2 | −0,9 | +0,5 | −0,1 | +0,2 | +0,4 | +0,1 | −1,0 | +0,1 |
+
+Snijrand 11/21: oude prothese z 10,7 / y 24,1, v80 10,5 / 26,1 (2 mm te ver labiaal), v81 10,6 / 23,7. De eerste molaren blijven ± 1 mm lager: de oude kiezen zijn vlak gesleten, de nieuwe hebben knobbels en fissuren. Gemiddeld staan de kronen 0,31 mm van de oude.
+
+### Nieuw in 80: occlusievlak op de juiste hoogte als de plooi niet gescand is, robuuste terugval en sockets op een echte scan
+
+Getoetst aan de kopieprothese (Dental Wings) die bij de echte bovenkaak hoort: de bovenkaak is de binnenkant van die prothese. In v79 stonden de elementen 3,5–3,8 mm te hoog.
+
+| Echte bovenkaak (z, mm) | Kopieprothese | v79 | v80 |
+|---|---|---|---|
+| Snijrand 11/21 | 10,7 | 14,5 | 10,5 |
+| Molaren links / rechts (hoogste knobbel) | 11,4 / 10,2 | 15,1 / 13,7 | 9,9 / 8,4 |
+| Occlusievlak volgens plooiregel (voor / achter, boven de kam) | — | 15,9 / 13,1 | 11,9 / 7,5 |
+
+- **Plooiregel** (`js/anatomy.js`: `occlusalPlaneRule`). De regel rekent vanaf de diepste plooi: BK 22 mm voor en 18 mm bij het tuber, OK 18 mm. Bij deze scan houdt de scan op bij de rand van de oude prothese: een opgekrulde rand 2,6–6,9 mm onder de kam, en de echte plooi zit dieper. De rand werd als plooi gelezen, dus kwam het occlusievlak 4 mm te hoog. Een plooi telt nu alleen als de wand erna minstens 2 mm stijgt én nog minstens 3 mm doorloopt, of als ze minstens 7 mm onder de kam ligt. Anders geldt: minstens zo diep als de scan en minstens de randdiepte van een functionele afdruk (BK 10 mm, OK 7 mm onder de kam; mediaan over de kaak). De opstellingstekst meldt het: *plooi niet gescand: 10 mm onder de kam aangenomen*. Bij een gescande plooi (de demokaken) verandert er niets.
+- **Losse eilandjes in het weefsel** (`js/mesh.js`: `dropTissueIslands`). Met de lagere opstelling stak een wortelstompje van 17 dieper in de kaak dan het weefselblok. Na het wegsnijden bleef het als los eilandje over: de monoblock telde 2 delen en viel terug op de band. Delen die (bijna) helemaal aan de weefselkant van de scan liggen, vallen nu weg. Een los element boven de basis blijft een fout die gemeld wordt.
+- **Diep weefselblok als iso-oppervlak.** De terugval (band) en de basis met sockets gebruikten een blok van 8 mm als normaal-offset. Dat sneed zichzelf op de echte bovenkaak 94.628 keer; als iso-oppervlak nog 208 keer, en het is sneller. De terugval gaf daar 11.507 niet-manifold randen, nu 5. **Sockets op de echte bovenkaak**, voor het eerst getest: basis gesloten, 1 deel, 0 snijdende paren; 14 losse elementen zonder overlap.
+
+### Nieuw in 79: prothesebasis zonder plooi in de omslagplooi, gaten in de scan netjes dicht
+
+De monoblock van de echte bovenkaak had **1.473 elkaar snijdende driehoekparen**. Ze kwamen uit de basisschil (1.172), niet uit het tandvlees of de elementen, en hadden twee oorzaken.
+
+- **Rand onderin een overhangende omslagplooi** (`js/shell.js`: `tiltRimFrame`). De scan houdt op de bodem van het vestibulum op en de wand erboven hangt over (ondersnijding). Langs de randnormaal (omhoog) bleef de afstand tot die wand klein, dus de bovenste randring kwam 6 mm hoog te liggen. De buitenkant (2,2 mm van de wand) liep er buitenlangs: een plooi langs het hele labiale front. Waar de dikte langs de randnormaal pas boven 1,3 × de wanddikte bereikt wordt, kantelt het randframe nu naar buiten (stappen van 7,5°, hooguit 75°, langs de rand gladgemaakt). De rand vult dan de bodem van de omslagplooi en sluit aan op de buitenkant langs de wand.
+- **Vullen voorbij de rand liep weg** (`js/isosheet.js`). Voorbij de rand van een open oppervlak wisselt de getekende afstand van teken (+d naast −d). Die cellen leken doorsneden, waardoor het vullen daarlangs eindeloos kon doorlopen. Een echte doorsneden cel heeft alle hoekwaarden binnen de celdiagonaal van het niveau (de afstand is 1-Lipschitz); de rest wordt nu overgeslagen.
+- **Gaten in de scan** (`js/mesh.js`: `minAreaTriangulation`). Bij het frenulum zat een smalle, gebogen spleet in de scan (4,7 × 0,7 mm, 2 mm diep). Het platgeslagen oorknippen gaf daar lange waaiers die door de wanden ernaast staken (108 paren in het pasvlak). Gaten tot 200 randpunten worden nu met de kleinste oppervlakte in 3D gevuld; zo'n spleet wordt dichtgeritst met korte driehoekjes.
+
+**Kamlengte bij een hangend tuber** (`js/anatomy.js`: `trimCrestEnds`). Na het verbeterde dichten van de gaatjes koos de echte bovenkaak ineens 12 elementen in plaats van 14. Links liep het tuber geleidelijk 2–3 mm op en daarna weer af. De regel 'meer dan 2 mm boven de mediane kamhoogte = niet meer op de kam' sneed het daardoor net wel of net niet af: 47,6 of 52,3 mm beschikbare kamlengte, dus zonder of met 7-en, afhankelijk van een paar gedichte gaatjes. In de bovenkaak telt omhoog nu pas als afwijking bij een sprong (meer dan 1,2 mm ten opzichte van het vorige profiel, bijvoorbeeld wang of tong) of ver erboven (meer dan 5 mm). In de onderkaak blijft de oplopende retromolaire pad het einde van de kam.
+
+**Tandvlees als één gesloten lichaam** (`js/gingiva.js`, `js/mesh.js`: `largestComponent`). Bij die opstelling gaf het anatomische tandvlees bij de dunne plooi van het frenulum een los vlekje van 12 facetten en 6 omgekeerde facetten. Het samenvoegen weigerde het tandvlees, waardoor de prothese terugviel op de band: 7.284 niet-manifold randen en 161.557 snijdende paren. Nu blijft alleen het grootste deel over en wordt de oriëntatie gelijkgetrokken.
+
+| Echte bovenkaak | v78 | v79 |
+|---|---|---|
+| Basisschil: snijdende driehoekparen | 1.172 | 0 |
+| Monoblock: snijdende driehoekparen | 1.473 | 64, allemaal in een dunne plooi van de scan zelf (de scan heeft er 81; Controle telt ze bij de scan) |
+| Opstelling | 14 elementen, 98 % (bij kleine scanverschillen 12) | 14 elementen, 99 %, stabiel |
+
+### Nieuw in 78: contactpunten op de echte kronen
+
+De elementen werden langs de boog op hun mesiodistale breedte gezet. Met de echte kroonvorm op een gebogen boog gaf dat **spleten tot 1 mm** in het front (hoektand–premolaar) en **indringing tot 1 mm** tussen premolaren en molaren (15↔16). Losse elementen pasten dan niet zonder slijpen in de sockets.
+
+- Voor alle tandvormen (`js/arrange.js`: `crownDistance`, `contactPack`): per paar wordt de werkelijke kleinste afstand tussen de kronen gemeten (getekend: negatief = indringing) en schuift het element, met alles distaal ervan, langs de boog tot die klopt. Vanaf de middellijn naar buiten; het middelste paar schuift symmetrisch.
+- **Monoblock**: 0,05 mm in elkaar (na het samenvoegen een kleine contactvlakte, geen spleet en geen puntcontact). **Losse tanden in sockets**: 0,02 mm speling, zodat ze zonder slijpen naast elkaar in de basis passen.
+- Elk element houdt daarbij zijn afstand tot de kam (`restoreCrestOffsets`); anders kwam de eerste premolaar in de overgang naar de hoektand terecht (2,6 mm buccaal, statiekwaarschuwing).
+- Ook na het verslepen van één element en in de tegenkaak.
+- **Over een steg** worden de elementen ingekort waar de steg zit, bij de echte onderkaak tot halverwege de kroon van de snijtanden. Daar zat juist het dichtste punt, dus na het inkorten stonden 31/41 open (0,07 mm bij sockets). Bij het maken van de basis wordt daarom opnieuw aangesloten op het deel van de kroon dat overblijft (`contactMasks`): punten meer dan 0,03 mm in de uitsparing tellen niet mee. Een punt dat blijft en in de buurman steekt, steekt ook in de ingekorte buurman; indringing wordt dus exact gemeten. Nu 0,02 mm, zonder dat de ingekorte elementen elkaar ergens raken.
+- **Elementen.stl bij een monoblock** is nu één gesloten tandboog: eerst de elementen samenvoegen, dan één keer de steg eruit. Dat is precies het tanddeel van de monoblock (1 deel, geen snijdende driehoeken), in plaats van twaalf schillen die elkaar snijden (85–535 paren). *Losse elementen per FDI* blijven los.
+- **Tandmaat**: na het aansluiten werd de rij 1,5–2,7 mm per kant korter dan de ruimte tot het tuber/de pad. Een tweede ronde kiest de maat die precies tot daar reikt (echte bovenkaak 93 → 98 % met 7-en, demobovenkaak 89 → 92 %).
+
+| Echte bovenkaak | v77 | v78 |
+|---|---|---|
+| Grootste indringing tussen buren | 1,13 mm (14↔15) | 0,05 mm |
+| Grootste spleet tussen buren | 1,01 mm (23↔24) | geen |
+| Losse elementen (sockets): snijdende driehoeken tussen buren | 85 | 0 |
+
+### Nieuw in 77: natuurlijke palatinale vorm, gladde kap ook in de prothese, lepelrand zonder snijdende driehoeken
+
+**Palatinaal en linguaal zoals een kopie-prothese** (`js/gingiva.js`): onder de hals liep het tandvlees palatinaal als een 'rok' tot 4,2 mm breed door en daalde dan loodrecht naar het verhemelte — een dikke wal met een rechte binnenwand (bij de premolaren tot 10 mm dik). Nu daalt het tandvlees direct onder de palatinale hals naar de basis (rok hooguit 1,4 mm) en loopt de basis als een gelijkmatige laag van ± 2,5 mm het verhemelte in; in doorsnede valt het nu vrijwel samen met de kopie-prothese van het voorbeeld. Meer tongruimte; de prothesen worden 4–8 % lichter.
+
+**Overkappingsprothese over een steg**: de gladde, afgeronde kap (v75) nu ook in de prothese zelf. Daar zat nog de prismakap met een verticale wand vol streepjes linguaal achter het front.
+
+**Plaatranden zonder snijdende driehoeken**
+- Automatische omtrek: eerst gelijkmatig herbemonsteren (rond pad en tuber lagen de punten 3–10 mm uit elkaar, zodat het gladstrijken daar niets deed: een scherpe V), en bolle punten minstens 3,5 mm rond (`roundTips`); holle uitsparingen (frenula) blijven.
+- Schaal (`js/shell.js`): de randnormaal wordt over 6 mm gladgemaakt in plaats van 2,5 mm; op de steile pad draaide hij zo snel dat de afgeronde randringen door de buitenkant staken. Terugleggen op de afstand gaat vanaf het eigen scanpunt (geen punten meer die in een holle plooi over elkaar schuiven).
+
+| Snijdende driehoekparen | v76 | v77 |
+|---|---|---|
+| Lepel over de steg (A, B2, B3) | 165 · 161 · 180 | 0 · 0 · 0 |
+| Lepel zonder steg, demo onderkaak | 114 · 107 | 0 · 0 |
+| Lepel langs de scanrand | 158 | 32 |
+| Beetplaat met handvat | 91 | 0 |
+| Prothesen (monoblock) | 0–2 | 0–2 |
+
 ### Nieuw in 76: opstelling in verhouding met de kaak, en niet meer bevriezen
 
 Gemeld: *"De elementen moeten in verhouding staan met de kaak en de situatie. Stl file lukte niet en de scan bevroor."*
@@ -467,6 +688,8 @@ css/                        opmaak
 js/main.js                  CAD-interface
 js/orders.js, orders-ui.js  orderoverzicht (rekenwerk / interface)
 js/intaglio.js              weefselzijde uit gesloten product
+js/copysetup.js             opstelling overnemen van een oude prothese (kopieprothese, ICP op de kronen)
+js/biterim.js               beetwal lezen (occlusievlak, walranden, wal of tanden) en opstellen op de wal
 js/sculpt.js                penselen (vrij bewerken)
 js/anatomy.js               plooi, frenula, omtrek, weefselzones, scan richting ideaal
 js/shell.js, mesh.js, csg.js, construct.js, contour.js, analysis.js, setup.js, teeth.js
@@ -480,6 +703,8 @@ js/isofield.js              iso-oppervlak van een veld (surface nets, altijd ges
 js/capsmooth.js             gladde, afgeronde kap over de steg (veld)
 js/library.js, off.js, aes.js  tandenbibliotheek importeren (exocad .eoff + ToothBow, ZIP/AES), op het apparaat bewaren
 js/arrange.js               rij: boog, langs de boog schuiven, aansluiten, morphen, draaien
+js/sockets.js               sockets basaal aanpassen aan de kam, ruimte boven de kam (v85–v86)
+js/label.js                 projectcode graveren: enkellijnsletters, stempel, plek in verhemelte of linguaal (v87)
 js/setup-tools.js           opstelgereedschap: selectie, slepen, BK+OK, contact, articulator, inslijpen (UI)
 js/contacts.js              getekende afstanden en contactkleuren
 js/articulator.js           virtuele articulator (protrusie, laterotrusie, openen)

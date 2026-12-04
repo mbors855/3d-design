@@ -6,12 +6,14 @@ import { anatomicTooth } from './crowns.js';
 import { libraryTooth, hasTooth } from './library.js';
 
 export const CONCEPTS = {
-  gysi: { label: 'Gysi', spee: 2.0, wilson: 10, labial: 10, cusp: 1.0, lingualShift: 0 },
-  gerber: { label: 'Gerber', spee: 1.5, wilson: 6, labial: 8, cusp: 0.85, lingualShift: 0.6 },
-  lingual: { label: 'Lingualiseerd', spee: 1.5, wilson: 5, labial: 8, cusp: 0.8, lingualShift: 0.8 },
-  monoplane: { label: 'Monoplane', spee: 0, wilson: 0, labial: 6, cusp: 0, lingualShift: 0 },
-  custom: { label: 'Individueel', spee: 1.0, wilson: 5, labial: 8, cusp: 0.8, lingualShift: 0 },
+  gysi: { label: 'Gysi', spee: 2.0, wilson: 10, labial: 10, cusp: 1.0, lingualShift: 0, overbite: 1.0, overjet: 2.0 },
+  gerber: { label: 'Gerber', spee: 1.5, wilson: 6, labial: 8, cusp: 0.85, lingualShift: 0.6, overbite: 1.0, overjet: 2.0 },
+  lingual: { label: 'Lingualiseerd', spee: 1.5, wilson: 5, labial: 8, cusp: 0.8, lingualShift: 0.8, overbite: 1.0, overjet: 2.0 },
+  monoplane: { label: 'Monoplane', spee: 0, wilson: 0, labial: 6, cusp: 0, lingualShift: 0, overbite: 0, overjet: 2.0 },
+  custom: { label: 'Individueel', spee: 1.0, wilson: 5, labial: 8, cusp: 0.8, lingualShift: 0, overbite: 1.0, overjet: 2.0 },
 };
+// v84: front bij een volledige prothese: overbeet en overjet 1–2 mm en geen contact in centrische occlusie (vlakke
+// incisale geleiding, de bovenprothese wordt niet losgeduwd); bij vlakke (monoplane) elementen geen overbeet.
 
 // Boogframe. Rechtshandige conventie: Y (anterior) × N (occlusaal) wijst bij de bovenkaak naar patiënt-rechts,
 // bij de onderkaak naar patiënt-links. Zo volgt de zijde uit de anatomie, niet uit welk punt R of L heet.
@@ -53,7 +55,8 @@ export function frameBuccal(frame, x, y, tangent2) {
 
 export function placeTeeth(ids, frame, opts, scanMesh = null) {
   const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity } = opts;
-  // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte) → mm.
+  // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte,
+  // v82: plek [x, y] in het boogvlak — voor een occlusievlak uit de beetwal, dat ook zijdelings kan kantelen) → mm.
   const planeAt = typeof occlusalHeight === 'function' ? occlusalHeight : () => occlusalHeight;
   const c = { ...CONCEPTS[concept], ...(concept === 'custom' && custom ? custom : {}) };
   // externe bibliotheek: alleen elementen die de set heeft; breedtes langs de boog uit de echte kronen
@@ -62,7 +65,7 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
   const widthCache = new Map(), widthOf = libWidth ? (id => { if (!widthCache.has(id)) widthCache.set(id, libWidth(id)); return widthCache.get(id); }) : null;
   const layout = layoutArch(ids, { jaw: frame.jaw, width: frame.width, depth: frame.depth, form, scale, arch, widthOf, gap: librarySet ? 0 : 0.15 });
   const maxD = Math.max(1, ...layout.map(t => t.distance));
-  const canineD = layout.find(t => toothType(t.fdi) === 3)?.distance ?? maxD * 0.35;
+  // (v84: de compensatiecurve hangt per element af van het type, zie hieronder; niet meer van de afstand tot de hoektand)
   const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
   const N = new THREE.Vector3(...frame.N);
   const upperSign = frame.jaw === 'upper' ? -1 : 1;
@@ -76,9 +79,15 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale, rootLength: 1, mirror }) : null;
     const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, scale);
     const id = ideal?.[item.fdi];
-    // Hoogte langs N: occlusaal vlak + curve van Spee.
-    const f = item.distance > canineD ? ((item.distance - canineD) / Math.max(1, maxD - canineD)) ** 2 : 0;
-    const shift = id ? 0 : upperSign * c.spee * f, plane = planeAt(item.distance, maxD) + (id ? id.level : 0);
+    // Hoogte langs N: occlusaal vlak + compensatiecurve.
+    // v84: volgens het boekje (Gysi; Heartwell): premolaren en de mesiale knobbels van de eerste molaar op het
+    // occlusievlak; de curve begint bij de eerste molaar: de distale knobbels van 6 en 7 ~0,5 mm van het vlak (kroon
+    // 3°/mm Spee gekanteld: in de bovenkaak naar distaal, in de onderkaak naar mesiaal, zoals natuurlijke molaren), en
+    // de 7 bovendien Spee/2 (Gysi 1 mm) van het vlak. Eerst liep de curve kwadratisch vanaf de hoektand (bovenkaak
+    // 4 −0,4 / 5 −0,7 / 6 −1,0 / 7 −2 mm): de premolaren en de 6 raakten het vlak niet, en de onderkaak sloot 1,7 mm
+    // voorbij het vlak.
+    const spTip = !id && type >= 6 ? (frame.jaw === 'upper' ? -3 : 3) * c.spee : 0;
+    const shift = id ? 0 : upperSign * (type === 7 ? c.spee / 2 : 0), plane = planeAt(item.distance, maxD, item.position) + (id ? id.level : 0);
     const lingual = posterior && frame.jaw === 'upper' ? -c.lingualShift : 0;
     // Wortellengte: tot halverwege de basis, gemeten met een straal naar de scan.
     let root = 4;
@@ -109,10 +118,13 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt * Math.PI / 180));
     // angulatie (tip) uit de bibliotheek: + = kroon naar mesiaal; rotatie om lokale z kantelt y naar −x
     if (id) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -(mirror ? -1 : 1) * id.tip * Math.PI / 180));
-    // exacte hoogte: hoogste kroonpunt langs N op het occlusievlak (na kanteling)
-    let top = -Infinity; const tv = new THREE.Vector3(), st = Math.max(3, Math.floor(tooth.soup.length / 3 / 2000) * 3);
-    for (let i = 0; i < tooth.soup.length; i += st) { tv.set(tooth.soup[i], tooth.soup[i + 1], tooth.soup[i + 2]).applyQuaternion(q); top = Math.max(top, tv.dot(N)); }
-    const position = new THREE.Vector3(...P).addScaledVector(N, plane + shift - top).addScaledVector(zAxis, lingual);
+    else if (spTip) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -(mirror ? -1 : 1) * spTip * Math.PI / 180));
+    // exacte hoogte: hoogste kroonpunt langs N op het occlusievlak (na kanteling); bij de gekantelde molaren de mesiale
+    // knobbels (in de onderkaak staan de distale dan hoger: de curve van Spee)
+    let top = -Infinity, topMes = -Infinity; const tv = new THREE.Vector3(), st = Math.max(3, Math.floor(tooth.soup.length / 3 / 2000) * 3);
+    for (let i = 0; i < tooth.soup.length; i += st) { tv.set(tooth.soup[i], tooth.soup[i + 1], tooth.soup[i + 2]).applyQuaternion(q); const h = tv.dot(N); top = Math.max(top, h); if (tv.dot(mesialW) > 0) topMes = Math.max(topMes, h); }
+    const ref = spTip && Number.isFinite(topMes) ? topMes : top;
+    const position = new THREE.Vector3(...P).addScaledVector(N, plane + shift - ref).addScaledVector(zAxis, lingual);
     const mesial = mesialW;
     return { fdi: item.fdi, soup: tooth.soup, mesh: tooth.mesh ?? null, position, quaternion: q, dims, root, mesial, buccal: zAxis.clone(), planeHeight: plane, arch2d: item.position, distance: item.distance };
   });

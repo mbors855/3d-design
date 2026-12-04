@@ -1,6 +1,8 @@
 // v73: end-to-end in Chrome (Playwright): STL openen, instellingen zetten, ⚡ Alles automatisch, resultaat meten.
 //   node tests/browser/make-cases.mjs            (maakt de testscans met steg in tests/browser/out/cases)
 //   node tests/browser/e2e.mjs [cases.json] [uitvoermap]     ONLY=<regex> om een deel te draaien, WARN=1 voor waarschuwingen
+//   per geval: file (scan), copyFile (v82: oude prothese of beetwal als voorbeeld), antFile (v83: antagonist), pre/settings,
+//   evalBefore/evalAfter
 // Geen webserver nodig: de testbrowser krijgt de bestanden van de repo rechtstreeks van schijf (http://ddcad.test/).
 // Per geval: gesloten / niet-manifold / losse delen / zelfdoorsnijdingen van elk werkstuk, de meldingen, een schermafdruk
 // en de ontwerpen als float32-soup (voor eigen metingen).
@@ -31,6 +33,7 @@ for (const c of cases) {
   });
   const page = await ctx.newPage();
   // v76: lange blokkades van de pagina meten (bevriezen op een telefoon); THROTTLE=4 ≈ middenklasse telefoon
+  if (process.env.UILANG) await page.addInitScript(l => { try { localStorage.setItem('ddcad.lang', l); } catch {} }, process.env.UILANG); // taal van de pagina (controle op vertalingen)
   await page.addInitScript(() => { window.__long = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {} });
   if (process.env.THROTTLE) { const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }); }
   const errors = [];
@@ -50,6 +53,11 @@ for (const c of cases) {
   else await page.click('#demoBtn');
   await page.waitForFunction(() => window.ddcad.S.scan && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 });
   for (const [id, v] of Object.entries(c.settings || {})) await set(id, v);
+  // v82: voorbeeld (oude prothese of beetwal) in dezelfde stand als de scan
+  if (c.copyFile) { await page.setInputFiles('#fileCopySource', path.resolve(here, c.copyFile)); await page.waitForTimeout(300); await page.waitForFunction(() => window.ddcad.S.copySource && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 }); }
+  // v83: antagonist (bijv. het model van de tegenkaak, in occlusie)
+  if (c.antFile) { await page.setInputFiles('#fileAntagonist', path.resolve(here, c.antFile)); await page.waitForTimeout(300); await page.waitForFunction(() => window.ddcad.S.antagonist && document.getElementById('busy').classList.contains('hide'), null, { timeout: 120000 }); }
+  if (c.evalBefore) await page.evaluate(new Function(`return (async () => { ${c.evalBefore} })();`));
   if (c.partMode) await page.evaluate(m => window.ddcad.setPartMode(0, m), c.partMode);
   await page.evaluate(async () => { document.getElementById('autoAll').click(); await new Promise(r => setTimeout(r, 300)); while (window.ddcad.S.autoRunning) await new Promise(r => setTimeout(r, 250)); });
   // extra stappen (bv. instelling wijzigen en opnieuw bouwen)
@@ -61,7 +69,12 @@ for (const c of cases) {
   // kost in de pagina zelf seconden en telde eerst mee)
   const appLongs = await page.evaluate(() => (window.__long || []).slice().sort((a, b) => b - a));
   if (prof) { const { profile } = await prof.send('Profiler.stop'); writeFileSync(`${outdir}/${c.name}.cpuprofile`, JSON.stringify(profile)); }
-  if (c.evalAfter) { const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`)); console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r)); }
+  if (c.evalAfter) {
+    const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`));
+    // r.__files = { naam: base64 van een Float32Array } → naar de uitvoermap (tussenresultaten buiten de app bekijken)
+    if (r && typeof r === 'object' && r.__files) { for (const [k, b] of Object.entries(r.__files)) writeFileSync(`${outdir}/${c.name}__${k}.f32`, Buffer.from(b, 'base64')); delete r.__files; }
+    console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r));
+  }
   const res = await page.evaluate(async () => {
     const { weld, quality } = await import('./js/mesh.js'); const { selfIntersections } = await import('./js/meshcheck.js');
     const S = window.ddcad.S, out = { plates: {} };
@@ -94,8 +107,11 @@ for (const c of cases) {
   const r = res.result[c.work === 'beetplaat' ? 'beet' : c.work === 'lepel' ? 'lepel' : 'basis'];
   console.log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
   if (res.parts.length) console.log('  onderdelen:', JSON.stringify(res.parts));
+  if (process.env.DUMP) { const d = await page.evaluate(() => window.__teethDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__teeth.json`, JSON.stringify(d)); }
+  if (process.env.DUMP) { const d = await page.evaluate(() => window.__oppDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__opp.json`, JSON.stringify(d)); }
+  { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) console.log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
   if (errors.length) console.log('  FOUTEN:', errors.slice(0, 5).join(' || '));
-  if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.slice(0, 8).join(' || ').slice(0, 1500));
+  if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.filter(w => !process.env.WARN_GREP || w.includes(process.env.WARN_GREP)).slice(0, +(process.env.WARN_N ?? 8)).join(' || ').slice(0, +(process.env.WARN_LEN ?? 1500)));
   await ctx.close();
 }
 writeFileSync(`${outdir}/summary.json`, JSON.stringify(summary, null, 1));
