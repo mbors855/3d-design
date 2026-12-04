@@ -18,6 +18,24 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 85: losse elementen in sockets basaal aangepast aan de kam (pasvlak zonder gaten), ruimte boven de kam
+
+- **Sockets gingen door de basis heen** (`js/sockets.js`). De sockets werden uitgesneden met de hele elementen, wortelstift en al. Die stiften staken 1–3 mm in de kaak (de wortellengte wordt bij het opstellen geschat en de elementen schuiven daarna nog), dus elke socket ging dwars door de basis: onder elk element een gat in het pasvlak, en de losse elementen staken door het pasvlak in het slijmvlies. Een monoblock had dat niet (daar snijdt het weefselblok alles onder het pasvlak weg), dus het viel alleen op aan het pasvlakgetal van de basis.
+- Nu wordt elk element **basaal aangepast aan de kam**, zoals *Under teeth min. thickness* bij exocad: wat dichter dan socketspeling + bodem bij het pasvlak komt, gaat eraf, langs een vlak dat de kam op die afstand volgt (hoogteveld van de scan onder het element, uitgezet met een bol; op een steile helling, zoals het tuber, nog eens met een grotere straal tot de bodem klopt). Onder elke socket blijft zo overal minstens de ingestelde bodem (nieuw veld *Bodem onder de elementen*, standaard 1,0 mm), het element staat met zijn onderkant op de bodem van de socket, en het pasvlak is dicht. De Elementen-STL bij sockets zijn de aangepaste elementen. Alleen tegen het pasvlak: buiten de omtrek staan in de scan ook lip en wang, en die kwamen bij een hoektand tot 2 mm boven de kam.
+- **Ruimte boven de kam** (resultaat en *Controle*). Steekt een kroon boven de tandvleesrand in het slijmvlies (monoblock: daar snijdt het weefselblok hem af), of wordt hij bij sockets boven de tandvleesrand korter, dan staat er welk element en tot hoe ver boven de hals. Daaronder is basaal inkorten gewoon, zoals in het lab. Dat laat zien wat eerst onzichtbaar bleef: op de echte bovenkaak staat de 27 op het tuber (kroon tot 3,3 mm boven de hals in het slijmvlies; met wal of kopieprothese 2,8 mm), en op de demo-onderkaak staan de hoektanden te laag (33/43: 2,1 mm in het slijmvlies; met sockets tot 3,0 mm korter, de zijdelingse elementen 1,5–2,0 mm).
+
+Getoetst (pasvlak van de basis binnen 0,05 mm van de scan, 99e percentiel; bodem = dunste basis tussen socket en pasvlak):
+
+| Geval | Eerst | Nu | Bodem | Ingekort tot |
+|---|---|---|---|---|
+| Demo onderkaak | 82,3 %, 2,2 mm | 100 %, 0,000 mm | 1,01 mm | 5,3 mm |
+| Demo bovenkaak | 96,8 %, 1,0 mm | 100 %, 0,000 mm | 1,02 mm | 2,2 mm |
+| A_prothese_sockets (steg) | 86,9 %, 2,1 mm | 99,9 %, 0,000 mm | 1,01 mm | 5,2 mm |
+| A_prothese_sockets_zonder | 81,7 %, 2,2 mm | 100 %, 0,000 mm | 1,01 mm | 5,2 mm |
+| V_vb_sockets (echte bovenkaak) | 93,7 %, 1,5 mm | 99,9 %, 0,000 mm | 1,00 mm | 4,8 mm |
+
+Basis 5–9 % meer volume, elementen 8–21 % minder; alles gesloten, 1 deel (elementen 12 of 14 losse delen), 0 overlap. Alle andere producten van de vaste gevallen zijn ongewijzigd (zelfde facetten en volume). *V_binnenkant_wal* gaf nu twee keer een monoblock met 0 niet-manifold randen en 456 snijdende paren (het anatomische tandvlees sluit nu); dat geval wisselt tussen runs (v84: 674–893 paren, 1–3 randen) en blijft op de lijst.
+
 ### Nieuw in 84: front zonder contact in centrische occlusie, compensatiecurve volgens het boekje, anatomische kronen niet meer gespiegeld
 
 - **Front zonder contact** (`js/arrange.js`: `frontRelation`; `js/setup-tools.js`: `occludeJaws`). Bij een volledige prothese hoort de front in centrische occlusie niet te raken: een onderfront die tegen de bovenfront drukt, duwt de bovenprothese los, en een steile incisale geleiding haalt de zijdelingse elementen bij het vooruitschuiven uit contact. Tot nu toe sloot elk element van de front op de andere kaak, zoals de zijdelingse elementen: overbeet 2,2–2,5 mm, de onderhoektand 1 mm eerder op de hoektand van boven, en dus contact. Nu sluiten alleen de zijdelingse elementen (twee keer, met de contacten opnieuw gelegd), en krijgt de front van de kaak die sluit een vaste overbeet en overjet: eerst de overjet (labiaal vlak tot labiaal vlak bij de snijranden, alleen bij de snijtanden: de hoektand houdt zijn plek op de boog), dan de overbeet (snijrand tot snijrand), met minstens 0,3 mm speling tot de andere kaak. Is er te weinig speling, dan eerst minder overbeet (een vlakkere incisale geleiding is bij een volledige prothese beter) en pas daarna meer overjet (die bepaalt de lipsteun).

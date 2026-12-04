@@ -1715,4 +1715,57 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
     }
   }
 });
+// ---------- v85: losse elementen in sockets basaal aangepast aan de kam ----------
+{
+  // kam als open oppervlak (hoogteveld z = h(x, y)), element als gesloten cilinder (hals op z = c, as langs a)
+  const ridgeSheet = (h, { x0 = -12, x1 = 12, y0 = -12, y1 = 12, step = 0.4 } = {}) => {
+    const out = [], P = (x, y) => [x, y, h(x, y)];
+    for (let x = x0; x < x1 - 1e-9; x += step) for (let y = y0; y < y1 - 1e-9; y += step) { const a = P(x, y), b = P(x + step, y), c = P(x + step, y + step), d = P(x, y + step); out.push(...a, ...b, ...c, ...a, ...c, ...d); }
+    return Float32Array.from(out);
+  };
+  const cylinder = (cx, cy, z0, z1, r, n = 48, rings = 24) => {
+    const out = [], ring = (z) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos(2 * Math.PI * i / n), cy + r * Math.sin(2 * Math.PI * i / n), z]);
+    const zs = Array.from({ length: rings + 1 }, (_, k) => z0 + (z1 - z0) * k / rings), R = zs.map(ring);
+    for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = R[k][i], b = R[k][j], c = R[k + 1][j], d = R[k + 1][i]; out.push(...a, ...b, ...c, ...a, ...c, ...d); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; out.push(cx, cy, z1, ...R[rings][i], ...R[rings][j]); out.push(cx, cy, z0, ...R[0][j], ...R[0][i]); }
+    return Float32Array.from(out);
+  };
+  const ridge = (x, y) => 2 - x * x / 10; // kam langs y, top op z = 2
+  await test('v85 sockets: element basaal aangepast aan de kam — overal ≥ bodem boven de scan, gesloten, één deel; kroon korter gemeld', async () => {
+    const { trimToFloor } = await import(J + 'sockets.js'), { loadManifold } = await import(J + 'csg.js'), { TriBVH } = await import(J + 'bvh.js');
+    await loadManifold();
+    const surface = ridgeSheet(ridge), bvh = new TriBVH(surface);
+    for (const F of [{ O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1] }, { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1] }]) { // rechts- en linkshandig frame
+      // wortelstift tot 3 mm in de kam (z −1), hals op z = 2,5 (0,5 mm boven de kam: met 1 mm bodem wordt ook de kroon korter)
+      const teeth = [{ fdi: 46, soup: cylinder(0, 0, -1, 9, 3), cervix: { c: [0, 0, 2.5], a: [0, 0, 1] } }, { fdi: 44, soup: cylinder(0, 8, 4, 12, 3), cervix: { c: [0, 8, 5], a: [0, 0, 1] } }];
+      const r = await trimToFloor(teeth, surface, F, { gap: 0, floor: 1 });
+      assert.equal(r.cut, 1, 'alleen het element dat te diep staat');
+      assert.equal(r.teeth[1].soup, teeth[1].soup, 'het element hoog boven de kam blijft zoals het was');
+      const q0 = quality(weld(teeth[0].soup, 1e-6)), q = quality(weld(r.teeth[0].soup, 1e-6));
+      assert.ok(q.open === 0 && q.nonManifold === 0 && q.components === 1, `ingekort element gesloten en één deel (${JSON.stringify(q)})`);
+      assert.ok(q.volume < q0.volume - 20 && q.volume > q0.volume * 0.5, `volume ${q0.volume.toFixed(0)} → ${q.volume.toFixed(0)}`);
+      let dmin = Infinity; const t = r.teeth[0].soup; for (let i = 0; i < t.length; i += 3) dmin = Math.min(dmin, bvh.closest(t[i], t[i + 1], t[i + 2], 5));
+      assert.ok(dmin >= 0.98 && dmin < 1.2, `kleinste afstand tot de scan ${dmin.toFixed(3)} mm (bodem 1 mm)`);
+      assert.ok(Math.abs(r.thinnest.d - dmin) < 0.02 && r.thinnest.fdi === 46, `gemelde bodem ${r.thinnest.d.toFixed(3)}`);
+      // onderkant volgt de kam: midden (boven de top, z 2) ligt hoger dan aan de zijkant (x = ±2,8: kam 1,2)
+      const tb = new TriBVH(t), under = (x, y) => -10 + tb.ray(x, y, -10, 0, 0, 1);
+      const zMid = under(0, 0), zSide = Math.min(under(2.8, 0), under(-2.8, 0));
+      assert.ok(zMid > 2.9 && zMid < 3.2 && zSide < zMid - 0.4, `onderkant volgt de kam: midden ${zMid.toFixed(2)}, zijkant ${zSide.toFixed(2)}`);
+      assert.ok(r.crown.length === 1 && r.crown[0].fdi === 46 && r.crown[0].d > 0.4 && r.crown[0].d < 0.8, `kroon korter gemeld: ${JSON.stringify(r.crown)}`);
+      assert.ok(r.deepest > 3.8 && r.deepest < 4.4, `tot ${r.deepest.toFixed(2)} mm ingekort (wortel tot z −1, bodem tot z 3,05)`);
+    }
+  });
+  await test('v85 sockets: geen scan onder het element (buiten de omtrek) → niet ingekort; meten zonder inkorten (monoblock)', async () => {
+    const { trimToFloor, crownClearance } = await import(J + 'sockets.js'), { loadManifold } = await import(J + 'csg.js');
+    await loadManifold();
+    const surface = ridgeSheet(ridge, { x0: -12, x1: 12, y0: -12, y1: 0 }); // alleen y < 0
+    const F = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1] };
+    const far = { fdi: 11, soup: cylinder(0, 6, -1, 9, 3), cervix: { c: [0, 6, 2.5], a: [0, 0, 1] } };
+    const r = await trimToFloor([far], surface, F, { floor: 1 });
+    assert.equal(r.cut, 0); assert.equal(r.teeth[0].soup, far.soup);
+    const near = { fdi: 46, soup: cylinder(0, -6, -1, 9, 3), cervix: { c: [0, -6, 2.5], a: [0, 0, 1] } };
+    const c = await crownClearance([near, far], surface, F, { floor: 1 });
+    assert.ok(c.length === 1 && c[0].fdi === 46 && c[0].d > 0.4 && c[0].d < 0.8, `alleen 46 te laag: ${JSON.stringify(c)}`);
+  });
+}
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

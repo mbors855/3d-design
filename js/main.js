@@ -15,6 +15,7 @@ import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearCont
 import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
+import { trimToFloor, crownClearance } from './sockets.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
 import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
@@ -1488,6 +1489,8 @@ $('exportSetup').onclick = () => {
   download(JSON.stringify({ software: 'Digital Denture CAD ' + VERSION, type: '3D_SETUP', concept: $('concept').value, archForm: $('archForm').value, jaw: jaw(), frame: S.frame, teeth: S.teeth.map(t => ({ fdi: t.userData.fdi, matrix: t.matrixWorld.toArray(), dims: t.userData.dims })) }, null, 2), `opstelling_${safe($('caseName').value)}.json`, 'application/json');
 };
 function freshSoup(t) { if (t.userData.soupDirty || !t.userData.soup) { t.userData.soup = geometrySoup(t.geometry); t.userData.soupDirty = false; } return t.userData.soup; }
+// v85: halsmidden en lange as per element (wereld), voor het inkorten en de ruimte boven de kam
+function withCervix(teeth) { return teeth.map((t, i) => { const e = S.teeth[i].matrixWorld.elements, l = Math.hypot(e[4], e[5], e[6]) || 1; return { ...t, cervix: { c: [e[12], e[13], e[14]], a: [e[4] / l, e[5] / l, e[6] / l] } }; }); }
 function teethWorldSoups(list = S.teeth) { tools?.centric(); return list.map(t => { freshSoup(t); t.updateMatrixWorld(); return { fdi: t.userData.fdi, soup: applyMatrixToSoup(t.userData.soup, t.matrixWorld.elements) }; }); }
 
 // ---------- prothesebasis ----------
@@ -1644,7 +1647,14 @@ async function buildBasis() {
     if (!res.clipped) clipWarn();
     const siFix = await cleanIntersections(res.m), mono = siFix.soup;
     S.plates.monoblock = { soup: mono, name: 'Monoblock prothese', file: `MONOBLOCK_${safe($('caseName').value)}${partSuffix()}.stl` };
-    delete S.plates.basis;
+    delete S.plates.basis; S.socketFloor = null;
+    // v85: steekt een kroon boven de tandvleesrand in het slijmvlies, dan snijdt het weefselblok hem daar af: de kroon
+    // wordt zichtbaar korter (bv. een 7 op het tuber). Daaronder (onder de rand van het tandvlees) is dat gewoon basaal
+    // aanpassen, zoals in het lab.
+    const over = num('gingivaOver') || 0;
+    if (teeth.length && S.frame) await tick('Ruimte boven de kam meten…');
+    S.crownClear = teeth.length && S.frame ? { over, mono: true, crown: (await crownClearance(withCervix(teeth), surface, S.frame, { gap, floor: 0, pause: () => tick() })).filter(c => c.d > over + 0.05) } : null;
+    if (S.crownClear?.crown.length) notes.push(`<span class="warn">kroon in het slijmvlies bij ${S.crownClear.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ')}: tot zo ver boven de hals (tandvleesrand ${fmt(over, 1)} mm) wordt de kroon afgesneden; zet het occlusievlak daar hoger of kies een kleiner element</span>`);
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
     // weergave: basis (zonder tanden) in gingivakleur, tanden apart in tandkleur — geen samenvallende vlakken
     await tick('Weergave voorbereiden…');
@@ -1659,11 +1669,20 @@ async function buildBasis() {
     if (teeth.length > 1) try { await tick('Tandboog samenvoegen…'); archSoup = await unionSubtract(teeth.map(t => t.soup), pb ? [pb.relief] : []); } catch (e) { console.warn('tandboog', e); }
     result('basisResult', `Monoblock klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('monoblock', 'Monoblock-STL')}`);
   } else {
-    const g = num('socketGap');
-    const expanded = S.teeth.map(t => {
+    const g = num('socketGap'), floor = Math.max(0.3, num('socketFloor') || 1);
+    // v85: de elementen basaal aanpassen aan de kam: wat dichter dan (ruimte + bodem) bij de scan komt, gaat eraf. Met de
+    // hele wortelstift ging elke socket dwars door de basis (onder elk element een gat in het pasvlak) en staken de losse
+    // elementen door het pasvlak heen.
+    await tick('Elementen basaal aanpassen aan de kam…');
+    // (de socket is rondom tot de socketspeling groter, ook onder het element: daarom bodem + speling). Alleen tegen het
+    // pasvlak: buiten de omtrek staan in de scan ook lip en wang, en die kwamen bij de hoektand tot 2 mm boven de kam.
+    const fl = await trimToFloor(withCervix(teeth), surface, S.frame, { gap, floor: floor + g, pause: () => tick() });
+    const teethIn = fl.teeth; teethTrimmed = teethIn;
+    // socket = het ingekorte element, om zijn eigen as iets groter (socketspeling)
+    const expanded = S.teeth.map((t, i) => {
       const d = t.userData.dims, s = 1 + 2 * g / Math.min(d.md, d.bl);
-      const m = t.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(s, 1 + g / d.height, s));
-      return applyMatrixToSoup(t.userData.soup, m.elements);
+      const M = t.matrixWorld, K = M.clone().multiply(new THREE.Matrix4().makeScale(s, 1 + g / d.height, s)).multiply(M.clone().invert());
+      return applyMatrixToSoup(teethIn[i].soup, K.elements);
     });
     const rs = {}, makers = tissueMakers('basis', reverse, { deep: true });
     // v81: met kwaliteitsmeting in de worker (zoals de monoblock); alleen bij meer delen de eilandjes zoeken (weld in de pagina)
@@ -1674,19 +1693,26 @@ async function buildBasis() {
     S.plates.basis = { soup: basis, name: 'Prothesebasis met sockets', file: `BASIS_${safe($('caseName').value)}${partSuffix()}.stl` };
     delete S.plates.monoblock;
     showPlate('basis', basis, COLORS.plate.basis);
-    showPlate('basisTeeth', concatSoups(teeth.map(t => t.soup)), COLORS.tooth);
+    showPlate('basisTeeth', concatSoups(teethIn.map(t => t.soup)), COLORS.tooth);
     const { text } = plateSummary(basis), fitTxt = fitCheck('basis', surface, basis, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + siFix.note;
+    const bottom = fl.thinnest ? Math.max(0, fl.thinnest.d - g) : floor;
+    S.socketFloor = fl.cut ? { floor, bottom, fdi: fl.thinnest?.fdi ?? null, deepest: fl.deepest, cut: fl.cut } : null;
+    // een kroon die tot boven de tandvleesrand korter wordt, is zichtbaar korter: melden; daaronder is basaal inkorten gewoon
+    const over = num('gingivaOver') || 0, vis = fl.crown.filter(c => c.d > over + 0.05);
+    S.crownClear = { over, floor, crown: vis };
+    const crownTxt = vis.length ? ` · <span class="warn">te weinig ruimte boven de kam: kroon zichtbaar korter bij ${vis.map(c => `${c.fdi} (tot ${fmt(c.d, 1)} mm boven de hals)`).join(', ')}; zet het occlusievlak daar hoger of kies een kleiner element</span>` : '';
+    const floorTxt = fl.cut ? ` · ${fl.cut === 1 ? '1 element' : `${fl.cut} elementen`} basaal aangepast aan de kam (tot ${fmt(fl.deepest, 1)} mm ingekort), bodem onder de sockets minstens ${fmt(bottom, 2)} mm${crownTxt}` : '';
     // sockets: de basis is boven de steg open (de elementen vullen dat); de losse elementen worden ingekort en per
     // element wordt de dunste plek boven of naast de steg gemeten
     let cutTxt = '';
     if (pb) {
-      const tc = await teethClearOfParts(teeth, pb.relief, { measure: true });
+      const tc = await teethClearOfParts(teethIn, pb.relief, { measure: true });
       if (tc.cut) {
         teethTrimmed = tc.teeth; const th = tc.thin && Number.isFinite(tc.thin.d) ? tc.thin : null;
         cutTxt = ` · ${tc.cut === 1 ? '1 element' : `${tc.cut} elementen`} ingekort waar ${partDe(S.parts[0])} zit${th ? (th.d < 1 ? ` · <span class="warn">dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi}): te dun, zet het occlusievlak hoger of kies ${S.parts[0].kind === 'steg' ? 'een lagere steg' : 'een lager onderdeel'}</span>` : ` · dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi})`) : ''}`;
       }
     }
-    result('basisResult', `Basis met ${teeth.length} sockets klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)} · socketspeling ${fmt(g, 2)} mm${cutTxt}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('basis', 'Basis-STL')}`);
+    result('basisResult', `Basis met ${teeth.length} sockets klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)} · socketspeling ${fmt(g, 2)} mm${floorTxt}${cutTxt}${notes.length ? ' · ' + notes.join(', ') : ''}.<br>${plateLink('basis', 'Basis-STL')}`);
   }
   if (teethTrimmed.length) S.plates.elementen = { soup: archSoup ?? concatSoups(teethTrimmed.map(t => t.soup)), arch: !!archSoup, name: archSoup ? 'Elementen (tandboog)' : 'Elementen', file: `ELEMENTEN_${safe($('caseName').value)}.stl`, parts: teethTrimmed };
   viewer.groups.teeth.visible = false;
@@ -1757,6 +1783,13 @@ function runChecks() {
     }
   }
   for (const [k, f] of Object.entries(S.fit)) if (f && (S.plates[k] || (k === 'basis' && (S.plates.monoblock || S.plates.basis)))) add((f.gap ? f.closeP99 : f.p99) <= 0.05 ? 'ok' : 'warn', f.gap ? `Afdrukruimte ${k}: ${fmt(f.gap, 2)} mm, 99% nergens meer dan ${fmt(f.closeP99, 3)} mm te dicht bij de scan (doel ≤ 0,05 mm)${f.bridged > 0.005 ? `, ${Math.round(f.bridged * 1000) / 10}% overbrugd` : ''}` : `Pasvlak ${k}: 99% ≤ ${fmt(f.p99, 3)} mm van de scan (doel ≤ 0,05 mm), mediaan ${fmt(f.median, 3)} mm${f.designed ? ' · aangevuld deel apart' : ''}`);
+  // v85: losse elementen in sockets: basaal aangepast aan de kam, bodem onder de sockets
+  if (S.plates.basis && S.socketFloor) { const F = S.socketFloor; add(F.bottom >= F.floor - 0.1 ? 'ok' : 'warn', `Sockets: ${F.cut === 1 ? '1 element' : `${F.cut} elementen`} basaal aangepast aan de kam, bodem onder de sockets minstens ${fmt(F.bottom, 2)} mm (ingesteld ${fmt(F.floor, 1)} mm)`); }
+  if ((S.plates.basis || S.plates.monoblock) && S.crownClear) {
+    const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
+    if (C.mono) add(C.crown.length ? 'warn' : 'ok', C.crown.length ? `Kroon in het slijmvlies bij ${list}: tot zo ver boven de hals wordt de kroon afgesneden (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.` : 'Ruimte boven de kam: geen kroon in het slijmvlies boven de tandvleesrand');
+    else if (C.crown.length) add('warn', `Kroon zichtbaar korter bij ${list}: tot zo ver boven de hals is minder dan ${fmt(C.floor, 1)} mm ruimte voor de bodem (tandvleesrand ${fmt(C.over, 1)} mm). Zet het occlusievlak daar hoger of kies een kleiner element.`);
+  }
   if (S.designedFrom != null) add('warn', `Aangevuld (niet gescand) gebied in de scan (paars): ${int(S.scan.length / 9 - S.designedFrom)} facetten. Controleer de rand daar klinisch.`);
   add('info', 'Geen klinische validatie: controleer alle bestanden in slicer/CAM en klinisch');
   $('checks').innerHTML = items.map(([c, t]) => `<li class="${c}">${t}</li>`).join('');
