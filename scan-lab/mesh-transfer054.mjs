@@ -1,0 +1,4 @@
+// Independent packed copy: transfer never detaches the work model.
+export function pack(mesh){const vertices=new Float64Array(mesh.vertices.length*3),faces=new Uint32Array(mesh.faces.length*3);mesh.vertices.forEach((p,i)=>{if(p.length!==3||!p.every(Number.isFinite))throw Error('Invalid vertex');vertices.set(p,i*3)});mesh.faces.forEach((f,i)=>{if(f.length!==3||!f.every(x=>Number.isSafeInteger(x)&&x>=0&&x<mesh.vertices.length&&x<=0xffffffff))throw Error('Invalid face');faces.set(f,i*3)});return {vertices,faces}}
+export function unpack(m){const rows=a=>Array.from({length:a.length/3},(_,i)=>Array.from(a.subarray(i*3,i*3+3)));return {vertices:rows(m.vertices),faces:rows(m.faces)}}
+export function packJob({source,preview}){const payload={source:pack(source),preview:pack(preview)};return {payload,transfer:[payload.source.vertices.buffer,payload.source.faces.buffer,payload.preview.vertices.buffer,payload.preview.faces.buffer]}}

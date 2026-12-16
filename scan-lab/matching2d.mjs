@@ -1,0 +1,11 @@
+// Bounded 2D reciprocal normalized patch matching. No pose or scale inference.
+export function match2D(a,b,{step=8,radius=3,range=16,seeds=null}={}) {
+ const {width:w,height:h}=a;
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w!==b.width||h!==b.height||a.data.length!==w*h||b.data.length!==w*h||![step,radius,range].every(Number.isInteger)||step<1||radius<2||range<1||range>64)throw Error('Ongeldige beeldinstellingen');
+ const n=(2*radius+1)**2;
+ function cache(im){const map=new Map();return (x,y)=>{const k=y*w+x;if(map.has(k))return map.get(k);let p=new Float32Array(n),s=0,q=0,i=0;for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const v=im.data[(y+dy)*w+x+dx];p[i++]=v;s+=v;q+=v*v;}const mean=s/n,sd=Math.sqrt(Math.max(0,q/n-mean*mean));if(sd<5)p=null;else for(let j=0;j<n;j++)p[j]=(p[j]-mean)/(sd*Math.sqrt(n));map.set(k,p);return p;};}
+ const A=cache(a),B=cache(b);
+ function search(src,dst,x,y){const p=src(x,y);if(!p)return null;let best=-2,second=-2,hit=null;for(let yy=Math.max(radius,y-range);yy<=Math.min(h-radius-1,y+range);yy++)for(let xx=Math.max(radius,x-range);xx<=Math.min(w-radius-1,x+range);xx++){const q=dst(xx,yy);if(!q)continue;let score=0;for(let i=0;i<n;i++)score+=p[i]*q[i];if(score>best){second=best;best=score;hit=[xx,yy];}else if(score>second)second=score;}return best>=.92&&best-second>=.08?hit:null;}
+ const matches=[];let stationary=0,candidates=0;const grid=[];if(seeds!==null){if(!Array.isArray(seeds)||seeds.length>4096)throw Error('Ongeldige volgpunten');const seen=new Set(),cells=new Set();for(const p of seeds){const {x,y,row,col}=p;if(![x,y,row,col].every(Number.isInteger)||x<radius||y<radius||x>=w-radius||y>=h-radius)continue;const k=`${x},${y}`,c=`${row},${col}`;if(seen.has(k)||cells.has(c))continue;seen.add(k);cells.add(c);grid.push(p);}}else for(let y=radius;y<h-radius;y+=step)for(let x=radius;x<w-radius;x+=step)grid.push({x,y,row:(y-radius)/step,col:(x-radius)/step});for(const {x,y,row,col} of grid){const hit=search(A,B,x,y);if(!hit)continue;candidates++;const [xx,yy]=hit,back=search(B,A,xx,yy);if(!back||back[0]!==x||back[1]!==y)continue;if(Math.hypot(xx-x,yy-y)<2){stationary++;continue;}matches.push({u:x,v:y,u2:xx,v2:yy,row,col});}
+ return {matches,candidates,stationary};
+}
