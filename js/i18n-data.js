@@ -1510,4 +1510,7 @@ export default {
   "geen tekst": ["no text", "kein Text"],
   "de plaat bleef na het graveren niet gesloten": ["the plate was not closed after engraving", "die Platte war nach dem Gravieren nicht geschlossen"],
   "leeg": ["empty", "leer"],
+  "Open Scanlab (camera / film)": ["Open Scan Lab (camera / video)", "Scanlabor öffnen (Kamera / Video)"],
+  "Scanlab is experimenteel en zet geen ongevalideerde reconstructie door. Gebruik": ["Scan Lab is experimental and does not transfer unvalidated reconstructions. Use", "Das Scanlabor ist experimentell und überträgt keine unvalidierten Rekonstruktionen. Verwenden Sie"],
+  "voor het ontwerpen van een individuele lepel of beetplaat.": ["to design a custom impression tray or bite plate.", "zum Entwerfen eines individuellen Löffels oder einer Bissplatte."],
 };

@@ -1,5 +1,13 @@
 # Digital Denture CAD
 
+## Scanlab naast Design
+
+Open vanuit **Scan & mesh** het [Scanlab V0.114](scan-lab/integrated114.html) voor een experimentele camera- of filmproef met een droog testmodel en bekende camerakalibratie. Camera vereist HTTPS of localhost. Film, modellen en Scanlab-projecten blijven lokaal.
+
+Voor een **individuele lepel** of **beetplaat** selecteer je het werkstuk in de opdrachtbon en gebruik je in Design **Open STL** met een afzonderlijk verkregen, gecontroleerde scan of **Demo-kaak**. Bekijk en controleer het werkstuk voordat je een proefexport gebruikt. Ongevalideerde Scanlab-reconstructies worden niet automatisch overgedragen en krijgen geen productie-export. Geen patiëntgebruik of klinische validatie.
+
+Test de rekenmodules met `node --import ./tests/vendor-hook.mjs tests/run.mjs` (Node 22.15+) en de Scanlab-kern met `node --test scan-lab/zone-job092.test.mjs scan-lab/zone-thread111.test.mjs scan-lab/zone111.test.mjs scan-lab/role-zone112.test.mjs scan-lab/role-zone114.test.mjs`.
+
 Browserprototype voor het ontwerpen van individuele lepels, beetplaten en prothesen op 3D-scans (STL), plus een orderoverzicht voor 3Shape-exports.
 
 > Prototype · niet klinisch gevalideerd · niet voor productie zonder controle in slicer/CAM en door een tandtechnicus.
