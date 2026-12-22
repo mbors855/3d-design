@@ -434,12 +434,12 @@ await blok(async () => {
 
   const { articulatorPoints, mandiblePose } = await import(J + 'articulator.js');
   await test('v65 articulator: protrusie naar voren/omlaag, laterotrusie zijwaarts, starre beweging', () => {
-    const fr = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, -1] }, pts = articulatorPoints(fr, [0, 45, -10], 'upper'); // bovenkaak: N omlaag, U = +z
+    const fr = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, -1] }, pts = articulatorPoints(fr, [0, 45, -10], 'upper'); // bovenkaak: N omlaag, U = +z, voren = +y, dus patiënt-links = −x
     const I = pts.I.clone(), mv = (k, a) => { const M = mandiblePose(pts, k, a); return { i: I.clone().applyMatrix4(M), cl: pts.CL.clone().applyMatrix4(M), cr: pts.CR.clone().applyMatrix4(M) }; };
     const p = mv('protrusion', 4); assert.ok(p.i.y - I.y > 3 && p.i.z < I.z, 'protrusie');
     assert.ok(Math.abs(p.cl.distanceTo(p.cr) - pts.CL.distanceTo(pts.CR)) < 1e-6, 'condylusafstand blijft');
-    const r = mv('right', 4); assert.ok(I.x - r.i.x > 3, 'naar rechts = −X'); assert.ok(r.cl.y > pts.CL.y + 2, 'balanscondylus naar voren');
-    const l = mv('left', 4); assert.ok(l.i.x - I.x > 3, 'naar links = +X');
+    const r = mv('right', 4); assert.ok(r.i.x - I.x > 3, 'naar rechts = +x'); assert.ok(r.cl.y > pts.CL.y + 2, 'balanscondylus naar voren');
+    const l = mv('left', 4); assert.ok(I.x - l.i.x > 3, 'naar links = −x');
     const o = mv('open', 10); assert.ok(o.i.z < I.z - 10, 'openen: incisaal omlaag');
   });
 
@@ -1833,19 +1833,32 @@ await test('v87 gravure: letters als gesloten stempel (buitenlussen en gaten), p
   assert.deepEqual(L.splitTwo('LAB-2026-001'), ['LAB-2026-', '001']);
   assert.equal(L.labelFor(''), '');
 });
-await test('v87 gravure: plek in het verhemelte (bovenkaak, links, 9 mm van de middellijn), diepte volgt het oppervlak; te dun → niet', async () => {
+await test('v93 rechts en links: elk elementnummer staat aan de goede kant van de mond, in beide kaken', async () => {
+  // Los van het programma: een patiënt kijkt naar het noorden (+y), omhoog is +z; zijn rechterhand wijst naar het oosten (+x).
+  const { archFrame, defaultFrame, placeTeeth } = await import(J + 'setup.js'), { otherSide } = await import(J + 'teeth.js'), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const jaw of ['lower', 'upper']) {
+    const occl = jaw === 'lower' ? [0, 0, 1] : [0, 0, -1], east = [25, 0, 0], west = [-25, 0, 0], front = [0, 35, 0], f = archFrame({ R: east, M: front, L: west }, jaw, occl); // in de mond
+    assert.ok(dot(f.X, [-1, 0, 0]) > 0.999, `${jaw}: X wijst naar links (het westen)`); assert.equal(f.swapped, false);
+    for (const t of placeTeeth(jaw === 'upper' ? [16, 13, 11, 21, 23, 26] : [46, 43, 41, 31, 33, 36], f, { occlusalHeight: 8 })) {
+      const q = Math.floor(t.fdi / 10), right = q === 1 || q === 4; assert.equal(t.position.x > 0, right, `${t.fdi} staat ${right ? 'rechts' : 'links'}`);
+    }
+  }
+  // een model op tafel, occlusaal omhoog, front van je af: bij een bovenkaak ligt patiënt-rechts links van je, bij een onderkaak rechts
+  assert.ok(defaultFrame('upper').X[0] === 1 && defaultFrame('lower').X[0] === -1); assert.deepEqual([13, 23, 46, 36].map(otherSide), [23, 13, 36, 46]);
+});
+await test('v87 gravure: plek in het verhemelte (bovenkaak, rechts, 9 mm van de middellijn), diepte volgt het oppervlak; te dun → niet', async () => {
   const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
   await loadManifold();
-  const frame = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'upper' };
+  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'upper' };
   // 'verhemelte': plaat x −25…25, y −15…35, polijstzijde z = 0 (naar N), dikte 'th'
   const slab = th => { const b = [[-25, 25], [-15, 35], [-th, 0]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
     const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
     quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
     quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1)); return Float32Array.from(f); };
-  // zijdelingse elementen op 22 mm van de middellijn (patiënt-links = +X = −x)
-  const teeth = []; for (const [k, y] of [[4, 25], [5, 18], [6, 10], [7, 2]]) { teeth.push({ fdi: 20 + k, p: [-22, y, 3] }, { fdi: 10 + k, p: [22, y, 3] }); }
+  // zijdelingse elementen op 22 mm van de middellijn (patiënt-links = +X = +x)
+  const teeth = []; for (const [k, y] of [[4, 25], [5, 18], [6, 10], [7, 2]]) { teeth.push({ fdi: 10 + k, p: [-22, y, 3] }, { fdi: 20 + k, p: [22, y, 3] }); }
   const plate = slab(2.2), site = await L.findLabelSite(plate, { frame, teeth, text: 'LAB-2026-001' });
-  assert.ok(site.ok, site.reason); assert.equal(site.h, 3); assert.equal(site.lines.length, 1); assert.equal(site.side, 1);
+  assert.ok(site.ok, site.reason); assert.equal(site.h, 3); assert.equal(site.lines.length, 1); assert.equal(site.side, -1);
   assert.ok(Math.abs(site.C[0] + 9) < 1e-6 && Math.abs(site.C[1] - 14) < 1e-6 && Math.abs(site.C[2]) < 1e-6, site.C.join());
   assert.ok(Math.abs(site.U[1] - 1) < 1e-9 && Math.abs(site.W[2] - 1) < 1e-9, 'tekst langs de boog, normaal naar de tong');
   const stamp = L.labelStamp(site, { depth: 0.35 }), out = await unionSubtract([plate], [stamp]);
@@ -1858,17 +1871,17 @@ await test('v87 gravure: plek in het verhemelte (bovenkaak, links, 9 mm van de m
   const thin = await L.findLabelSite(slab(1.6), { frame, teeth, text: 'LAB-2026-001' });
   assert.equal(thin.ok, false); assert.equal(thin.reason, 'basis te dun');
 });
-await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale flens links, tekst rechtop, niet gespiegeld', async () => {
+await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale flens rechts, tekst rechtop, niet gespiegeld', async () => {
   const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
   await loadManifold();
-  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'lower', width: 40, depth: 30 };
-  // linguale flens links: wand x 12…15, y −15…25, z −10…4 (de tongkant x = 12 kijkt naar de middellijn)
+  const frame = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'lower', width: 40, depth: 30 };
+  // linguale flens rechts: wand x 12…15, y −15…25, z −10…4 (de tongkant x = 12 kijkt naar de middellijn)
   const b = [[12, 15], [-15, 25], [-10, 4]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
   const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
   quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
   quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1));
   const wall = Float32Array.from(f), site = await L.findLabelSite(wall, { frame, text: '1234 JANSEN' });
-  assert.ok(site.ok, site.reason); assert.equal(site.side, 1); assert.equal(site.h, 3); assert.equal(site.fdi, null);
+  assert.ok(site.ok, site.reason); assert.equal(site.side, -1); assert.equal(site.h, 3); assert.equal(site.fdi, null);
   const near = (a, e, m) => assert.ok(a.every((x, i) => Math.abs(x - e[i]) < 1e-6), `${m}: ${a.map(x => x.toFixed(3))}`);
   near(site.W, [-1, 0, 0], 'naar de tong'); near(site.V, [0, 0, 1], 'letters rechtop'); near(site.U, [0, -1, 0], 'van voor naar achter gelezen');
   near(site.C, [12, 6, -1.5], 'midden'); // ⅕ van de diepte, 1,5 mm onder de kamtop

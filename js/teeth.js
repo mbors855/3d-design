@@ -17,6 +17,8 @@ export function isRightSide(fdi) { const q = Math.floor(fdi / 10); return q === 
 export function toothType(fdi) { return fdi % 10; }
 export function validFDI(id) { const n = Number(id), q = Math.floor(n / 10), t = n % 10; return Number.isInteger(n) && q >= 1 && q <= 4 && t >= 1 && t <= 8; }
 
+/** v93: hetzelfde element aan de andere kant van de mond (13 ↔ 23, 46 ↔ 36). */
+export const otherSide = fdi => [0, 2, 1, 4, 3][Math.floor(fdi / 10)] * 10 + fdi % 10;
 export function toothDimensions(fdi, scale = 1) {
   const d = DIMENSIONS[isUpper(fdi) ? 'upper' : 'lower'][toothType(fdi)];
   return { md: d[0] * scale, bl: d[1] * scale, height: d[2] * scale };

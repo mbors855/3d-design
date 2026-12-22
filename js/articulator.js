@@ -46,7 +46,7 @@ export function mandiblePose(pts, kind, amount, p = ARTICULATOR_DEFAULTS) {
   if (kind === 'open') {
     // scharnieras door beide condylen
     const axis = CL.clone().sub(CR).normalize(), mid = CL.clone().add(CR).multiplyScalar(0.5);
-    const R = new THREE.Matrix4().makeRotationAxis(axis, -rad(amount) * (axis.dot(X) > 0 ? 1 : -1));
+    const R = new THREE.Matrix4().makeRotationAxis(axis, rad(amount) * (axis.dot(X) > 0 ? 1 : -1)); // links = omhoog × voren: draaien om +links brengt het front omlaag
     return new THREE.Matrix4().makeTranslation(mid.x, mid.y, mid.z).multiply(R).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z));
   }
   const fwd = (d, incl) => Y.clone().multiplyScalar(d * Math.cos(rad(incl))).addScaledVector(U, -d * Math.sin(rad(incl)));

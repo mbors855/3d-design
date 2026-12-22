@@ -15,8 +15,11 @@ export const CONCEPTS = {
 // v84: front bij een volledige prothese: overbeet en overjet 1–2 mm en geen contact in centrische occlusie (vlakke
 // incisale geleiding, de bovenprothese wordt niet losgeduwd); bij vlakke (monoplane) elementen geen overbeet.
 
-// Boogframe. Rechtshandige conventie: Y (anterior) × N (occlusaal) wijst bij de bovenkaak naar patiënt-rechts,
-// bij de onderkaak naar patiënt-links. Zo volgt de zijde uit de anatomie, niet uit welk punt R of L heet.
+// Boogframe: O, X (patiënt-links), Y (anterior), N (occlusaal). De zijde volgt uit de anatomie, niet uit welk punt R of L
+// heet. Voor een patiënt is rechts × voren = omhoog, dus voren × omhoog = rechts. Occlusaal is in de onderkaak omhoog en in
+// de bovenkaak omlaag: Y × N wijst in de onderkaak naar patiënt-rechts en in de bovenkaak naar patiënt-links. Controle op
+// het beeld: occlusaal bekeken met het front boven staat 1x links in beeld (bovenkaak) en 4x rechts (onderkaak).
+// v93: tot en met v92 stond dit andersom: alle elementnummers lagen aan de verkeerde kant (de 13 stond links in de mond).
 // v76: dir (optioneel) = richting van de middellijn uit de symmetrie van de kaak. Dan loopt Y daarlangs, ligt O op de
 // middellijn door M (ter hoogte van het midden tussen R en L), ook als R en L zijdelings niet spiegelbeeldig liggen,
 // en kantelt het vlak niet zijdelings mee met een ongelijke kamhoogte.
@@ -29,7 +32,7 @@ export function archFrame({ R, M, L, dir = null }, jaw, axisHint) {
   let O = R.map((v, i) => (v + L[i]) / 2);
   let Y = dir ? dir.slice() : vec.sub(M, O); Y = vec.norm(vec.sub(Y, vec.scale(N, vec.dot(Y, N))));
   if (dir && vec.dot(Y, vec.sub(M, O)) < 0) Y = Y.map(v => -v);
-  const YxN = vec.cross(Y, N), X = jaw === 'upper' ? YxN.map(v => -v) : YxN; // X = patiënt-links
+  const YxN = vec.cross(Y, N), X = jaw === 'upper' ? YxN : YxN.map(v => -v); // X = patiënt-links
   if (dir) O = vec.sub(O, vec.scale(X, vec.dot(vec.sub(O, M), X)));
   const swapped = vec.dot(X, vec.sub(L, R)) < 0;
   const width = Math.abs(vec.dot(vec.sub(L, R), X)), depth = vec.dot(vec.sub(M, O), Y);
@@ -38,7 +41,7 @@ export function archFrame({ R, M, L, dir = null }, jaw, axisHint) {
 }
 
 export function defaultFrame(jaw = 'upper', width = 50, depth = 40) {
-  return { O: [0, 0, 0], X: jaw === 'upper' ? [-1, 0, 0] : [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], width, depth, swapped: false, jaw };
+  return { O: [0, 0, 0], X: jaw === 'upper' ? [1, 0, 0] : [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], width, depth, swapped: false, jaw };
 }
 
 export function framePoint(frame, x, y, n = 0) {
