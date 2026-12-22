@@ -12,8 +12,8 @@ import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
 import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
 import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint, CONCEPTS } from './setup.js';
-import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions, otherSide } from './teeth.js';
-import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops, stopPoints } from './construct.js';
+import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions, otherSide, isRightSide, scaleOf } from './teeth.js';
+import { biteRim, rimGrooves, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops, stopPoints } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
 import { labelFor, findLabelSite, labelStamp } from './label.js';
@@ -44,7 +44,8 @@ import { initSimple } from './ui/eenvoudig.js'; // v92: eenvoudige bediening (st
 import { initPanels } from './ui/panelen.js'; // v92: instellingen per stap ingeklapt, menu op de telefoon
 import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
-import { canineAnalysis, fitToCanines, refineToCanines, toothWidths } from './canines.js'; // v93: hoektanden in de modelanalyse
+import { canineAnalysis, fitToCanines, refineToCanines, toothWidths, canineReach, archSides, fixedCanines } from './canines.js'; // v93: hoektanden in de modelanalyse
+import { readTeeth, rimLines, crownRoom, chooseHeights, oldPlace, oldHeight, wornTeeth } from './tandmaat.js'; // v94: tandmaat uit voorbeeld, kaak en beethoogte
 import { initCanineTools } from './steps/hoektanden.js';
 import { initEndView } from './eindbeeld.js'; // v93: het STL-bestand in 3D aan het einde
 import { smoothOutline, cleanRim } from './scan-edit.js';
@@ -233,9 +234,12 @@ $('clearTeeth').onclick = () => { S.selectedTeeth.clear(); updateTeethMap(); per
 
 // ---------- instellingen bewaren ----------
 const STORE = 'ddcad60-settings';
-function settings() { const o = {}; for (const e of document.querySelectorAll('[data-persist]')) o[e.id] = e.type === 'checkbox' ? e.checked : e.value; return o; }
-function applySettings(o) { for (const [id, v] of Object.entries(o || {})) { const e = $(id); if (!e || !e.hasAttribute('data-persist')) continue; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; } syncConceptUI(); }
-function persist() { try { localStorage.setItem(STORE, JSON.stringify({ v61: true, v63: true, settings: settings(), teeth: [...S.selectedTeeth] })); } catch { /* geen opslag */ } }
+// data-persist: een voorkeur, onthouden op dit apparaat. v94: data-case: hoort bij één patiënt (tandmaat, tandlengte, beethoogte): wel in
+// het project, maar bij een nieuwe scan weer op de beginwaarde. Anders kreeg de volgende patiënt ongemerkt dezelfde 2 mm extra beethoogte.
+function settings(which = '[data-persist], [data-case]') { const o = {}; for (const e of document.querySelectorAll(which)) o[e.id] = e.type === 'checkbox' ? e.checked : e.value; return o; }
+function resetCase() { for (const e of document.querySelectorAll('[data-case]')) e.value = e.defaultValue; }
+function applySettings(o) { for (const [id, v] of Object.entries(o || {})) { const e = $(id); if (!e?.matches('[data-persist], [data-case]')) continue; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; } syncConceptUI(); }
+function persist() { try { localStorage.setItem(STORE, JSON.stringify({ v61: true, v63: true, settings: settings('[data-persist]'), teeth: [...S.selectedTeeth] })); } catch { /* geen opslag */ } }
 for (const e of document.querySelectorAll('[data-persist]')) e.addEventListener('change', () => { persist(); updateDone(); });
 
 // ---------- scan ----------
@@ -252,7 +256,7 @@ function setScan(soup, name, { reset = true, designedFrom = null, keepWax = fals
   viewer.setScan(soup, { keepView: !reset });
   $('emptyHint').classList.toggle('hide', !!soup);
   if (reset) {
-    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null; S.libScale = 1; S.frontScale = null; S.sizeFit = null; S.canines = { hand: {} }; S.canineFit = null; S.preparedFrom = null; setCopySource(null);
+    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null; S.libScale = 1; S.frontScale = null; S.sizeFit = null; S.canines = { hand: {} }; S.canineFit = null; S.preparedFrom = null; setCopySource(null); resetCase(); S.toothLen = null;
     S.contours.reset(); clearPlates(); clearTeeth();
     S.parts = parts ?? [];
   } else reopenContours();
@@ -429,7 +433,7 @@ function transformScan(matrix, label, { winding = false } = {}) {
     // v72: onderdelen (steg) bewegen mee; spiegelen keert de facetten om, dan weer naar buiten richten
     if (S.parts.length) S.parts = S.parts.map(p => { const t = applyMatrixToSoup(p.soup, matrix.elements); return { ...p, soup: matrix.determinant() < 0 ? flipSoup(t) : t }; });
     // v81: de oude prothese (voorbeeld voor de opstelling) beweegt mee
-    if (S.copySource) { const t = applyMatrixToSoup(S.copySource.soup, matrix.elements); S.copySource = { soup: matrix.determinant() < 0 ? flipSoup(t) : t, name: S.copySource.name }; }
+    if (S.copySource) { const t = applyMatrixToSoup(S.copySource.soup, matrix.elements); S.copySource = { soup: matrix.determinant() < 0 ? flipSoup(t) : t, name: S.copySource.name, uid: ++COPY_UID }; }
   }
   const keep = keepDesign(matrix);
   setScan(soup, S.scanName, { reset: false });
@@ -467,8 +471,9 @@ $('meshRepair').onclick = () => busy('Mesh repareren…', async () => {
 // v81: oude prothese als voorbeeld voor de opstelling (kopieprothese). Zelfde assenstelsel als de scan: de scan is
 // de weefselzijde van dezelfde STL, of een prothese die in dezelfde stand is gescand/geëxporteerd.
 // v82: ook een beetwal (de door de tandarts aangepaste wal, gescand op het model): dan wordt er op de wal opgesteld.
+let COPY_UID = 0;
 function setCopySource(soup, name = null) {
-  S.copySource = soup ? { soup, name } : null;
+  S.copySource = soup ? { soup, name, uid: ++COPY_UID } : null;
   showCopyInfo();
   viewer.setCopySource(soup, $('layerCopySource').checked); try { applyLayers(); } catch { /* vroeg bij het opstarten */ }
 }
@@ -486,11 +491,14 @@ function showCopyInfo() {
   // van de middellijn' liep anders door tot het einde van de tegenwal-zin
   const put = t => { el.textContent = t; if (oppTxt) { const sp = document.createElement('span'); sp.textContent = oppTxt; el.appendChild(sp); } };
   if (!r) { el.textContent = `Voorbeeld: ${nm} (${(src.soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen': bij een oude prothese komen de nieuwe elementen op de plek van de oude, bij een beetwal worden ze op de wal opgesteld.`; return; }
+  // v94: wat is er op het voorbeeld gelezen? (pas na exampleRef)
+  const q = src.ref, read = !q ? (q === null && r.kind === 'teeth' ? ' De tanden zijn niet goed te lezen: de maat komt van de kaak.' : '') : q.source === 'prothese' ? ` ${q.teeth.sides.R.n + q.teeth.sides.L.n} tanden gelezen, hoektand tot hoektand ${fmt(Math.hypot(q.R[0] - q.L[0], q.R[1] - q.L[1]))} mm: de nieuwe tanden krijgen die maat.`
+    : q.R && q.L ? ` Hoektandlijnen gevonden${q.mid ? ', en de middellijn' : ''}: de voortanden krijgen die maat.` : q.R || q.L ? ' Eén hoektandlijn gevonden: de andere kant gespiegeld.' : ` Geen hoektandlijnen op de wal${q.mid ? ', wel een middellijn' : ''}: de hoektanden komen van de kaak eronder.`;
   if (r.kind === 'rim') {
     // rol > 0: links verder occlusaal; bij de bovenkaak is dat in de mond lager, bij de onderkaak hoger
     const side = r.roll > 0 ? 'links' : 'rechts', roll = Math.abs(r.roll) >= 0.5 ? ` · zijdelings ${fmt(Math.abs(r.roll))}° gekanteld (${side} ${S.frame?.jaw === 'upper' ? 'lager' : 'hoger'})` : '';
-    put(`Beetwal: ${nm} · bovenkant voor ${fmt(r.front)} / achter ${fmt(r.back)} mm boven de kam${roll} · wal tot ${fmt(r.stats.spanR, 0)} mm rechts en ${fmt(r.stats.spanL, 0)} mm links van de middellijn. Met ⚡ of 'Opstelling overnemen' worden de tanden op de wal opgesteld: snijranden en knobbels op de bovenkant, het front met het labiale vlak op de labiale walrand, zijdelings op het midden van de wal.`);
-  } else if (r.kind === 'teeth') put(`Oude prothese: ${nm} (${(src.soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen' komen de nieuwe elementen op de plek van de oude.`);
+    put(`Beetwal: ${nm} · bovenkant voor ${fmt(r.front)} / achter ${fmt(r.back)} mm boven de kam${roll} · wal tot ${fmt(r.stats.spanR, 0)} mm rechts en ${fmt(r.stats.spanL, 0)} mm links van de middellijn. Met ⚡ of 'Opstelling overnemen' worden de tanden op de wal opgesteld: snijranden en knobbels op de bovenkant, het front met het labiale vlak op de labiale walrand, zijdelings op het midden van de wal.${read}`);
+  } else if (r.kind === 'teeth') put(`Oude prothese: ${nm} (${(src.soup.length / 9).toLocaleString('nl-NL')} facetten). Met ⚡ of 'Opstelling overnemen' komen de nieuwe elementen op de plek van de oude.${read}`);
   else if (!src.workSoup && src.oppSoup) put(`${nm}: alleen de tegenkaak, geen wal of prothese van deze kaak.`);
   else put(`${nm}: geen tanden en geen beetwal gevonden (${r.reason}). Niet gebruikt voor de opstelling. Staat het voorbeeld in dezelfde stand als de scan?`);
 }
@@ -509,10 +517,27 @@ function sourceKind() {
   const work = split.work ?? (split.opp ? null : src.soup);
   const rim = work ? analyseRim(work, S.frame, crest) : { kind: 'none', reason: 'alleen de tegenkaak in het voorbeeld', stations: [], stats: {} };
   if (rim.kind === 'rim' && rim.front > 17 && rim.back > 17) Object.assign(rim, { kind: 'none', reason: `bovenkant ${fmt(rim.front, 0)} mm boven de kam: zit de wal van de tegenkaak eraan vast? Laad de wallen als aparte delen` });
-  Object.assign(src, { rim, rimFor: a.an, rimFrame: frameKey(S.frame), kind: rim.kind, workSoup: work, oppSoup: split.opp, opp: null });
+  const worn = work ? wornTeeth(work, S.frame, rim, toothWidths(S.frame.jaw)) : null; if (worn) Object.assign(rim, { kind: 'teeth', reason: 'versleten tanden', read: worn }); // v94: vlak gesleten, maar het zijn tanden
+  Object.assign(src, { rim, rimFor: a.an, rimFrame: frameKey(S.frame), kind: rim.kind, workSoup: work, oppSoup: split.opp, opp: null, ref: undefined });
   if (window.__keepParts) console.info(`walanalyse ${(performance.now() - t0).toFixed(0)} ms: ${rim.kind} ${rim.reason ?? ''} ${JSON.stringify(rim.stats)} · delen ${JSON.stringify(split.parts)}`);
   showCopyInfo();
   return rim.kind;
+}
+// v94: waar staan de hoektanden op het voorbeeld? Op een waswal: de lijnen die de tandarts erin kerfde (middellijn, hoektanden,
+// lachlijn); bij een oude prothese: de hoektanden zelf. Dat is de referentie voor de maat en de plek van de nieuwe tanden.
+// Geeft { source, R, L, mid ([x, y] in het boogframe, of null), arch (boog van het voorbeeld), smile, teeth } of null.
+function exampleRef() {
+  const src = S.copySource, f = S.frame; if (!src || !f || !sourceKind() || !src.rim || src.rimFor !== S.anatomy?.an) return null; if (src.ref !== undefined) return src.ref;
+  const rim = src.rim, soup = src.workSoup ?? src.soup, w = toothWidths(f.jaw); src.ref = null; if (rim.kind !== 'rim' && rim.kind !== 'teeth') return null;
+  // plek op booglengte s: op de labiale rand van de wal (de lijn), of op het midden van de tand
+  const at = (s, edge) => { const g = rim.ref.sMid + s, q = rim.ref.at(g), st = rim.stations[Math.max(rim.run[0], Math.min(rim.run[1], Math.round(g / rim.ds)))], b = edge ? st?.labS ?? 0 : 0; return [q.p[0] + q.n[0] * b, q.p[1] + q.n[1] * b]; }, arch = rimPlan(rim, { jaw: f.jaw, extend: 6 }).arch;
+  if (rim.kind === 'rim') {
+    // de lijnen die dit programma zelf op een geprinte wal zet staan op de punten van de modelanalyse; staat er nog een lijn naast, dan
+    // heeft de tandarts hem verzet en geldt die
+    const a = S.anatomy, o = canineAnalysis(a.cast, a.an, { concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset') }), along = q => rim.ref.project(q[0], q[1]).s - rim.ref.sMid;
+    const l = rimLines(soup, f, rim, { reach: canineReach(w), own: o && { mid: along([0, o.arch(0)[1]]), R: along(o.points.R.xy), L: along(o.points.L.xy) } }), p = q => q ? at(q.s, true) : null; src.ref = { source: 'lijnen', R: p(l.R), L: p(l.L), mid: p(l.mid), arch, smile: l.smile?.h ?? null };
+  } else { const t = rim.read ?? readTeeth(soup, f, rim, w); if (t?.sure) src.ref = { source: 'prothese', R: t.canine.R.xy, L: t.canine.L.xy, mid: at(t.mid, false), arch, smile: null, teeth: t, ends: Object.fromEntries(['R', 'L'].map((k, i) => [k, at(t.mid + (i ? 1 : -1) * t.sides[k].bounds.at(-1), false)])) }; }
+  showCopyInfo(); return src.ref;
 }
 // de beetwal, als die het voorbeeld is en bij deze scan/dit frame hoort
 const rimSource = () => { const src = S.copySource; return src?.kind === 'rim' && src.rim && src.rimFor === S.anatomy?.an && src.rimFrame === frameKey(S.frame) && S.anatomy?.soup === S.scan ? src.rim : null; };
@@ -536,29 +561,49 @@ function sharedMidline() {
   const o = oppRim(); if (!o || o.kind !== 'rim') return null;
   const up = S.frame.jaw === 'upper' ? { rim: src.rim, F: S.frame } : { rim: o, F: o.frame };
   up.rim.axis ??= rimSymmetryAxis(up.rim) ?? false;
-  const ax = up.rim.axis; if (!ax || !(ax.rms < 1)) return null;
+  // v94: de middellijn die op de bovenwal gekerfd is gaat voor op de symmetrie van de wal
+  up.rim.lines ??= rimLines(S.frame.jaw === 'upper' ? src.workSoup ?? src.soup : src.oppSoup, up.F, up.rim, { reach: canineReach(toothWidths('upper')) });
+  const m = up.rim.lines.mid, q = m && up.rim.ref.at(up.rim.ref.sMid + m.s), b = q ? up.rim.stations[Math.round((up.rim.ref.sMid + m.s) / up.rim.ds)]?.labS ?? 0 : 0;
+  const ax = q ? { rms: 0, point: [q.p[0] + q.n[0] * b, q.p[1] + q.n[1] * b] } : up.rim.axis; if (!ax || !(ax.rms < 1)) return null;
   const [px, py] = ax.point, F = up.F, h = up.rim.plane.a + up.rim.plane.bx * px + up.rim.plane.by * py;
   return [0, 1, 2].map(k => F.O[k] + F.X[k] * px + F.Y[k] * py + F.N[k] * h);
 }
 // boog en hoogte voor de elementen van de tegenkaak op de tegenwal (per tandmaat bewaard: de rij gebruikt dezelfde boog)
 function oppRimSetup() {
   const o = oppRim(); if (!o || o.kind !== 'rim') return null;
-  const sc = num('toothScale') / 100 * (S.libScale || 1);
-  o.plans ??= new Map(); let plan = o.plans.get(sc);
-  if (!plan) { plan = rimPlan(o, { jaw: o.frame.jaw, scale: sc, extend: 6 }); o.plans.set(sc, plan); }
+  const sc = toothScale(), key = typeof sc === 'function' ? `${sc(11)}/${sc(14)}` : sc; // v94: front en zijtanden kunnen een eigen maat hebben
+  o.plans ??= new Map(); let plan = o.plans.get(key);
+  if (!plan) { plan = rimPlan(o, { jaw: o.frame.jaw, scale: sc, extend: 6 }); o.plans.set(key, plan); }
   return { rim: o, plan, frame: o.frame };
 }
 // v83: ook meerdere STL's tegelijk (bijv. de bovenwal en de onderwal, in dezelfde stand als de scans): samen één voorbeeld
-$('fileCopySource').addEventListener('change', e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) busy('Voorbeeld inlezen…', async () => { const soups = []; for (const f of fs) soups.push(parseSTL(await f.arrayBuffer())); setCopySource(soups.length > 1 ? concatSoups(soups) : soups[0], fs.map(f => f.name).join(' + ')); if (S.frame && S.scan) sourceKind(); toast(fs.length > 1 ? `Voorbeeld geladen uit ${fs.length} bestanden. Staan ze in dezelfde stand als de scan?` : 'Voorbeeld geladen (oude prothese of beetwal). Staat het in dezelfde stand als de scan?'); }); });
+$('fileCopySource').addEventListener('change', e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) busy('Voorbeeld inlezen…', async () => { const soups = []; for (const f of fs) soups.push(parseSTL(await f.arrayBuffer())); setCopySource(soups.length > 1 ? concatSoups(soups) : soups[0], fs.map(f => f.name).join(' + ')); if (S.frame && S.scan) { exampleRef(); updateCanineInfo(); refreshOverlay(); } toast(fs.length > 1 ? `Voorbeeld geladen uit ${fs.length} bestanden. Staan ze in dezelfde stand als de scan?` : 'Voorbeeld geladen (oude prothese of beetwal). Staat het in dezelfde stand als de scan?'); }); });
 $('copyRemove').onclick = () => setCopySource(null);
 $('copySetup').onclick = () => busy('Opstelling overnemen…', async () => {
   if (!S.copySource) throw Error('Geen voorbeeld: laad een oude prothese of beetwal.');
   const kind = sourceKind();
   if (kind === 'rim') return buildTeeth();
   if (kind === 'none') throw Error(`Het voorbeeld heeft geen tanden en geen beetwal (${S.copySource.rim.reason}).`);
-  if (!S.teeth.length) await buildTeeth(); await copySetupFromSource();
+  await buildTeeth({ forCopy: true }); await copySetupFromSource(); // v94: maat en boog komen uit de oude prothese, dus altijd opnieuw
 });
 
+// v94: schuif (wereld) die een nieuw element met het midden van zijn kroon op het midden van zijn oude tand zet, en met de top even hoog
+function ontoOld(it, o, level = false) {
+  const F = S.frame, e = it.M.elements, s = it.soup, P = []; let top = -Infinity;
+  for (let i = 0; i < s.length; i += 3) { if (s[i + 1] < 1) continue; const d = [0, 1, 2].map(k => e[k] * s[i] + e[4 + k] * s[i + 1] + e[8 + k] * s[i + 2] + e[12 + k] - F.O[k]), h = vec.dot(d, F.N), x = vec.dot(d, F.X) - o.p[0], y = vec.dot(d, F.Y) - o.p[1]; P.push(x * o.n[1] - y * o.n[0], x * o.n[0] + y * o.n[1], h); if (h > top) top = h; }
+  if (level) return new THREE.Matrix4().makeTranslation(...F.N.map(v => v * (o.top - top))); // alleen de hoogte
+  const B = [[Infinity, -Infinity], [Infinity, -Infinity]]; for (let i = 0; i < P.length; i += 3) if (P[i + 2] > top - 4.5 && P[i + 2] < top - 1.2) for (const k of [0, 1]) { if (P[i + k] < B[k][0]) B[k][0] = P[i + k]; if (P[i + k] > B[k][1]) B[k][1] = P[i + k]; }
+  const [a, b] = B.map(([lo, hi]) => hi > lo ? -(lo + hi) / 2 : 0), dx = a * o.n[1] + b * o.n[0], dy = -a * o.n[0] + b * o.n[1], dn = o.top - top;
+  return new THREE.Matrix4().makeTranslation(...[0, 1, 2].map(k => F.X[k] * dx + F.Y[k] * dy + F.N[k] * dn));
+}
+// v94: hoeveel groter of kleiner moeten de voortanden en de zijtanden, zodat de hoektanden en de laatste molaren na het aansluiten op
+// de plek van de oude prothese staan? Gemeten langs dezelfde boog; 'Tandmaat %' komt erbovenop. Geeft { front, back } of null.
+function sizeToOld(old) {
+  const row = tools.rows().main, at = tools.toothReach(3), ends = tools.dentitionEnds(), base = num('toothScale') / 100, s = xy => Math.abs(row.project(xy[0], xy[1]).s), lim = v => Math.max(0.88, Math.min(1.12, v)); if (at.R == null || at.L == null) return null;
+  const c = { R: oldPlace(old, 'R', 3), L: oldPlace(old, 'L', 3) }, reach = (s(c.R.p) + s(c.L.p)) / 2, now = (at.R + at.L) / 2, front = lim(reach * base / now);
+  const back = ['R', 'L'].map((k, i) => { const n = Math.max(0, ...S.teeth.filter(t => isRightSide(t.userData.fdi) === (k === 'R')).map(t => t.userData.fdi % 10)), o = n > 3 && oldPlace(old, k, n); if (!o) return null; const w = S.teeth.find(t => t.userData.fdi % 10 === 3).userData.dims.md / 2; return [(s(o.far) - s(c[k].far)) * base, ends[i] - at[k] - w]; }).filter(Boolean);
+  return { front, back: back.length ? lim(back.reduce((a, v) => a + v[0], 0) / back.reduce((a, v) => a + v[1], 0)) : 1 };
+}
 // v81: de nieuwe elementen op de plek van de oude zetten (eerst de hele opstelling, dan elk element apart; zie
 // copysetup.js). Een element zonder tegenhanger in de oude prothese (bv. een 7 die er niet in zat) valt weg.
 async function copySetupFromSource({ exclude = [] } = {}) {
@@ -569,10 +614,16 @@ async function copySetupFromSource({ exclude = [] } = {}) {
   const g = S.teeth[0].parent; g.updateWorldMatrix(true, false);
   const W = g.matrixWorld.clone(), Wi = W.clone().invert();
   const items = S.teeth.map(t => { t.updateMatrix(); return { fdi: t.userData.fdi, soup: t.userData.soup, M: W.clone().multiply(t.matrix) }; });
+  const dbg = window.__keepParts ? { start: window.__teethDump() } : null;
   // v83: zitten beide oude prothesen in het voorbeeld, dan alleen die van deze kaak (anders trokken de kronen van de
   // tegenkaak aan de nieuwe elementen)
-  const rep = await runSteps(due => fitSteps(items, S.copySource.workSoup ?? S.copySource.soup, { due }), 'Opstelling overnemen van de oude prothese…');
+  // v94: zijn de oude tanden te lezen, dan begint elk element op zijn eigen oude tand (midden op midden, top op top)
+  const old = exampleRef()?.source === 'prothese' ? exampleRef().teeth : null; if (old) for (const it of items) { const o = oldPlace(old, isRightSide(it.fdi) ? 'R' : 'L', it.fdi % 10); if (o) it.M.premultiply(ontoOld(it, o)); }
+  const rep = await runSteps(due => fitSteps(items, S.copySource.workSoup ?? S.copySource.soup, { due, whole: !old }), 'Opstelling overnemen van de oude prothese…');
   if (rep.aborted) { const m = 'De oude prothese lijkt geen tanden te hebben (een lepel of beetplaat?): opstelling niet overgenomen.'; $('copyInfo').textContent = m; toast(m, true); return rep; }
+  // v94: daarna de top precies zo hoog als die van de oude tand (nieuwe knobbels op versleten of vlakke oude kiezen kwamen anders tot
+  // 1,3 mm hoger, en dan verandert de beet)
+  if (old) for (const it of items) { const o = oldPlace(old, isRightSide(it.fdi) ? 'R' : 'L', it.fdi % 10); if (o) it.M.premultiply(ontoOld(it, o, true)); }
   const sc = new THREE.Vector3();
   items.forEach((it, i) => { const t = S.teeth[i], L = Wi.clone().multiply(it.M); L.decompose(t.position, t.quaternion, sc); t.updateMatrix(); });
   // weinig houvast in de oude prothese (versleten kronen, of alleen basis waar wij een 7 zetten): die elementen blijven
@@ -582,16 +633,27 @@ async function copySetupFromSource({ exclude = [] } = {}) {
   // dan valt die weg en wordt de rest opnieuw overgenomen. Niet als de elementen gekozen zijn of bij handmatig opstellen.
   if (!exclude.length && !S.selectedTeeth.size && $('setupMode').value !== 'manual') {
     const omit = await buriedSevens();
-    if (omit.length) { await buildTeeth({ exclude: omit, keepScale: S.libScale }); return copySetupFromSource({ exclude: omit }); }
+    if (omit.length) { await buildTeeth({ exclude: omit, keepScale: S.libScale, keepFront: S.frontScale, forCopy: true }); return copySetupFromSource({ exclude: omit }); }
   }
-  if (window.__keepParts) window.__copyDbg = { fit: window.__teethDump() };
-  if (S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); window.__contacts = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, S.anatomy?.an ? crestArch(S.anatomy.an)?.points ?? null : null); }
-  if (window.__keepParts) window.__copyDbg.contacts = window.__teethDump();
+  if (dbg) window.__copyDbg = Object.assign(dbg, { fit: window.__teethDump(), rep });
+  // v94: beethoogte bijgesteld: de hele rij zoveel mm van de kam af (een versleten oude prothese is vaak te laag)
+  const raise = num('biteRaise') || 0; if (raise) { const n = new THREE.Vector3(...S.frame.N); for (const t of S.teeth) { t.position.addScaledVector(n, raise); t.updateMatrix(); } }
+  const close = async () => { if (S.teeth.length > 1) window.__contacts = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, S.anatomy?.an ? crestArch(S.anatomy.an)?.points ?? null : null); }, pct = () => `voortanden ${Math.round((S.frontScale ?? S.libScale) * 100)} %, zijtanden ${Math.round(S.libScale * 100)} %`, was = pct();
+  await tick('Contactpunten aansluiten…'); await close();
+  // v94: nameten op de plek waar de tanden nu echt staan: staan de hoektanden of de laatste molaren door het aansluiten naast die van
+  // de oude prothese, dan de maat van voortanden en zijtanden apart bijstellen (hooguit 12 %)
+  if (old && S.canineFit && !S.selectedTeeth.size) for (let k = 0; k < 2; k++) {
+    const f = sizeToOld(old); if (!f || (Math.abs(f.front - 1) < 0.006 && Math.abs(f.back - 1) < 0.008)) break;
+    S.frontScale = (S.frontScale ?? S.libScale) * f.front; S.libScale *= f.back; tools.stretch(new Map([1, 2, 3, 4, 5, 6, 7].map(t => [t, t <= 3 ? f.front : f.back])), true); await tick('Maat van de tanden bijstellen…'); await close();
+  }
+  if (S.canineFit) Object.assign(S.canineFit, { front: S.frontScale, back: S.libScale });
+  if (dbg) window.__copyDbg.contacts = window.__teethDump();
+  await fitHeights({ shorten: false }); // v94: lengte uit de beethoogte van de oude prothese
   if ($('bothJaws').checked && S.teeth.length) await tools.buildOpp({ silent: true });
   tools.renderLists(); S.teethInitial = teethSnapshot(); invalidateTeethDependents(); renderToothList(); refreshOverlay();
   const ok = rep.teeth.filter(r => r.ok), mean = ok.reduce((a, r) => a + r.rms, 0) / Math.max(1, ok.length), worst = ok.reduce((a, r) => r.rms > a.rms ? r : a, { rms: 0 });
   const txt = `Opstelling overgenomen van de oude prothese: ${ok.length} elementen gepast, gemiddeld ${fmt(mean, 2)} mm van de oude kronen (grootst ${fmt(worst.rms, 2)} mm bij ${worst.fdi})${weak.length ? ` · ${weak.join(', ')}: weinig houvast in de oude prothese, staat zoals de opstelling als geheel` : ''}${exclude.length ? ` · ${exclude.join(', ')} weggelaten: geen ruimte boven ${S.frame?.jaw === 'lower' ? 'de pad' : 'het tuber'}` : ''}. Hoogte, boog en stand komen van de oude prothese, de contacten van de nieuwe kronen.`;
-  $('copyInfo').textContent = txt; $('teethInfo').textContent += ' ' + txt;
+  $('copyInfo').textContent = txt; $('teethInfo').textContent = $('teethInfo').textContent.replace(was, pct()) + ' ' + txt + (lengthText() && `${lengthText().replace(' · l', ' L')}.`);
   S.copyReport = rep;
   if (exclude.length) S.roomAdj = { raise: null, omit: exclude }; // v90: Controle meldt het (Ruimte boven de kam)
   return rep;
@@ -1240,6 +1302,12 @@ async function buildLepel() {
 }
 $('lepelBuild').onclick = () => busy('Lepel berekenen…', buildLepel);
 $('biteFit').addEventListener('change', () => { $('biteDraft').disabled = $('biteFit').value !== 'block'; });
+// v94: waar komen de lijnen op de beetwal? t = plek op de boog van de wal; from = net boven de plaat
+function rimMarks(arch, crestAt, plate) {
+  ensureAnatomy(); const can = canineNow(); if (!can) return null;
+  const near = xy => { let t = 0, d = Infinity; for (let i = 0; i <= 1200; i++) { const u = -1 + i / 600, p = arch(u), e = (p[0] - xy[0]) ** 2 + (p[1] - xy[1]) ** 2; if (e < d) { d = e; t = u; } } return t; };
+  return { sure: can.sure, at: [0, near(can.points.R.xy), near(can.points.L.xy)].map(t => ({ t, from: (crestAt ? crestAt(t) : 0) + plate + 0.5 })) };
+}
 async function buildBeet() {
   ensureWorkableScan();
   surfaceFor('beetplaat'); // controle: is er een (gesloten) omtrek?
@@ -1253,7 +1321,7 @@ async function buildBeet() {
   await tick(gap > 0 ? `Plaat opbouwen (${fmt(gap, 2)} mm afstand tot de scan)…` : 'Plaat opbouwen…');
   // langs de scanrand: dunne punten die het bijsnijden liet staan niet meenemen (breekbaar, en ze geven overlapjes)
   let soup = await shellAsync(surf2, { gap, wall, reverse, rimSeal: seal, checkThin: true, trimSpikes: !!S.contours.get('beetplaat')?.edge }, rep, () => tick());
-  const extras = [], notes = []; let capTxt = '';
+  const extras = [], notes = []; let capTxt = ''; S.rimLined = false;
   const pb = await partBlocks('beetplaat', surf2, gap, wall); // v72: over de steg (v73: vóór de wal, die moet erboven blijven)
   if ($('rimOn').checked && needFrame('Beetwal')) {
     const rs = $('rimRule').checked ? ruleSetup({ forceCrest: true, extend: 0, rim: false }) : null; // een nieuwe wal: volgens de regels
@@ -1267,7 +1335,12 @@ async function buildBeet() {
       if (rs && S.anatomy) S.anatomy.arch = rs.arch;
       const form = $('archForm').value === 'crest' ? 'oval' : $('archForm').value, arch = rs?.arch ?? null, rimW = { width: num('rimWidth'), anteriorWidth: num('rimFrontWidth') };
       const cap = pb ? rimOverCap(height, pb.cap, { ...rimW, form, arch }) : null; // v73: wal blijft boven de kap over de steg
-      extras.push(biteRim(S.frame, { ...rimW, height: cap ? cap.height : height, embed: 3, form, arch, conform: conformTo(gap + wall * 0.5) }));
+      const rimGeo = { ...rimW, height: cap ? cap.height : height, embed: 3, form, arch }; let rimSoup = biteRim(S.frame, { ...rimGeo, conform: conformTo(gap + wall * 0.5) });
+      // v94: de middellijn en de hoektandpunten van de modelanalyse als groefjes op de wal: in de mond te controleren, en na het
+      // scannen van de wal leest het programma ze weer terug (exampleRef)
+      const marks = $('rimLines').checked ? rimMarks(arch ?? formArch({ width: S.frame.width, depth: S.frame.depth, form }), crest?.heightAt ?? null, gap + wall) : null;
+      S.rimLined = !!marks; if (marks) { await loadManifold(); rimSoup = await unionSubtract([rimSoup], rimGrooves(S.frame, marks.at, rimGeo)); notes.push(`middellijn en hoektandlijnen op de wal${marks.sure ? '' : ' (gemiddelde plek: kijk ze na in de mond)'}`); }
+      extras.push(rimSoup);
       notes.push(rs?.rule ? `beetwal volgens regels (kamlijn; hoogte voor ${fmt(rs.rule.front + (cap?.lift ?? 0))} / achter ${fmt(rs.rule.back + (cap?.lift ?? 0))} mm boven de kam${rs.rule.notes.length ? '; ' + rs.rule.notes.join('; ') : ''})` : `beetwal ${fmt(num('rimHeight') + (cap?.lift ?? 0))} mm`);
       if (cap) capTxt = ' · ' + cap.text;
     }
@@ -1324,18 +1397,23 @@ function toothScale() { const b = num('toothScale') / 100, back = b * (S.libScal
 function ensureAnatomy() { if (!S.scan) return null; if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); return S.anatomy; }
 // v82: met een beetwal als voorbeeld komen boog en occlusievlak uit de wal (rimPlan), ook bij een andere boogvorm.
 function ruleSetup({ forceCrest = false, extend = 6, scale = null, rim = true } = {}) {
-  const r = rim ? rimSource() : null;
-  if (!S.scan || !(forceCrest || r || $('archForm').value === 'crest')) return null;
+  // v94: bij een oude prothese waarvan de tanden te lezen zijn, komen boog en occlusievlak daaruit (daarna nog per tand gepast)
+  const r = rim ? rimSource() : null, old = rim && !r && exampleRef()?.source === 'prothese' ? S.copySource.rim : null, raise = rim ? num('biteRaise') || 0 : 0;
+  if (!S.scan || !(forceCrest || r || old || $('archForm').value === 'crest')) return null;
   const a = ensureAnatomy(); if (!a) return null;
   const fo = $('frontOffset').value === '' ? null : num('frontOffset'), sc = scale ?? toothScale();
-  if (r) {
-    const plan = rimPlan(r, { jaw: S.frame.jaw, scale: typeof sc === 'function' ? sc(14) : sc, extend });
+  if (r || old) {
+    const plan = rimPlan(r ?? old, { jaw: S.frame.jaw, scale: sc, extend, raise: old ? 0 : raise }); // bij een oude prothese komt de beethoogte er na het overnemen bij
     plan.arch.crest = crestArch(a.an);
-    return { arch: plan.arch, rule: plan.rule, rim: plan, rimData: r };
+    if (r) return { arch: plan.arch, rule: plan.rule, rim: plan, rimData: r };
+    const t = exampleRef().teeth, h = oldHeight(t), avg = f => (f(t.sides.R.top) + f(t.sides.L.top)) / 2; // hoogte: van snijrand naar knobbel van de oude tanden
+    return { arch: plan.arch, rule: { ...plan.rule, front: avg(v => v[0]), back: avg(v => v.at(-1)), at: (s, sMax, pos) => pos ? h(...pos) : avg(v => v[0]) }, old: plan };
   }
   const arch = setupArch(a.an, { concept: $('concept').value, front: fo, scale: sc, extend });
   return arch ? { arch, rule: occlusalPlaneRule(a.an) } : null;
 }
+// v94: beethoogte bijgesteld: hetzelfde occlusievlak, d mm hoger (of lager)
+const liftRule = (q, d) => ({ ...q, front: q.front + d, back: q.back + d, at: (s, sMax, pos) => q.at(s, sMax, pos) + d });
 // v82: de front met het labiale vlak op de labiale walrand en de snijrand op de bovenkant (twee rondes, met tussendoor
 // de contacten opnieuw), daarna per element meten hoe het t.o.v. de wal staat
 async function rimFitTeeth(rs, overlap, crestPts) {
@@ -1419,11 +1497,11 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, o
   const need = await crownNeed(frame); if (!need) return null;
   const floor = Math.max(0.3, num('socketFloor') || 1);
   const maxD = Math.max(1, ...placed.map(t => t.distance ?? 0)), tOf = new Map(placed.map(t => [t.fdi, Math.max(0, Math.min(1, (t.distance ?? 0) / maxD))]));
-  const plan = roomPlan(need, tOf, { explicit }), omit = plan.omit, raise = omitOnly ? null : plan.raise;
+  const plan = roomPlan(need, tOf, { explicit }), omit = plan.omit; let raise = omitOnly ? null : plan.raise;
+  // v94: de beethoogte blijft zoveel mogelijk zoals de regel zegt: kronen mogen eerst 8 % korter (zie fitHeights), alleen wat dan
+  // nog tekortkomt, gaat van het occlusievlak af
+  if (raise && $('heightAuto').checked) raise = roomPlan(new Map([...need].filter(([f]) => !omit.includes(f)).map(([f, d]) => [f, d - 0.08 * (placed.find(t => t.fdi === f)?.dims.height ?? 8)])), tOf, { explicit: true }).raise;
   if (!raise && !omit.length) return null;
-  // v93: is het occlusievlak al zo hoog als het mag, dan kronen kiezen die korter zijn (links en rechts gelijk); niet smaller, want
-  // de breedte volgt uit de hoektandpunten. Eerst werd de hals van de ondermolaren en -hoektanden dan afgesneden.
-  const height = new Map(), short = []; let most = 0; if (raise && plan.capped) for (const t of placed) { const d = (need.get(t.fdi) ?? 0) - raise.dv - (raise.da - raise.dv) * (tOf.get(t.fdi) ?? 0.5); if (d > 0.15 && !omit.includes(t.fdi)) { const k = Math.max(0.8, 1 - (d + 0.05) / t.dims.height); height.set(t.fdi % 10, Math.min(height.get(t.fdi % 10) ?? 1, k)); short.push(t.fdi); most = Math.max(most, d); } }
   let r2 = null;
   if (raise) {
     const F = rule.front + raise.dv, B = rule.back + raise.da;
@@ -1432,10 +1510,36 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, o
   const parts = [];
   if (raise) parts.push(`occlusievlak ${fmt(raise.dv, 1)} mm (voor) / ${fmt(raise.da, 1)} mm (achter) hoger: anders kwamen kronen minder dan ${fmt(floor, 1)} mm boven het pasvlak`);
   if (omit.length) parts.push(`${omit.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte boven ${frame.jaw === 'upper' ? 'het tuber' : 'de pad'}`);
-  if (short.length) parts.push(`kronen van ${short.sort((a, b) => a - b).join(', ')} tot ${fmt(most)} mm korter gekozen: te weinig hoogte boven de kam`);
-  return { rule: r2, omit, height: height.size ? height : null, short: short.length ? { ids: short, most } : null, text: parts.join(' · ') };
+  return { rule: r2, omit, text: parts.join(' · ') };
 }
-async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, canines = true } = {}) {
+/**
+ * v94: de lengte van de tanden uit de beethoogte. Het occlusievlak ligt vast (plooiregel, waswal, oude prothese of eigen hoogte);
+ * tussen dat vlak en de kam is er meer of minder plaats, en de kronen worden zo lang als daarbij past (chooseHeights in
+ * tandmaat.js). De snijranden en knobbels blijven op hun plek, de breedte volgt uit de hoektanden. Staat 'Lengte volgt de
+ * beethoogte' uit, dan worden ze alleen korter waar het anders niet past (shorten). keep: lengtes uit een bewaard project.
+ */
+async function fitHeights({ keep = null, smile = null, shorten = true, ideal = false } = {}) {
+  S.toothLen = null; if (!S.teeth.length || !S.frame) return null;
+  const upper = S.frame.jaw === 'upper', q = upper ? 1 : 4, auto = $('heightAuto').checked && !ideal, manual = (num('toothLength') || 100) / 100, sc = toothScale(), nat = t => { const o = S.teeth.find(x => x.userData.fdi % 10 === t); return o ? o.userData.dims.height / scaleOf(sc, o.userData.fdi) : toothDimensions(q * 10 + t, 1).height; };
+  let k = keep, pick = null;
+  if (!k) {
+    const surf = bearingSurface(); if (!surf) return null; await tick('Lengte van de tanden bepalen…'); tools.centric();
+    const list = S.teeth.map(t => { freshSoup(t); t.updateMatrixWorld(); return { fdi: t.userData.fdi, soup: t.userData.soup, m: t.matrixWorld.elements }; });
+    const room = crownRoom(list, surf, S.frame, { floor: Math.max(0.3, num('socketFloor') || 1) + 0.15, over: num('gingivaOver') || 0 });
+    pick = chooseHeights(room, { size: { front: scaleOf(sc, q * 10 + 1), back: scaleOf(sc, q * 10 + 4) }, upper, height: nat, smile, manual, ...(auto ? {} : { most: 1 }) }); k = pick.k;
+    if (!auto) k = new Map([...k].map(([t, v]) => [t, (shorten ? Math.min(1, v / Math.min(1, manual)) : 1) * manual])); // alleen korter waar het anders niet past
+  }
+  if (tools.stretch(k) && S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); window.__contacts = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, S.copySource && S.copySource.kind !== 'none' ? null : S.anatomy?.an ? crestArch(S.anatomy.an)?.points ?? null : null); }
+  const len = t => { const o = S.teeth.find(x => x.userData.fdi % 10 === t); return o ? o.userData.dims.height : null; };
+  S.toothLen = { k: Object.fromEntries(k), central: len(1), canine: len(3), molar: len(6), tight: pick?.tight ?? [], short: !!pick?.short, smile: auto ? smile : null, auto };
+  return S.toothLen;
+}
+// in gewone woorden: hoe lang zijn de tanden geworden
+function lengthText() {
+  const L = S.toothLen; if (!L?.central) return ''; const v = Object.values(L.k), lo = Math.min(...v), hi = Math.max(...v);
+  return ` · lengte${L.smile ? ' volgens de lachlijn op de wal' : L.auto ? ' volgens de beethoogte' : ''}: middelste snijtand ${fmt(L.central)} mm${L.canine && L.molar ? `, hoektand ${fmt(L.canine)} mm, eerste molaar ${fmt(L.molar)} mm` : ''}${!L.auto ? '' : lo < 0.985 && L.short ? `; tot ${Math.round((1 - lo) * 100)} % korter, want er is weinig hoogte` : hi > 1.015 && !L.smile ? `; tot ${Math.round((hi - 1) * 100)} % langer, want er is veel hoogte` : ''}${L.tight.length ? `; te weinig hoogte boven de kam bij tand ${L.tight.join(', ')}` : ''}`;
+}
+async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, keepHeights = null, canines = true, forCopy = false } = {}) {
   // zonder keuze in de opdrachtbon: 7–7 (14 elementen, geen verstandskiezen), daarna wat niet op de kam past weglaten
   const explicit = S.selectedTeeth.size > 0;
   let ids = explicit ? [...S.selectedTeeth] : (jaw() === 'upper' ? FDI_UPPER : FDI_LOWER).filter(id => id % 10 !== 8);
@@ -1446,8 +1550,10 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   // geen referentiepunten: zelf zetten en de kaak analyseren (zoals ⚡ Alles automatisch), niet om punten vragen
   if (!frame && S.scan) { frame = ensureFrame(); if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); }
   if (!frame) frame = S.frame = defaultFrame(jaw());
-  if (S.copySource) sourceKind(); // v82: is het voorbeeld een beetwal, dan komen boog en occlusievlak uit de wal
-  const rs = ruleSetup(), useRule = rs?.rim ? true : $('planeMode').value === 'rule' && rs?.rule;
+  // v82: is het voorbeeld een beetwal, dan komen boog en occlusievlak uit de wal (v94: ook uit een oude prothese met leesbare tanden)
+  const kind = S.copySource ? sourceKind() : null, ref = S.copySource ? exampleRef() : null;
+  if (ref?.mid) { const x = midlineOffset(null); if (x) { runAnatomy(); frame = S.frame; } } // middellijn van het voorbeeld
+  const rs = ruleSetup(), useRule = rs?.rim || rs?.old ? true : $('planeMode').value === 'rule' && rs?.rule;
   if (rs && S.anatomy) S.anatomy.arch = rs.arch;
   const lib = await tools.librarySetting(), mode = $('setupMode').value;
   const ideal = lib.librarySet && mode === 'ideal' ? bowIdeal(lib.librarySet, frame.jaw) : null;
@@ -1459,7 +1565,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   let fit = null, factor = 1, can = null, front = keepFront; // v93: can = plan uit de hoektandpunten, front = eigen maat van 1–3
   if (auto && rs && S.anatomy) {
     const widthOf = lib.librarySet ? (id => libraryTooth(lib.librarySet, id, { scale: 1, rootLength: 1 })?.md ?? toothDimensions(id, 1).md) : (id => toothDimensions(id, 1).md);
-    fit = fitDentition(S.anatomy.an, { widthOf, gap: lib.librarySet ? 0 : 0.15, concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset'), archAt: rs?.rim ? (sc => ruleSetup({ scale: sc, extend: 14 })?.arch ?? null) : null });
+    fit = fitDentition(S.anatomy.an, { widthOf, gap: lib.librarySet ? 0 : 0.15, concept: $('concept').value, front: $('frontOffset').value === '' ? null : num('frontOffset'), archAt: rs?.rim || rs?.old ? (sc => ruleSetup({ scale: sc, extend: 14 })?.arch ?? null) : null });
     // v83: beide wallen in het voorbeeld: tandmaat en 7-en ook passend op beide wallen (van de middellijn tot het einde van
     // elke wal). Zo rekenen het ontwerp van de bovenkaak en dat van de onderkaak met dezelfde maat en dezelfde elementen.
     const orim = rs?.rim ? oppRimSetup() : null;
@@ -1470,11 +1576,17 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
       fit = { ...fit, k7, k6, omit7, scale: Math.max(0.88, omit7 ? Math.min(1, k6) : Math.min(1.05, k7)), avail: fit.avail.map((v, i) => Math.min(v, ...all.slice(1).map(g => g.avail[i]))), rims: true };
     }
     // v93: de hoektanden op de punten van de modelanalyse: de front (1–3) krijgt de maat die van de middellijn tot het
-    // hoektandpunt past, de zijtanden de maat voor de rest van de kam. Niet met een voorbeeld (beetwal, oude prothese), met
-    // ideale standen uit een bibliotheek, of als de punten alleen geschat zijn.
-    const at = fit && canines && !rs.rim && !ideal && !S.copySource && $('canineRule').checked ? canineNow() : null;
-    if (at?.sure) { const c = { ...at, widths: toothWidths(frame.jaw, widthOf) }, plan = fitToCanines(c, fit); can = plan && { ...plan, at: c }; }
-    if (fit) { factor = can ? can.back : fit.scale; if (can) { front = can.front; fit = { ...fit, omit7: can.omit7 }; } if (fit.omit7 && !explicit) ids = ids.filter(id => id % 10 !== 7); }
+    // hoektandpunt past, de zijtanden de maat voor de rest van de kam. Niet met ideale standen uit een bibliotheek, of als de
+    // punten alleen geschat zijn. v94: ook met een voorbeeld. Dan komen de punten van de hoektandlijnen op de waswal, of van de
+    // hoektanden van de oude prothese; een wal zonder lijnen krijgt de punten van de kaak eronder. Met twee wallen rekenen beide
+    // ontwerpen met dezelfde maat: alleen als er lijnen op de wal van deze kaak staan volgt de front die.
+    const want = fit && canines && !ideal && $('canineRule').checked ? canineNow() : null;
+    const at = kind === 'teeth' || orim ? (fixedCanines(want) ? want : null) : want;
+    // een oude prothese bepaalt ook waar de rij ophoudt en hoeveel tanden er staan
+    if (at && ref?.ends) { const sd = archSides(rs.arch), n = ['R', 'L'].map(k => ref.teeth.sides[k].n), far = [['R', -1], ['L', 1]].map(([k]) => sd.near(...ref.ends[k]).s), best = n[0] === n[1] ? (far[0] + far[1]) / 2 : far[n[0] > n[1] ? 0 : 1]; fit = { ...fit, avail: [best, best], omit7: Math.max(...n) < 7, old: n }; }
+    if (at?.sure) { const c = { ...at, widths: toothWidths(frame.jaw, widthOf) }, plan = fitToCanines(c, fit, fit.old ? { over: 0.2, keep7: true } : {}); can = plan && { ...plan, at: c }; }
+    if (fit) { factor = can ? can.back : fit.scale; if (can) { front = can.front; fit = { ...fit, omit7: can.omit7 }; } if (fit.omit7 && !explicit) ids = ids.filter(id => id % 10 !== 7);
+      if (fit.old && !explicit) ids = ids.filter(id => id % 10 <= fit.old[isRightSide(id) ? 0 : 1]); }
   }
   if (keepScale) factor = keepScale;
   // v78: twee rondes. De kronen sluiten op een gebogen boog dichter aan dan hun mesiodistale breedte: na het aansluiten
@@ -1483,10 +1595,12 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   const crest2D = () => (S.anatomy?.an ? crestArch(S.anatomy.an)?.points : null) ?? null; // kam in het boogvlak: elementen houden hun afstand ertoe
   // v86: ruimte boven de kam bij de plooiregel (zie roomForTeeth): zo nodig een tweede opstelling met een hoger
   // occlusievlak en/of zonder een 7 op het tuber of de pad
-  const roomWanted = useRule && !rs?.rim && !S.copySource && mode !== 'manual' && !ideal;
+  const roomWanted = useRule && !rs?.rim && kind !== 'teeth' && mode !== 'manual' && !ideal;
   // v90: op een beetwal bepaalt de wal de hoogte; een 7 op het tuber of de pad valt wel weg (kroon in het slijmvlies)
   const omitWanted = !roomWanted && !!rs?.rim && !!rs?.rule && mode !== 'manual' && !ideal && !explicit;
-  S.roomAdj = null; let heights = null; // v93: kortere kronen waar de hoogte boven de kam niet genoeg is
+  // v94: 'Beethoogte bijstellen' komt bovenop de automatische hoogte (op een wal en een oude prothese: bovenop die van het voorbeeld)
+  const bite = num('biteRaise') || 0, flat = num('occlHeight') + bite, lift = useRule && !rs?.rim && !rs?.old ? bite : 0;
+  S.roomAdj = null;
   for (let room = 0; room < 2; room++) {
   for (let pass = 0; pass < 2; pass++) {
     // de boog hangt via de frontverschuiving af van de tandbreedtes: opnieuw voor de gekozen maat
@@ -1496,7 +1610,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     for (let attempt = 0; attempt < 5; attempt++) {
       placed = placeTeeth(ids, frame, {
         form: $('archForm').value === 'crest' ? 'oval' : $('archForm').value, arch: rs?.arch ?? null, scale: size(), shape: $('anteriorShape').value, concept: $('concept').value, library: lib.library, librarySet: lib.librarySet, ideal,
-        occlusalHeight: useRule ? rs.rule.at : num('occlHeight'), gap: num('basisGap'), wall: num('basisWall'), heightOf: heights ? id => heights.get(id % 10) ?? 1 : null,
+        occlusalHeight: useRule ? rs.rule.at : flat, gap: num('basisGap'), wall: num('basisWall'),
         custom: { spee: num('cSpee'), wilson: num('cWilson'), labial: num('cLabial'), cusp: num('cCusp') },
       }, viewer.scanMesh);
       dropped = [];
@@ -1514,7 +1628,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     S.libScale = scale / baseScale; S.frontScale = front; S.sizeFit = fit ? { ...fit, scale: S.libScale } : null;
     clearTeeth();
     const curve = rs?.arch ?? formArch({ width: frame.width, depth: frame.depth, form: $('archForm').value === 'crest' ? 'oval' : $('archForm').value });
-    S.teethPlan = { ...(S.teethPlan || {}), curve, plane: useRule ? null : num('occlHeight') };
+    S.teethPlan = { ...(S.teethPlan || {}), curve, plane: useRule ? null : flat };
     for (const t of placed) { const mesh = tools.makeToothMesh(t, toothMaterial()); viewer.groups.teeth.add(mesh); S.teeth.push(mesh); }
     // externe bibliotheek: eerst grof aansluiten op de kroonbreedte
     if (lib.librarySet && S.teeth.length) tools.packMain();
@@ -1541,7 +1655,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     if (pass || room || !fit || explicit || keepScale || !S.teeth.length) break;
     const ends = tools.dentitionEnds();
     if (can) { // v93: voortanden en zijtanden apart bijstellen: de hoektanden op hun punt, de laatste molaar tot het tuber of de pad
-      const back = scale / baseScale, r = refineToCanines(can.at, fit, { front, back, base: baseScale, reach: tools.toothReach(3), ends }); if (!r) break; Object.assign(can, r);
+      const back = scale / baseScale, g = canineGoal(can.at), r = refineToCanines({ ...can.at, reach: (g.R + g.L) / 2 }, fit, { front, back, base: baseScale, reach: tools.toothReach(3), ends }, fit.old ? { over: 0.2 } : {}); if (!r) break; Object.assign(can, r);
       if (Math.abs(r.front / front - 1) < 0.004 && Math.abs(r.back / back - 1) < 0.006) break;
       front = r.front; factor = r.back; continue;
     }
@@ -1550,14 +1664,17 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     if (!(k > 1.01) || !(next > scale / baseScale * 1.005)) break;
     factor = next;
   }
-  if (room || !(roomWanted || omitWanted) || !S.teeth.length) break;
-  const adj = await roomForTeeth(placed, rs.rule, { explicit, frame, omitOnly: omitWanted });
-  S.roomAdj = adj ? { raise: adj.rule?.raised ?? null, omit: adj.omit, short: adj.short } : null; heights = adj?.height ?? null;
-  if (!adj) break;
-  if (adj.omit.length) ids = ids.filter(id => !adj.omit.includes(id));
-  if (adj.rule) rs.rule = adj.rule;
-  roomTxt = adj.text;
+  if (room || !(roomWanted || omitWanted || lift) || !S.teeth.length) break;
+  const adj = roomWanted || omitWanted ? await roomForTeeth(placed, rs.rule, { explicit, frame, omitOnly: omitWanted }) : null;
+  S.roomAdj = adj ? { raise: adj.rule?.raised ?? null, omit: adj.omit } : null;
+  if (!adj && !lift) break;
+  if (adj?.omit.length) ids = ids.filter(id => !adj.omit.includes(id));
+  if (adj?.rule) rs.rule = adj.rule;
+  if (lift) rs.rule = liftRule(rs.rule, lift);
+  roomTxt = adj?.text ?? '';
   }
+  // v94: de lengte van de kronen uit de beethoogte (bij een oude prothese pas als de tanden daarop gepast zijn)
+  S.toothLen = null; if (S.teeth.length && mode !== 'manual' && !forCopy) await fitHeights({ keep: keepHeights, smile: ref?.smile ? ref.smile + bite : null, shorten: roomWanted, ideal: !!ideal }); // de lachlijn blijft staan als de beet hoger gaat
   if ($('bothJaws').checked && S.teeth.length) await tools.buildOpp({ silent: true });
   // v83: onderkaak met beide wallen: na de occlusie met de bovenkaak opnieuw meten (de front staat dan hoger dan de onderwal)
   S.rimOccluded = !!(rs?.rim && S.oppRimFit && frame.jaw === 'lower');
@@ -1567,13 +1684,14 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   invalidateTeethDependents();
   renderToothList(); refreshOverlay();
   const planeTxt = rs?.rim ? `occlusievlak uit de beetwal: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${S.rimFit?.sum?.front != null ? `; front gemiddeld ${fmt(S.rimFit.sum.front, 2)} mm van de labiale walrand` : ''}${S.rimOccluded ? `; in occlusie met de bovenkaak op de bovenwal (snijranden ${fmt(S.rimFit?.sum?.incisal ?? 0, 1)} mm boven de onderwal)` : ''}`
-    : useRule ? `occlusievlak volgens plooiregel: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${rs.rule.notes.length ? ' (' + rs.rule.notes.join('; ') + ')' : ''}` : `occlusievlak ${fmt(num('occlHeight'))} mm boven de kam${$('planeMode').value === 'rule' ? ' (plooiregel vraagt een scan)' : ''}`;
+    : rs?.old ? `occlusievlak van de oude prothese: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam`
+    : useRule ? `occlusievlak volgens plooiregel: voor ${fmt(rs.rule.front)} / achter ${fmt(rs.rule.back)} mm boven de kam${rs.rule.notes.length ? ' (' + rs.rule.notes.join('; ') + ')' : ''}` : `occlusievlak ${fmt(flat)} mm boven de kam${$('planeMode').value === 'rule' ? ' (plooiregel vraagt een scan)' : ''}`;
   S.canineFit = can ? { front: S.frontScale, back: S.libScale, limited: can.limited } : null;
-  const sizeTxt = can ? ` (hoektanden volgens de modelanalyse: voortanden ${Math.round(S.frontScale * 100)} %, zijtanden ${Math.round(S.libScale * 100)} %${can.limited === 'kam' ? '; de voortanden zijn iets kleiner dan de punten vragen, achter is te weinig kam' : ''}${fit.omit7 && !explicit ? '; zonder 7-en: te weinig kamlengte' : ''})` : fit?.rims ? ` (tandmaat ${Math.round(S.libScale * 100)} %, passend op beide wallen${fit.omit7 && !explicit ? '; zonder 7-en: de wallen zijn te kort' : ''})`
+  const sizeTxt = can ? ` (${{ lijnen: 'hoektanden op de lijnen van de waswal', prothese: 'hoektanden zoals op de oude prothese', hand: 'hoektanden op de punten die je zelf zette' }[can.at.source] ?? 'hoektanden volgens de modelanalyse'}: voortanden ${Math.round(S.frontScale * 100)} %, zijtanden ${Math.round(S.libScale * 100)} %${can.limited === 'kam' ? '; de voortanden zijn iets kleiner dan de punten vragen, achter is te weinig kam' : can.limited === 'maat' && fixedCanines(can.at) ? (S.frontScale > 1 ? '; breder kunnen de voortanden niet, de hoektanden staan nog vóór het punt' : '; smaller kunnen de voortanden niet, de hoektanden staan nog achter het punt') : ''}${fit.omit7 && !explicit ? '; zonder 7-en: te weinig kamlengte' : ''})` : fit?.rims ? ` (tandmaat ${Math.round(S.libScale * 100)} %, passend op beide wallen${fit.omit7 && !explicit ? '; zonder 7-en: de wallen zijn te kort' : ''})`
     : fit ? ` (tandmaat ${Math.round(S.libScale * 100)} % in verhouding met de kaak, ${frame.jaw === 'upper' ? 'tuber' : 'retromolaire pad'} vrij${fit.omit7 && !explicit ? '; zonder 7-en: te weinig kamlengte' : ''})`
     : S.libScale < 0.995 ? ` (tandmaat automatisch ${Math.round(S.libScale * 100)} % zodat de molaren op de kam passen)` : '';
   const oppTxt = S.oppRimFit?.sum ? ` · tegenkaak op de tegenwal (front gemiddeld ${fmt(S.oppRimFit.sum.front ?? 0, 2)} mm van de labiale walrand)` : ''; // v83
-  $('teethInfo').textContent = `${placed.length} elementen opgesteld${sizeTxt}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs?.rim ? 'opgesteld op de beetwal' : rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}${roomTxt ? ' · ' + roomTxt : ''}${oppTxt}.`;
+  $('teethInfo').textContent = `${placed.length} elementen opgesteld${sizeTxt}${dropped.length ? ` (${dropped.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte op de kam, kantelgevaar)` : ''} · ${$('concept').selectedOptions[0].text} · ${rs?.rim ? 'opgesteld op de beetwal' : rs?.old ? 'boog van de oude prothese' : rs ? 'boog op de gemeten kamlijn' : `boog ${fmt(frame.width)} × ${fmt(frame.depth)} mm`} · ${planeTxt}${roomTxt ? ' · ' + roomTxt : ''}${bite ? ` · beethoogte ${fmt(Math.abs(bite))} mm ${bite > 0 ? 'hoger' : 'lager'} gezet` : ''}${lengthText()}${oppTxt}.`;
   S.teethPlan = { ...S.teethPlan, rule: useRule ? rs.rule : null, crest: rs?.arch?.crest ?? null };
   if (mode === 'manual') { $('teethInfo').textContent = 'Handmatig opstellen: kies hieronder een element en tik op de kam waar het moet staan. Het volgende element wordt automatisch voorgesteld.'; tools.renderLists(); }
   if (S.liveContacts) tools.refreshContacts();
@@ -1953,6 +2071,8 @@ function runChecks() {
   if (work === 'beetplaat') add(S.plates.beetplaat ? 'ok' : 'warn', S.plates.beetplaat ? 'Beetplaat gegenereerd' : 'Beetplaat nog niet gegenereerd');
   if (work === 'prothese' || work === 'partieel') {
     add(S.teeth.length ? 'ok' : 'warn', S.teeth.length ? `${S.teeth.length} elementen opgesteld` : 'Geen tandopstelling');
+    // v94: een voorbeeld dat niet op deze kaak staat werd stil overgeslagen
+    if (S.copySource?.kind === 'none') add('warn', `Het voorbeeld is niet gebruikt: ${S.copySource.rim?.reason ?? 'niet te lezen'}. Staat het in dezelfde stand als de scan?`);
     // v81: kopieprothese: hoe goed de nieuwe elementen op de oude kronen staan
     const rm = S.copySource?.kind === 'rim' ? rimMeasure() : null;
     // v83: onderkaak met beide wallen: de snijranden staan na de occlusie met de bovenkaak bewust boven de onderwal
@@ -1985,9 +2105,9 @@ function runChecks() {
     }
     // v93: hoektanden ten opzichte van de modelanalyse (langs de boog; + = te ver naar achteren)
     const co = canineOffsets(); if (co?.can.sure && $('canineRule').checked) {
-      const P = co.can.points, off = ['R', 'L'].filter(k => Math.abs(co[k] ?? 0) > 2);
-      if (!off.length) add('ok', `Hoektanden op de punten van de modelanalyse (${P.R.fdi}: ${fmt(Math.abs(co.R ?? 0))} mm, ${P.L.fdi}: ${fmt(Math.abs(co.L ?? 0))} mm ernaast)`);
-      for (const k of off) add('warn', co[k] > 0 ? `De ${P[k].fdi} staat ${fmt(co[k])} mm verder naar achteren dan de modelanalyse aangeeft` : `De ${P[k].fdi} staat ${fmt(-co[k])} mm verder naar voren dan de modelanalyse aangeeft`);
+      const P = co.can.points, src = co.can.source, off = ['R', 'L'].filter(k => Math.abs(co[k] ?? 0) > (fixedCanines(co.can) ? 1.5 : 2)), as = { lijnen: 'dan de lijn op de waswal', prothese: 'dan op de oude prothese', hand: 'dan het punt dat je zette' }[src] ?? 'dan de modelanalyse aangeeft';
+      if (!off.length) add('ok', `Hoektanden op ${{ lijnen: 'de lijnen van de waswal', prothese: 'de plek van de oude prothese', hand: 'de punten die je zelf zette' }[src] ?? 'de punten van de modelanalyse'} (${P.R.fdi}: ${fmt(Math.abs(co.R ?? 0))} mm, ${P.L.fdi}: ${fmt(Math.abs(co.L ?? 0))} mm ernaast)`);
+      for (const k of off) add('warn', co[k] > 0 ? `De ${P[k].fdi} staat ${fmt(co[k])} mm verder naar achteren ${as}` : `De ${P[k].fdi} staat ${fmt(-co[k])} mm verder naar voren ${as}`);
     } else if (co && !co.can.sure) add('info', S.frame?.jaw === 'upper' ? 'Hoektanden niet getoetst: de papil is niet herkend. Wijs hem aan bij Analyse.' : 'Hoektanden niet getoetst: de wangbandjes geven geen houvast. Sleep de punten bij Analyse.');
     add(S.antagonist ? 'ok' : 'info', S.antagonist ? 'Antagonist aanwezig: occlusie controleerbaar' : 'Geen antagonist: occlusie niet te controleren');
     add($('splitReviewed').checked ? 'ok' : 'warn', $('splitReviewed').checked ? 'Scheidingslijn beoordeeld' : 'Scheidingslijn niet beoordeeld', 'bevestig');
@@ -2013,7 +2133,8 @@ function runChecks() {
   // v85: losse elementen in sockets: basaal aangepast aan de kam, bodem onder de sockets
   if (S.plates.basis && S.socketFloor) { const F = S.socketFloor; add(F.bottom >= F.floor - 0.1 ? 'ok' : 'warn', `Sockets: ${F.cut === 1 ? '1 element' : `${F.cut} elementen`} basaal aangepast aan de kam, bodem onder de sockets minstens ${fmt(F.bottom, 2)} mm (ingesteld ${fmt(F.floor, 1)} mm)`); }
   if (S.teeth.length && S.roomAdj?.raise) add('info', `Ruimte boven de kam: occlusievlak ${fmt(S.roomAdj.raise.dv, 1)} mm (voor) / ${fmt(S.roomAdj.raise.da, 1)} mm (achter) hoger dan de plooiregel`);
-  if (S.teeth.length && S.roomAdj?.short) add('info', `Ruimte boven de kam: kronen van ${S.roomAdj.short.ids.join(', ')} tot ${fmt(S.roomAdj.short.most)} mm korter gekozen`);
+  // v94: maat van de voortanden en de hoogte waarop ze staan
+  if (S.teeth.length && S.toothLen?.central) { const c = S.teeth.find(t => t.userData.fdi % 10 === 1)?.userData.dims; if (c) add('info', `Middelste snijtand ${fmt(c.md)} × ${fmt(c.height)} mm (breedte × lengte)`); if (S.toothLen.tight.length) add('warn', `Te weinig hoogte boven de kam bij tand ${S.toothLen.tight.join(', ')}: stel de beethoogte hoger af bij Tandopstelling`); }
   if (S.teeth.length && S.roomAdj?.omit.length) add('info', `Ruimte boven de kam: ${S.roomAdj.omit.join(', ')} weggelaten (geen ruimte boven ${S.frame?.jaw === 'upper' ? 'het tuber' : 'de pad'})`);
   if ((S.plates.basis || S.plates.monoblock) && S.crownClear) {
     const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
@@ -2147,9 +2268,11 @@ function projectData(includeScan = true) {
   return {
     format: 'ddcad-project', version: VERSION, saved: new Date().toISOString(), settings: settings(), selectedTeeth: [...S.selectedTeeth],
     prepared: !!S.scan && S.prepared === S.scan,
-    landmarks: S.landmarks, canines: S.canines, toothSize: S.teeth.length ? { back: S.libScale ?? 1, front: S.frontScale ?? null } : null, axis: S.axis, marks: S.marks, contours: S.contours.toJSON(), teeth: S.teeth.length ? teethSnapshot() : null, oppTeeth: S.opp?.length > 0, step: S.step,
+    landmarks: S.landmarks, canines: S.canines, toothSize: S.teeth.length ? { back: S.libScale ?? 1, front: S.frontScale ?? null, length: S.toothLen?.k ?? null } : null, axis: S.axis, marks: S.marks, contours: S.contours.toJSON(), teeth: S.teeth.length ? teethSnapshot() : null, oppTeeth: S.opp?.length > 0, step: S.step,
     ground: [...S.teeth, ...(S.opp || [])].filter(t => t.userData.ground).map(t => ({ fdi: t.userData.fdi, opp: !!t.userData.opp, pos: toBase64(new Uint8Array(t.geometry.getAttribute('position').array.buffer.slice(0))) })),
     scanName: S.scanName, scan: includeScan && S.scan ? toBase64(writeSTL(S.scan)) : null,
+    // v94: het voorbeeld hoort erbij (maat, hoogte en hoektanden komen eruit); de tekst ervan één keer maken
+    copySource: includeScan && S.copySource ? { name: S.copySource.name, stl: S.copySource.b64 ??= toBase64(writeSTL(S.copySource.soup)) } : null,
     antagonistName: S.antagonistName, antagonist: includeScan && S.antagonist ? toBase64(writeSTL(S.antagonist)) : null,
     parts: includeScan ? S.parts.map(p => ({ kind: p.kind, mode: p.mode, faces: p.faces, volume: p.volume, size: p.size, stl: toBase64(writeSTL(p.soup)) })) : [], // v72
   };
@@ -2164,6 +2287,8 @@ async function openProjectData(d) {
   applySettings(d.settings); S.selectedTeeth = new Set((d.selectedTeeth || d.settings?.elementen || []).map(Number)); updateTeethMap();
   if (d.scan) setScan(parseSTL(fromBase64(d.scan)), d.scanName, { parts: (d.parts || []).map(p => ({ ...p, stl: undefined, soup: parseSTL(fromBase64(p.stl)), id: ++PART_SEQ })) });
   if (d.antagonist) setAntagonist(parseSTL(fromBase64(d.antagonist)), d.antagonistName);
+  if (d.copySource?.stl) setCopySource(parseSTL(fromBase64(d.copySource.stl)), d.copySource.name); // v94
+  applySettings(d.settings); // v94: het openen van de scan zette maat en beethoogte op de beginwaarde
   S.landmarks = d.landmarks || {}; S.canines = { hand: d.canines?.hand ?? {} }; S.axis = d.axis || null; S.marks = d.marks || [];
   S.contours.reset(); for (const c of d.contours || []) { const s = S.contours.ensure(c.kind); s.points = c.points; s.closed = !!c.closed && !!c.axis; s.axis = c.axis ?? null; s.edge = c.edge ?? null; }
   computeFrame(); updateLandmarkInfo(); updateAxisInfo(); updateMarkInfo();
@@ -2171,7 +2296,7 @@ async function openProjectData(d) {
     const both = $('bothJaws').checked; $('bothJaws').checked = !!d.oppTeeth || d.teeth.some(t => t.opp);
     const mode = $('setupMode').value; if (mode === 'manual') $('setupMode').value = 'ideal';
     // v93: dezelfde kronen als bij het bewaren (in een project van vóór v93 had de front geen eigen maat)
-    try { await buildTeeth({ keepScale: d.toothSize?.back ?? null, keepFront: d.toothSize?.front ?? null, canines: false }); } finally { $('bothJaws').checked = both; $('setupMode').value = mode; }
+    try { await buildTeeth({ keepScale: d.toothSize?.back ?? null, keepFront: d.toothSize?.front ?? null, keepHeights: new Map(Object.entries(d.toothSize?.length ?? {}).map(([t, v]) => [+t, v])), canines: false }); } finally { $('bothJaws').checked = both; $('setupMode').value = mode; }
     // elementen die bij het opslaan niet bestonden weg, ontbrekende blijven (opnieuw plaatsen)
     applyTeethSnapshot(d.teeth);
     for (const g of d.ground || []) { const t = (g.opp ? S.opp : S.teeth).find(o => o.userData.fdi === g.fdi); if (t) { const a = new Float32Array(fromBase64(g.pos)); const pa = t.geometry.getAttribute('position'); if (a.length === pa.array.length) { pa.array.set(a); const { finishGeometry } = await import('./grind.js'); finishGeometry(t); t.userData.ground = true; } } }
@@ -2366,22 +2491,25 @@ function runAnatomy() {
 // Uitkomst voor de huidige kaak (bewaard tot de analyse, het opstelconcept, de labiale afstand of een punt verandert).
 function canineNow() {
   const a = S.anatomy; if (!a?.an || a.soup !== S.scan || !S.frame || $('work').value === 'partieel' || ['O', 'X', 'Y', 'N'].some(k => a.an.frame[k].some((v, i) => Math.abs(v - S.frame[k][i]) > 1e-5))) return null;
-  const front = $('frontOffset').value === '' ? null : num('frontOffset'), key = JSON.stringify([$('concept').value, front, S.canines.hand]);
-  if (a.canKey !== key) { a.canKey = key; try { a.can = canineAnalysis(a.cast, a.an, { concept: $('concept').value, front, hand: S.canines.hand }); } catch (e) { console.warn('hoektanden', e); a.can = null; } }
+  const given = S.copySource ? exampleRef() : null; // v94: de hoektanden op de waswal of van de oude prothese gaan voor
+  if (S.anatomy !== a) return S.anatomy?.can ?? null; // het voorbeeld lezen maakte de analyse opnieuw
+  const front = $('frontOffset').value === '' ? null : num('frontOffset'), key = JSON.stringify([$('concept').value, front, S.canines.hand, given ? S.copySource.uid : 0]);
+  if (a.canKey !== key) { a.canKey = key; try { a.can = canineAnalysis(a.cast, a.an, { concept: $('concept').value, front, hand: S.canines.hand, given }); } catch (e) { console.warn('hoektanden', e); a.can = null; } }
   return a.can;
 }
 // hoeveel mm opzij moet de middellijn? (0 = blijft) Met de hand gezette referentiepunten gaan voor op de gevonden papil.
 function midlineOffset(can) {
   const h = S.canines.hand, f = S.frame, side = p => vec.dot(vec.sub(p, f.O), f.X); let x = 0;
-  if (h.M) x = side(h.M); else if (S.landmarks.dir && h.P) x = side(h.P); else if (S.landmarks.dir && can?.papilla && Math.abs(can.papilla.x) >= 0.5) x = can.papilla.x;
+  const mid = S.copySource ? exampleRef()?.mid : null; // v94: de middellijn op de waswal, of die van de oude prothese
+  if (h.M) x = side(h.M); else if (S.landmarks.dir && h.P) x = side(h.P); else if (S.landmarks.dir && mid && Math.abs(mid[0]) < 6) x = Math.abs(mid[0]) >= 0.25 ? mid[0] : 0; else if (S.landmarks.dir && can?.papilla && Math.abs(can.papilla.x) >= 0.5) x = can.papilla.x;
   return Math.abs(x) >= 0.1 && Math.abs(x) < 12 ? x : 0;
 }
 // in gewone woorden: waar komen de punten vandaan, en de maten die je nodig hebt om de voortanden te kiezen
 function canineText(can = canineNow()) {
   if (!can) return null;
   const upper = can.jaw === 'upper', w = can.widths, k = (can.reach - 0.3) / (w[0] + w[1] + w[2] / 2), off = can.papilla && !S.landmarks.dir ? can.papilla.x : 0;
-  const how = { papil: can.papilla?.hand ? 'De hoektanden staan op één lijn met de papil die je aanwees.' : 'Papil gevonden: de hoektanden staan op één lijn met de papil.', bandje: 'De eerste premolaar staat bij het wangbandje, de hoektand er vlak voor.', hand: 'De hoektanden staan waar jij ze gezet hebt.', geschat: upper ? (can.doubt.includes('papil') ? 'De papil ligt op een onverwachte plek. De punten zijn nu een gemiddelde.' : 'De papil is niet te herkennen. De punten zijn nu een gemiddelde.') : 'De wangbandjes geven geen houvast. De punten zijn nu een gemiddelde.' }[can.source];
-  return { how, sure: can.sure, width: can.width, facts: [`Hoektand tot hoektand ${fmt(can.width)} mm`, `${can.points.R.fdi} t/m ${can.points.L.fdi} langs de boog ${fmt(2 * can.reach + w[2] * k)} mm`], off };
+  const how = { papil: can.papilla?.hand ? 'De hoektanden staan op één lijn met de papil die je aanwees.' : 'Papil gevonden: de hoektanden staan op één lijn met de papil.', bandje: 'De eerste premolaar staat bij het wangbandje, de hoektand er vlak voor.', hand: 'De hoektanden staan waar jij ze gezet hebt.', lijnen: 'De hoektanden staan op de lijnen van de waswal.', prothese: 'De hoektanden staan waar ze op de oude prothese staan.', geschat: upper ? (can.doubt.includes('papil') ? 'De papil ligt op een onverwachte plek. De punten zijn nu een gemiddelde.' : 'De papil is niet te herkennen. De punten zijn nu een gemiddelde.') : 'De wangbandjes geven geen houvast. De punten zijn nu een gemiddelde.' }[can.source];
+  return { how, sure: can.sure, width: can.width, from: { lijnen: 'Hoektanden volgens de waswal', prothese: 'Hoektanden zoals de oude prothese' }[can.source] ?? null, facts: [`Hoektand tot hoektand ${fmt(can.width)} mm`, `${can.points.R.fdi} t/m ${can.points.L.fdi} langs de boog ${fmt(2 * can.reach + w[2] * k)} mm`], off };
 }
 function updateCanineInfo() {
   const t = canineText(), host = $('canineInfo'); if (!host) return;
@@ -2392,10 +2520,16 @@ function canineChanged(key = null) {
   if (key === 'P' || key === 'M') runAnatomy();
   updateCanineInfo(); refreshOverlay(); autosaveSoon(); simple?.onPoints();
 }
+// v94: de hoektandpunten langs de tandenrij van nu (mm vanaf de middellijn, { R, L }). Een lijn op de waswal staat op de labiale rand, een
+// oude hoektand op het midden van zijn kroon; de boog van de analyse (gemiddelde maat) loopt daar net iets anders dan die van de rij.
+function canineGoal(can) {
+  const row = fixedCanines(can) ? tools.rows().main : null, ref = S.copySource ? exampleRef() : null, at = k => { const p = can.points[k], q = row && (p.hand ? p.xy : ref?.[k] ?? p.xy); return q ? Math.abs(row.project(q[0], q[1]).s) : p.s; };
+  return { R: at('R'), L: at('L') };
+}
 // hoe ver staan de hoektanden nu (langs de boog) van hun punt? + = te ver naar achteren; null zonder punten of tanden
 function canineOffsets() {
-  const can = canineNow(); if (!can || !S.teeth.length || S.copySource) return null; const at = tools.toothReach(3), r = {};
-  for (const k of ['R', 'L']) r[k] = at[k] == null ? null : at[k] - can.points[k].s;
+  const can = canineNow(); if (!can || !S.teeth.length || (S.copySource && !S.canineFit)) return null; const at = tools.toothReach(3), g = canineGoal(can), r = {};
+  for (const k of ['R', 'L']) r[k] = at[k] == null ? null : at[k] - g[k];
   return r.R == null && r.L == null ? null : { ...r, can, max: Math.max(Math.abs(r.R ?? 0), Math.abs(r.L ?? 0)) };
 }
 const canineAuto = () => { if (!S.scan) return status('Laad eerst een scan.', true); setMode('orbit'); S.canines = { hand: {} }; S.landmarks = {}; S.frame = null; return busy('Kaak analyseren…', async () => { runAnatomy(); status('Hoektanden en middellijn weer automatisch bepaald.'); return true; }); };
@@ -2747,7 +2881,7 @@ tools = initSetupTools({ toothScale,
   sharedMidline: () => sharedMidline(), // v83: middellijn van de bovenwal voor beide kaken (wereldpunt) of null
 });
 buildSteps(); buildToothMap();
-try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved) { if (!saved.v61 && saved.settings) saved.settings.rimOn = false; if (!saved.v63 && saved.settings) { delete saved.settings.archForm; delete saved.settings.planeMode; } applySettings(saved.settings); S.selectedTeeth = new Set(saved.teeth || []); } } catch { /* geen opslag */ }
+try { const saved = JSON.parse(localStorage.getItem(STORE) || 'null'); if (saved) { if (!saved.v61 && saved.settings) saved.settings.rimOn = false; if (!saved.v63 && saved.settings) { delete saved.settings.archForm; delete saved.settings.planeMode; } for (const e of document.querySelectorAll('[data-case]')) delete saved.settings?.[e.id]; applySettings(saved.settings); S.selectedTeeth = new Set(saved.teeth || []); } } catch { /* geen opslag */ }
 updateTeethMap(); syncConceptUI(); updateAxisInfo(); updateLandmarkInfo(); updateMarkInfo(); renderToothList();
 $('biteDraft').disabled = $('biteFit').value !== 'block';
 syncRimFields();
@@ -2818,7 +2952,7 @@ async function autoAllInner() {
     showStep('opstelling');
     // v82: voorbeeld = beetwal → op de wal opstellen; oude prothese → opstelling overnemen; anders (lepel, beetplaat) niets
     const kind = S.copySource ? sourceKind() : null;
-    if (!await step(kind === 'rim' ? 'Tanden opstellen op de beetwal' : 'Tanden opstellen op de kamlijn', async () => buildTeeth())) return false;
+    if (!await step(kind === 'rim' ? 'Tanden opstellen op de beetwal' : 'Tanden opstellen op de kamlijn', async () => buildTeeth({ forCopy: kind === 'teeth' }))) return false;
     if (S.copySource && kind !== 'rim' && kind !== 'none' && !await step('Opstelling overnemen van de oude prothese', copySetupFromSource)) return false;
     if (S.antagonist && viewer.antagonistMesh) await step('In occlusie brengen met de antagonist', async () => { await autoOccludeClick(); });
     showStep('basis');

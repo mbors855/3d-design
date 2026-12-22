@@ -98,7 +98,9 @@ async function runCase(browser, c) {
     out.autoLog = txt('autoLog'); out.status = txt('status');
     out.parts = (S.parts || []).map(p => ({ kind: p.kind, mode: p.mode, faces: p.faces, size: p.size.map(v => +v.toFixed(1)) }));
     for (const [k, f] of Object.entries(S.fit ?? {})) { const p = out.plates[k] ?? (k === 'basis' ? out.plates.monoblock : null); if (p && f) p.pas = +(f.gap ? f.closeP99 : f.p99).toFixed(3); } // pasvlak: 99 % binnen … mm (bij een ingestelde ruimte: hoe ver te dicht)
-    out.frame = S.frame ? { O: S.frame.O, N: S.frame.N, X: S.frame.X, Y: S.frame.Y } : null;
+    // v94: maat van de tanden: voor en achter (t.o.v. het gemiddelde), lengte van de middelste snijtand, hoe ver de hoektanden naast hun punt staan
+    if (S.teeth.length) { const h = window.ddcad.canines?.() ?? null, r = v => v == null ? null : +v.toFixed(2); out.tanden = { n: S.teeth.length, bron: h?.bron ?? null, voor: r(S.frontScale), achter: r(S.libScale), lengte: r(S.toothLen?.central), naast: h && (h.R ?? h.L) != null ? r(Math.max(Math.abs(h.R ?? 0), Math.abs(h.L ?? 0))) : null }; }
+    out.opstelling = txt('teethInfo'); out.frame = S.frame ? { O: S.frame.O, N: S.frame.N, X: S.frame.X, Y: S.frame.Y } : null;
     return out;
   });
   // ontwerpen als ruwe float32-soup bewaren (voor afbeeldingen en metingen)
@@ -119,6 +121,7 @@ async function runCase(browser, c) {
   const r = res.result[c.work === 'beetplaat' ? 'beet' : c.work === 'lepel' ? 'lepel' : 'basis'];
   log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
   if (res.parts.length) log('  onderdelen:', JSON.stringify(res.parts));
+  if (res.tanden) log('  opstelling:', res.opstelling.replace(/\s+/g, ' ').slice(0, 1100)); // v94
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__teethDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__teeth.json`, JSON.stringify(d)); }
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__oppDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__opp.json`, JSON.stringify(d)); }
   { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
@@ -159,6 +162,8 @@ for (const c of summary) {
     if (p.pas > (r?.pas ?? 0.03) + 0.02) { wrong = true; notes.push(`${k}: pasvlak ${p.pas} mm (was ${r?.pas ?? '≤ 0,03'})`); }
     if (r && (p.faces !== r.faces || Math.abs(p.volume - r.volume) > 0.15)) notes.push(`${k}: ${r.faces} → ${p.faces} f, ${r.volume} → ${p.volume} mm³`);
   }
+  // v94: andere tandmaat = melding; hoektanden verder van hun punt dan eerst (of, bij een nieuw geval met een voorbeeld, meer dan 0,8 mm) = fout
+  if (c.tanden) { const t = c.tanden, r = R?.tanden; if (t.naast != null && (r ? t.naast > (r.naast ?? 0.8) + 0.4 : ['lijnen', 'prothese'].includes(t.bron) && t.naast > 0.8)) { wrong = true; notes.push(`hoektanden ${t.naast} mm naast hun punt (was ${r?.naast ?? '≤ 0,8'})`); } if (r && ['n', 'voor', 'achter', 'lengte'].some(q => Math.abs((t[q] ?? 0) - (r[q] ?? 0)) > 0.011)) notes.push(`tanden: ${r.n} × ${r.voor ?? '–'}/${r.achter}, ${r.lengte ?? '–'} mm → ${t.n} × ${t.voor ?? '–'}/${t.achter}, ${t.lengte ?? '–'} mm`); }
   for (const k of Object.keys(R?.platen ?? {})) if (!c.plates[k]) { wrong = true; notes.push(`${k} ontbreekt`); }
   if (wrong) bad++; else if (notes.length) changed++;
   console.log(`  ${wrong ? '✗' : notes.length ? '≠' : R ? '=' : '+'} ${c.name.padEnd(28)} ${String(c.secs).padStart(5)} s  ${notes.join(' · ')}`);
@@ -166,7 +171,7 @@ for (const c of summary) {
 console.log(`\n${summary.length} gevallen in ${((Date.now() - tStart) / 1000).toFixed(0)} s (${JOBS} tegelijk): ${summary.length - bad - changed} gelijk, ${changed} anders, ${bad} fout`);
 if (process.env.IJKEN) {
   const versie = /'([^']+)'/.exec(readFileSync(path.join(REPO, 'js/version.js'), 'utf8').split('VERSION =')[1])?.[1];
-  const gevallen = { ...ref.gevallen }; for (const c of summary) if (!c.errors.length) gevallen[c.name] = { platen: Object.fromEntries(Object.entries(c.plates).map(([k, p]) => [k, short(p)])) };
+  const gevallen = { ...ref.gevallen }; for (const c of summary) if (!c.errors.length) gevallen[c.name] = { platen: Object.fromEntries(Object.entries(c.plates).map(([k, p]) => [k, short(p)])), ...(c.tanden ? { tanden: c.tanden } : {}) };
   writeFileSync(IJK, '{\n "versie": ' + JSON.stringify(versie) + ',\n "gevallen": {\n' + Object.entries(gevallen).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n }\n}\n');
   console.log(`IJkpunt geschreven: v${versie}, ${summary.length} gevallen.`.replace('IJ', 'IJ'));
 }

@@ -31,13 +31,16 @@ const ADJUST = {
   beetplaat: [
     { step: 'beetWall', label: 'Dikte', unit: 'mm', by: 0.5, min: 1.5, max: 5 },
     { aan: 'rimOn', label: 'Beetwal' },
+    { aan: 'rimLines', label: 'Lijnen voor midden en hoektanden', when: $ => $('rimOn').checked }, // v94
     { aan: 'rimRule', label: 'Walhoogte automatisch', when: $ => $('rimOn').checked },
     { step: 'rimHeight', label: 'Walhoogte boven de kam', unit: 'mm', by: 1, min: 4, max: 22, when: $ => $('rimOn').checked && !$('rimRule').checked },
     { aan: 'biteFit', on: 'block', off: 'exact', label: 'Ondersnijdingen opvullen' },
     { aan: 'beetHandle', label: 'Handvat' },
   ],
   prothese: [
+    { step: 'biteRaise', label: 'Beethoogte', unit: 'mm', by: 0.5, min: -4, max: 6, sign: true, teeth: true }, // v94: hoger of lager dan de regel of het voorbeeld
     { step: 'toothScale', label: 'Grootte van de tanden', unit: '%', by: 2, min: 80, max: 120, teeth: true },
+    { step: 'toothLength', label: 'Lengte van de tanden', unit: '%', by: 2, min: 80, max: 124, teeth: true }, // v94
     { keuze: 'anteriorShape', label: 'Vorm van de voortanden', opts: [['oval', 'Ovaal'], ['square', 'Vierkant'], ['tapered', 'Driehoekig']], teeth: true },
     { keuze: 'coupling', label: 'Tanden en basis', opts: [['monoblock', 'Eén geheel'], ['socket', 'Losse tanden']] },
     { step: 'basisWall', label: 'Dikte van de basis', unit: 'mm', by: 0.2, min: 1.6, max: 4 },
@@ -50,7 +53,7 @@ export function initSimple(ctx) {
   const { S, $, viewer, fmt, toast } = ctx, host = $('simple'), body = document.body;
   let view = 'start', active = false, steps = [], resume = null, error = '', dirty = null, timer = 0, running = false, armed = 0, jawOk = false, back = null; // back = vanwaar het hoektandscherm geopend is, en hoe de punten toen stonden
   const work = () => { const w = $('work').value; return w === 'partieel' ? 'prothese' : w; };
-  const W = () => WORK[work()];
+  const W = () => WORK[work()], lined = () => work() === 'beetplaat' && $('rimOn').checked && $('rimLines').checked; // v94: lijnen op de beetwal
   const set = (id, v) => { const e = $(id); if (e.type === 'checkbox') e.checked = !!v; else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
   const product = () => { const P = S.plates, w = work(); return w === 'prothese' ? P.monoblock || P.basis : P[w]; };
 
@@ -74,11 +77,12 @@ export function initSimple(ctx) {
       ${b ? `<p class="hint"><span translate="no">${esc(S.scanName)}</span> · ${fmt(b[0], 0)} × ${fmt(b[1], 0)} mm</p>` : ''}
       ${b && (Math.max(...b) < 30 || Math.max(...b) > 160) ? '<p class="say let">Deze maat past niet bij een kaak. Klopt de schaal van het bestand?</p>' : ''}
       <h3>Werkstuk</h3>${seg('work', Object.keys(WORK).map(k => [k, WORK[k].title]), w)}
-      ${w === 'prothese' && jawOk ? '<button type="button" class="rowlink" data-do="kaak"><span>Hoektanden en middellijn<small>Bekijken of verslepen, vóór het opstellen</small></span></button>' : ''}
+      ${w === 'prothese' ? `<label class="rowlink" data-file><span>${S.copySource ? 'Voorbeeld geladen' : 'Waswal of oude prothese als voorbeeld'}<small>${S.copySource ? `<span translate="no">${esc(S.copySource.name ?? '')}</span>` : 'Hoektanden, maat en beethoogte komen daaruit. In dezelfde stand gescand als deze kaak.'}</small></span><input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label>${S.copySource ? '<div class="links left"><button type="button" data-do="geenvoorbeeld">Zonder voorbeeld</button></div>' : ''}` : ''}
+      ${jawOk && (w === 'prothese' || lined()) ? `<button type="button" class="rowlink" data-do="kaak"><span>Hoektanden en middellijn<small>${w === 'prothese' ? 'Bekijken of verslepen, vóór het opstellen' : 'Bekijken of verslepen: ze komen als lijnen op de wal'}</small></span></button>` : ''}
       ${part ? `<h3>${part.kind === 'steg' ? 'Steg gevonden' : 'Los onderdeel gevonden'}</h3>${seg('part', [['scan', 'Eroverheen'], ['apart', 'Zonder']], part.mode)}` : ''}
       <div class="rows">${w === 'lepel' ? row('lepelHandle', $('lepelHandle').checked, 'Handvat') : w === 'beetplaat' ? row('rimOn', $('rimOn').checked, 'Beetwal') + row('beetHandle', $('beetHandle').checked, 'Handvat') : ''}
       <label class="row"><span>Projectcode<small>Mag leeg blijven. Wordt in het werkstuk gegraveerd.</small></span><input type="text" data-code value="${esc($('caseName').value)}" placeholder="Bijv. LAB-2026-001" autocomplete="off"></label></div>
-      ${w === 'prothese' ? `<details class="extra"><summary>Voorbeeld of tegenkaak toevoegen</summary><div class="links left"><label data-file>${S.copySource ? 'Voorbeeld geladen, ander kiezen' : 'Oude prothese of beetwal'}<input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label><label data-file>${S.antagonist ? 'Tegenkaak geladen, andere kiezen' : 'Scan van de tegenkaak'}<input type="file" data-ant accept="${ctx.ACCEPT}" hidden></label></div><p class="hint">In dezelfde stand gescand als deze kaak.</p></details>` : ''}
+      ${w === 'prothese' ? `<div class="links left"><label data-file>${S.antagonist ? 'Tegenkaak geladen, andere kiezen' : 'Scan van de tegenkaak toevoegen'}<input type="file" data-ant accept="${ctx.ACCEPT}" hidden></label></div>` : ''}
       <div class="links"><label data-file>Andere scan kiezen<input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label></div>
       <div class="foot"><button type="button" class="big primary" data-do="maak" ${jawOk ? '' : 'disabled'}>${W().make}</button></div>`;
     },
@@ -112,7 +116,7 @@ export function initSimple(ctx) {
     },
     aanpassen: () => {
       // v93: eerst wat je in beeld met de vinger verzet, daarna de maten
-      const w = work(), drag = [...(w === 'prothese' ? [['kaak', 'Hoektanden'], ['tanden', 'Tanden']] : $(w === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? [['handvat', 'Handvat']] : []), ['rand', 'Rand']];
+      const w = work(), drag = [...(w === 'prothese' || lined() ? [['kaak', 'Hoektanden']] : []), ...(w === 'prothese' ? [['tanden', 'Tanden']] : $(w === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? [['handvat', 'Handvat']] : []), ['rand', 'Rand']];
       return `<h2>Aanpassen</h2>
       <h3>Verslepen in beeld</h3><div class="${drag.length > 2 ? 'three' : 'two'}">${drag.map(([d, t]) => `<button type="button" class="big" data-do="${d}">${t}</button>`).join('')}</div>
       <div class="rows">${ADJUST[w].filter(a => !a.when || a.when($)).map(control).join('')}</div>
@@ -133,7 +137,7 @@ export function initSimple(ctx) {
       <button type="button" class="big primary" data-do="t-klaar">Klaar, maak opnieuw</button>`,
   };
   function control(a) {
-    if (a.step) { const v = ctx.num(a.step); return `<div class="row"><span>${a.label}</span><span class="stepper"><button type="button" data-step-id="${a.step}" data-by="${-a.by}" aria-label="Minder" ${v <= a.min ? 'disabled' : ''}>−</button><output>${fmt(v, a.by < 1 ? 1 : 0)} ${a.unit}</output><button type="button" data-step-id="${a.step}" data-by="${a.by}" aria-label="Meer" ${v >= a.max ? 'disabled' : ''}>+</button></span></div>`; }
+    if (a.step) { const v = ctx.num(a.step); return `<div class="row"><span>${a.label}</span><span class="stepper"><button type="button" data-step-id="${a.step}" data-by="${-a.by}" aria-label="Minder" ${v <= a.min ? 'disabled' : ''}>−</button><output>${a.sign && v > 0 ? '+' : ''}${fmt(v, a.by < 1 ? 1 : 0)} ${a.unit}</output><button type="button" data-step-id="${a.step}" data-by="${a.by}" aria-label="Meer" ${v >= a.max ? 'disabled' : ''}>+</button></span></div>`; }
     if (a.keuze) return `<div class="row stack"><span>${a.label}</span><div class="pick" role="radiogroup">${a.opts.map(([v, t]) => `<button type="button" role="radio" data-keuze="${a.keuze}" data-v="${v}" aria-checked="${$(a.keuze).value === v}">${t}</button>`).join('')}</div></div>`;
     const e = $(a.aan), on = e.type === 'checkbox' ? e.checked : e.value === a.on;
     return row(a.aan, on, a.label);
@@ -143,8 +147,8 @@ export function initSimple(ctx) {
     const items = S.checkItems ?? [], warn = items.filter(([c, , k]) => c === 'warn' && k !== 'bevestig').map(i => i[1]), p = product(), w = work(), facts = [];
     const f = S.fit?.[w === 'prothese' ? 'basis' : w];
     if (w === 'lepel') facts.push(`Dikte ${fmt(ctx.num('lepelWall'))} mm`, `Afdrukruimte ${fmt(ctx.num('lepelGap'))} mm`);
-    else if (w === 'beetplaat') facts.push(`Dikte ${fmt(ctx.num('beetWall'))} mm`);
-    else if (S.teeth.length) { facts.push(`${S.teeth.length} tanden`); const c = S.canineFit && ctx.canines.text(); if (c) facts.push(`Hoektandafstand ${fmt(c.width)} mm`); }
+    else if (w === 'beetplaat') { facts.push(`Dikte ${fmt(ctx.num('beetWall'))} mm`); if (S.rimLined) facts.push('Wal met middellijn en hoektandlijnen'); }
+    else if (S.teeth.length) { facts.push(`${S.teeth.length} tanden`); const c = S.canineFit && ctx.canines.text(), L = S.toothLen, t = S.teeth.find(o => o.userData.fdi % 10 === 1)?.userData.dims; if (c) facts.push(`Hoektandafstand ${fmt(c.width)} mm`); if (c?.from) facts.push(c.from); if (L?.central && t) facts.push(`Voortand ${fmt(t.md)} × ${fmt(t.height)} mm`); }
     if (f && !f.gap) facts.push(`Pasvlak op ${fmt(Math.max(0.01, f.p99), 2)} mm`);
     if (p?.label?.ok) facts.push(`Code gegraveerd: <span translate="no">${esc(p.label.lines.join(' '))}</span>`);
     return { level: !p || warn.length ? 'let' : 'ok', warn, facts, file: ctx.fileText(), text: S.checkPending ? 'Laatste controle loopt nog…' : warn.length ? 'Bekijk deze punten voordat je gaat printen.' : 'Het model is gesloten en klaar voor de printer.' };
@@ -193,6 +197,7 @@ export function initSimple(ctx) {
     terug: () => go('klaarzetten'),
     alles: () => setMode(false),
     aanpassen: () => render('aanpassen'),
+    geenvoorbeeld: () => { $('copyRemove').click(); render(); }, // v94
     klaar: () => go('klaar', 'controle'),
     delen: async () => { await ctx.share(); render(); },
     bekijk: () => ctx.preview(),

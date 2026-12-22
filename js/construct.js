@@ -93,6 +93,25 @@ export function biteRim(frame, { width = 7, height = 10, embed = 1.5, form = 'ov
   }, { form, tStart: -0.97, tEnd: 0.97, conform, arch });
 }
 
+/**
+ * v94: lijnen op de beetwal (middellijn, hoektanden): V-groeven van `depth` diep en twee keer zo breed in de labiale kant, over de
+ * bovenrand heen tot `over` mm op het bovenvlak. marks: [{ t (plek op de boog, −1…1), from (hoogte waar de lijn begint) }]; verder dezelfde
+ * maten als biteRim. Geeft per lijn een gesloten prisma (soup) om van de wal af te halen; een lijn korter dan 2 mm valt weg.
+ */
+export function rimGrooves(frame, marks, { width = 7, height = 10, embed = 1.5, form = 'oval', anteriorWidth = null, arch = null, depth = 0.6, over = 3 } = {}) {
+  const curve = arch ?? formArch({ width: frame.width, depth: frame.depth, form }), out = [];
+  for (const { t, from } of marks) {
+    const top = typeof height === 'function' ? height(t) : height, w = anteriorWidth ? anteriorWidth + (width - anteriorWidth) * Math.min(1, Math.abs(t) * 1.6) : width; if (top - from < 2) continue;
+    const prof = roundedRect(w, -embed, top, w * 0.85, 1.2), [p1, p2, p3, p4] = prof.slice(1, 5), f = (from - p1.n) / (p2.n - p1.n); // labiale kant: p1 (onder) → p2, afronding p3, bovenkant p4
+    const path = [{ b: p1.b + (p2.b - p1.b) * f, n: from }, p2, p3, p4, { b: p4.b - Math.min(over, w * 0.5), n: top }], nrm = path.map((p, i) => { const a = path[Math.max(0, i - 1)], c = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(c.b - a.b, c.n - a.n); return [(c.n - a.n) / l, -(c.b - a.b) / l]; });
+    const dt = 2e-3, [x, y] = curve(t), a = curve(Math.max(-1, t - dt)), c = curve(Math.min(1, t + dt)), l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, B = frameBuccal(frame, x, y, [(c[0] - a[0]) / l, (c[1] - a[1]) / l]), P = framePoint(frame, x, y), T = vec.cross(frame.N, B);
+    const at = (b, n, s) => [0, 1, 2].map(k => P[k] + B[k] * b + frame.N[k] * n + T[k] * s), rings = path.map((p, i) => { const [nb, nn] = nrm[i], up = 1, h = depth + up; return [at(p.b - nb * depth, p.n - nn * depth, 0), at(p.b + nb * up, p.n + nn * up, h), at(p.b + nb * up, p.n + nn * up, -h)]; }), q = [];
+    const tri = (u, v, z) => q.push(...u, ...v, ...z); for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < 3; j++) { const k = (j + 1) % 3; tri(rings[i][j], rings[i][k], rings[i + 1][k]); tri(rings[i][j], rings[i + 1][k], rings[i + 1][j]); }
+    const [r0, r1] = [rings[0], rings.at(-1)]; tri(r0[0], r0[2], r0[1]); tri(r1[0], r1[1], r1[2]); out.push(outward(Float32Array.from(q)));
+  }
+  return out;
+}
+
 /** v73: hoe hoog komt een kap (over een steg) onder de beetwal? Per boogpositie t de hoogste kap langs N, gemeten vanaf
  *  het boogvlak (zelfde maat als de walhoogte), binnen de walbreedte + side mm opzij (top) en daarbuiten (beside).
  *  Geeft { ts, top, beside } (Float64Array per t, -Infinity = geen kap). */

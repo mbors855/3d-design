@@ -73,15 +73,17 @@ export function findPapilla(cast, an, { aside = 3, win = 7, step = 0.5, least = 
 /**
  * Hoektandpunten op dit model. opts: scale (tandmaat waarop de gemiddelde plek hoort), concept, front (labiale afstand);
  * hand: { R, L, P } = punten die de gebruiker zelf gezet heeft (3D, op de scan): hoektand rechts, links en de papil;
- * widthOf voor een eigen tandenbibliotheek.
+ * widthOf voor een eigen tandenbibliotheek. v94: given = { source: 'lijnen' | 'prothese', R, L ([x, y] of null), arch } = de hoektanden
+ * op het voorbeeld (lijnen op de waswal, of de hoektanden van een oude prothese); die gaan voor op papil en wangbandje, en de
+ * booglengtes lopen dan langs de boog van dat voorbeeld. given zonder R en L: alleen een andere boog.
  * Geeft { jaw, source, sure, points: { R, L }, premolar, papilla, doubt, mean, arch, widths, width, reach, skew }; null als
  * er geen bruikbare boog is.
- *  source: 'papil' (BK), 'bandje' (OK), 'hand' of 'geschat' (gemiddelde maat; sure = false, verandert niets aan de opstelling)
+ *  source: 'lijnen', 'prothese', 'papil' (BK), 'bandje' (OK), 'hand' of 'geschat' (gemiddelde maat; sure = false, verandert niets aan de opstelling)
  *  points[k]: { fdi, s, xy, p, hand }; width: hoektand–hoektand (mm, recht gemeten); reach: middellijn–hoektand langs de
  *  tandboog (gemiddeld); skew: hoeveel mm de rechter hoektand verder naar voren staat dan de linker.
  */
-export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = null, hand = null, widthOf } = {}) {
-  const f = an.frame, upper = f.jaw === 'upper', arch = setupArch(an, { concept, front, scale, extend: 6 }); if (!arch) return null;
+export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = null, hand = null, widthOf, given = null } = {}) {
+  const f = an.frame, upper = f.jaw === 'upper', arch = given?.arch ?? setupArch(an, { concept, front, scale, extend: 6 }); if (!arch) return null;
   const sides = archSides(arch), w = toothWidths(f.jaw, widthOf), mean = canineReach(w, scale), KEY = { R: -1, L: 1 }, flat = p => { const d = sub(p, f.O); return [dot(d, f.X), dot(d, f.Y)]; };
   const ok = (s, lo = 0.75, hi = 1.3) => s != null && s > lo * mean && s < hi * mean, found = { R: null, L: null }, doubt = []; let source = 'geschat', papilla = null;
   if (upper) { // lijn door het midden van de papil, loodrecht op de middellijn
@@ -92,6 +94,8 @@ export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = 
     for (const k of ['R', 'L']) { const b = an.frena.filter(q => q.side === 'buccal' && q.t * KEY[k] > 0.2 && Math.abs(q.t) < 0.8).sort((a, c) => c.deficit - a.deficit)[0]; if (!b) continue; const s = sides.near(...flat(b.at)).s - step; if (ok(s)) found[k] = s; else doubt.push('bandje'); }
     if (found.R != null || found.L != null) { source = 'bandje'; found.R ??= found.L; found.L ??= found.R; }
   }
+  // v94: staan de hoektanden op het voorbeeld, dan gelden die (één lijn te zien: de andere kant gespiegeld)
+  if (given?.R || given?.L) { const s = ['R', 'L'].map(k => given[k] ? sides.near(...given[k]).s : null), r = s[0] ?? s[1], l = s[1] ?? s[0]; if (ok(r, 0.6, 1.6) && ok(l, 0.6, 1.6)) { found.R = r; found.L = l; source = given.source; } else doubt.push(given.source); }
   const point = (k, s, own = null) => { const xy = own ? flat(own) : sides.at(KEY[k], s), p = own ?? surfaceAt(cast, f, framePoint(f, xy[0], xy[1])) ?? framePoint(f, xy[0], xy[1]); return { fdi: (upper ? { R: 13, L: 23 } : { R: 43, L: 33 })[k], s, xy, p, hand: !!own }; }, points = {}, premolar = {};
   for (const k of ['R', 'L']) { const own = hand?.[k]; points[k] = own ? point(k, sides.near(...flat(own)).s, own) : point(k, Math.min(found[k] ?? mean, sides.len(KEY[k]) - 1)); }
   if (hand?.R || hand?.L) source = 'hand';
@@ -103,19 +107,27 @@ export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = 
 // midden van de hoektand, f = middellijn tot het einde van de hoektand, b = van daar tot achter de laatste molaar. De hoektand
 // hoort op `goal`, de laatste molaar hooguit `over` mm voorbij `avail`. Voor en achter schelen hooguit `spread` in maat; is er
 // achter te weinig kam, dan worden de voortanden iets kleiner.
-function solveSizes({ r0 = 0, r1, f0 = 0, f1, b0 = 0, b1 }, goal, avail, omit7, { min = 0.88, max = 1.1, backMax = 1.05, spread = 0.15, over = 1 } = {}) {
+function solveSizes({ r0 = 0, r1, f0 = 0, f1, b0 = 0, b1 }, goal, avail, omit7, { min = 0.88, max = 1.14, backMin = 0.85, backMax = 1.05, spread = 0.2, over = 1 } = {}) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), want = (goal - r0) / r1, room = avail + over - f0 - b0; let front = clamp(want, min, max), back = (room - f1 * front) / b1;
   if (back < front - spread) { front = clamp((room + spread * b1) / (f1 + b1), min, front); back = front - spread; }
-  return { front, back: clamp(back, min, Math.min(omit7 ? 1 : backMax, front + spread)), want, omit7, limited: want - front > 0.01 ? (front > max - 1e-6 ? 'maat' : 'kam') : front - want > 0.01 ? 'maat' : null };
+  if (back < backMin) { front = clamp((room - backMin * b1) / f1, min, front); back = backMin; } // kleiner kunnen de zijtanden niet: de rest van de voortanden
+  return { front, back: clamp(back, backMin, Math.min(omit7 ? Math.max(1, backMax - 0.05) : backMax, front + spread)), want, omit7, limited: want - front > 0.01 ? (front > max - 1e-6 ? 'maat' : 'kam') : front - want > 0.01 ? 'maat' : null };
 }
 /**
  * Maat van de voortanden en van de zijtanden uit de hoektandpunten, met de breedtes uit de lijst (vóór het aansluiten).
  * fit: uitkomst van fitDentition. Geeft { front, back, omit7, want, limited: null | 'kam' | 'maat' } of null (punten geschat).
  */
+// v94: staan de hoektanden vast (lijnen op de wal, met de hand gezet), dan mag de maat verder van het gemiddelde, van de smalste tot de
+// breedste voortanden die er zijn (zes tanden samen 39–53 mm langs de boog, middelste snijtand hooguit 10 mm). De hoektanden zijn de
+// referentie: is er achter weinig kam, dan worden eerst de zijtanden kleiner. Bij een oude prothese geeft die zelf de maat.
+const FIXED = { min: 0.86, max: 1.18, backMin: 0.82, backMax: 1.12, spread: 0.26 }, RANGE = { lijnen: FIXED, hand: FIXED, prothese: { min: 0.8, max: 1.25, backMin: 0.78, backMax: 1.25, spread: 0.35 } }, range = can => RANGE[can?.source] ?? {};
+/** Staan de hoektanden vast op een voorbeeld of op een punt van de gebruiker (niet afgeleid uit papil of wangbandje)? */
+export const fixedCanines = can => !!RANGE[can?.source];
 export function fitToCanines(can, fit, opts = {}) {
+  opts = { ...range(can), ...opts };
   if (!can?.sure || !fit) return null; const w = can.widths, P6 = w[3] + w[4] + w[5], avail = Math.min(...fit.avail), L = { r0: 2 * GAP, r1: w[0] + w[1] + w[2] / 2, f0: 3 * GAP, f1: w[0] + w[1] + w[2] };
   // een 7 die bij één maat voor alle tanden past, blijft staan zolang de zijtanden niet kleiner dan 86 % hoeven
-  if (!fit.omit7) { const r = solveSizes({ ...L, b0: 3 * GAP, b1: P6 + w[6] }, can.reach, avail, false, opts); if ((avail - L.f0 - 3 * GAP - L.f1 * r.front) / (P6 + w[6]) >= 0.86) return r; }
+  if (!fit.omit7) { const r = solveSizes({ ...L, b0: 3 * GAP, b1: P6 + w[6] }, can.reach, avail, false, opts); if (opts.keep7 || (avail - L.f0 - 3 * GAP - L.f1 * r.front) / (P6 + w[6]) >= 0.86) return r; } // keep7: de oude prothese heeft een 7
   return solveSizes({ ...L, b0: 2 * GAP, b1: P6 }, can.reach, avail, true, opts);
 }
 /**
@@ -123,6 +135,7 @@ export function fitToCanines(can, fit, opts = {}) {
  * de front). now: { front, back, base, reach: { R, L }, ends: [R, L] } = maten en booglengtes na het aansluiten.
  */
 export function refineToCanines(can, fit, now, opts = {}) {
+  opts = { ...range(can), ...opts };
   const { front, back, base = 1, reach, ends } = now, i = fit.avail[0] - ends[0] <= fit.avail[1] - ends[1] ? 0 : 1, s = (reach.R + reach.L) / 2, F = [reach.R, reach.L][i] + can.widths[2] / 2 * front * base;
   if (!(s > 5) || !(ends[i] - F > 5)) return null; return solveSizes({ r1: s / (front * base), f1: F / (front * base), b1: (ends[i] - F) / (back * base) }, can.reach, fit.avail[i], fit.omit7, opts);
 }

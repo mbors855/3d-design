@@ -229,7 +229,7 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
       <div class="actions"><button id="lmAuto" class="primary">Automatisch</button><button data-landmark="R" class="lm r">● Rechts</button><button data-landmark="M" class="lm m">● Midden</button><button data-landmark="L" class="lm l">● Links</button><button id="lmClear">Wis</button></div>
       <div id="lmInfo" class="sub"></div>
       <h4>Hoektanden en middellijn</h4>
-      <p class="sub">Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Klopt een punt niet? Sleep het in beeld.</p>
+      <p class="sub">Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Is er een waswal met lijnen of een oude prothese als voorbeeld, dan gelden de hoektanden daarvan. Klopt een punt niet? Sleep het in beeld.</p>
       <div id="canineInfo" class="note-inline">Nog niet bepaald: tik op Analyseer kaak.</div>
       <label class="check"><input type="checkbox" id="canineRule" checked data-persist> Voortanden opstellen op deze hoektandpunten</label>
       <div class="actions"><button id="canineAuto">Punten weer automatisch</button><button id="caninePapil">Papil aanwijzen</button></div>
@@ -316,6 +316,7 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
         <div class="field"><label for="rimWidth">Walbreedte zijdelings (mm)</label><input id="rimWidth" type="number" min="4" max="14" step=".5" value="8" data-persist></div>
         <div class="field"><label for="rimFrontWidth">Walbreedte front (mm)</label><input id="rimFrontWidth" type="number" min="3" max="12" step=".5" value="5" data-persist></div>
       </div>
+      <label class="check"><input type="checkbox" id="rimLines" checked data-persist> Middellijn en hoektandlijnen op de wal: groefjes om in de mond te controleren</label>
       <label class="check"><input type="checkbox" id="rimRule" checked data-persist> Volgens de regels: wal op de toekomstige tandpositie (kamlijn) en hoogte volgens de plooiregel (BK 22/18 mm, OK 18 mm / ⅔ pad)</label>
       <div class="field"><label for="rimHeight">Walhoogte boven kam (mm, zonder regels)</label><input id="rimHeight" type="number" min="4" max="22" step=".5" value="10" data-persist></div>
       <div class="field part-field hide"><label for="rimOverCap" title="De beetwal blijft minstens zoveel boven de kap over de steg. Komt de kap hoger, dan gaat de hele wal evenveel omhoog (het occlusievlak blijft evenwijdig).">Wal boven de kap over de steg (mm)</label><input id="rimOverCap" type="number" min="0" max="8" step=".5" value="2" data-persist></div>
@@ -356,9 +357,12 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
       <div class="grid2">
         <div class="field"><label for="toothLib">Tandvormen</label><select id="toothLib" data-persist><option value="anatomic">Anatomisch (Wheeler's, 32 elementen)</option><option value="simple">Eenvoudig (snel)</option></select></div>
         <div class="field"><label for="anteriorShape">Fronttandvorm</label><select id="anteriorShape" data-persist><option value="oval">Ovaal</option><option value="square">Vierkant</option><option value="tapered">Driehoekig</option></select></div>
-        <div class="field"><label for="toothScale">Tandmaat (%)</label><input id="toothScale" type="number" min="80" max="120" step="1" value="100" data-persist></div>
+        <div class="field"><label for="toothScale">Tandmaat (%)</label><input id="toothScale" type="number" min="80" max="120" step="1" value="100" data-case></div>
+        <div class="field"><label for="toothLength">Tandlengte (%)</label><input id="toothLength" type="number" min="80" max="125" step="1" value="100" data-case></div>
+        <div class="field"><label for="biteRaise">Beethoogte bijstellen (mm)</label><input id="biteRaise" type="number" min="-4" max="6" step=".5" value="0" data-case></div>
       <div class="field"><label for="concept">Opstelconcept</label><select id="concept" data-persist><option value="gysi">Gysi – bilateraal gebalanceerd</option><option value="gerber">Gerber – condyloform/lingualiseerd</option><option value="lingual">Lingualiseerde occlusie</option><option value="monoplane">Monoplane (vlakke knobbels)</option><option value="custom">Individueel</option></select></div>
       </div>
+      <label class="check"><input type="checkbox" id="heightAuto" checked data-persist> Lengte van de tanden volgt de beethoogte</label>
       <label class="check"><input type="checkbox" id="bothJaws" checked data-persist> Ook de tegenkaak opstellen (BK én OK, in occlusie)</label>
       <details class="sect" data-naam="Opstelling"><summary>Boog, hoogte en concept</summary>
       <div id="customConcept" class="grid2 hide">

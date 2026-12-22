@@ -3,7 +3,6 @@ Hoektanden en middellijn ⟫ Canines and midline ⟫ Eckzähne und Mittellinie
 Bekijken of verslepen, vóór het opstellen ⟫ View or drag them, before setting up ⟫ Ansehen oder verschieben, vor dem Aufstellen
 Hoektandafstand {0} mm ⟫ Canine distance {0} mm ⟫ Eckzahnabstand {0} mm
 Hoektanden ⟫ Canines ⟫ Eckzähne
-Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Klopt een punt niet? Sleep het in beeld. ⟫ Upper jaw: both canines lie on one line with the papilla. Lower jaw: the first premolar stands at the buccal frenum, the canine in front of it. Is a point wrong? Drag it in the view. ⟫ Oberkiefer: Beide Eckzähne liegen auf einer Linie mit der Papille. Unterkiefer: Der erste Prämolar steht beim Wangenbändchen, der Eckzahn davor. Stimmt ein Punkt nicht? Ziehe ihn im Bild.
 Nog niet bepaald: tik op Analyseer kaak. ⟫ Not determined yet: tap Analyse jaw. ⟫ Noch nicht bestimmt: Tippe auf Kiefer analysieren.
 Voortanden opstellen op deze hoektandpunten ⟫ Set up the front teeth on these canine points ⟫ Frontzähne nach diesen Eckzahnpunkten aufstellen
 Punten weer automatisch ⟫ Points automatic again ⟫ Punkte wieder automatisch
@@ -37,8 +36,6 @@ De {0} staat {1} mm verder naar achteren dan de modelanalyse aangeeft ⟫ {0} st
 De {0} staat {1} mm verder naar voren dan de modelanalyse aangeeft ⟫ {0} stands {1} mm further forward than the model analysis indicates ⟫ {0} steht {1} mm weiter vorne, als die Modellanalyse angibt
 Hoektanden niet getoetst: de papil is niet herkend. Wijs hem aan bij Analyse. ⟫ Canines not checked: the papilla was not recognised. Point it out under Analysis. ⟫ Eckzähne nicht geprüft: Die Papille wurde nicht erkannt. Zeige sie bei Analyse.
 Hoektanden niet getoetst: de wangbandjes geven geen houvast. Sleep de punten bij Analyse. ⟫ Canines not checked: the buccal frena give no guidance. Drag the points under Analysis. ⟫ Eckzähne nicht geprüft: Die Wangenbändchen geben keinen Anhalt. Ziehe die Punkte bei Analyse.
-kronen van {0} tot {1} mm korter gekozen: te weinig hoogte boven de kam ⟫ crowns of {0} chosen up to {1} mm shorter: too little height above the ridge ⟫ Kronen von {0} bis zu {1} mm kürzer gewählt: zu wenig Höhe über dem Kamm
-Ruimte boven de kam: kronen van {0} tot {1} mm korter gekozen ⟫ Space above the ridge: crowns of {0} chosen up to {1} mm shorter ⟫ Platz über dem Kamm: Kronen von {0} bis zu {1} mm kürzer gewählt
 # v93: het STL-bestand in 3D aan het einde
 STL-bestand ⟫ STL file ⟫ STL-Datei
 STL-bestand in 3D ⟫ STL file in 3D ⟫ STL-Datei in 3D

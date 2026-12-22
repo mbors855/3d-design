@@ -11,7 +11,7 @@
 //    verschuiven), en voor de rapportage per element hoe ver het van de wal staat.
 // v83: beide wallen (of beide oude prothesen) in occlusie in één voorbeeld: splitJaws deelt ze per kaak in,
 //    analyseOppRim leest de wal van de tegenkaak (die geeft boog en vlak voor de elementen van de tegenkaak).
-import { polylineArch, toothType, toothDimensions } from './teeth.js';
+import { polylineArch, toothType, toothDimensions, scaleOf } from './teeth.js';
 import { crownSamples } from './copysetup.js';
 import { weld } from './mesh.js';
 
@@ -334,14 +334,15 @@ export function rimMidline(rim) {
  *    rimToothFit zet het daarna precies);
  *  - zijdelings (vanaf de eerste premolaar): het tandcentrum op het midden van de wal; daartussen vloeiend;
  *  - hoogte: het occlusievlak van de wal (vlak + wat de wal plaatselijk hoger/lager is), op de plek van het element.
- * widthOf(fdi) → mesiodistale breedte bij maat 1 (voor waar de hoektand en de premolaar langs de boog komen).
+ * widthOf(fdi) → mesiodistale breedte bij maat 1 (voor waar de hoektand en de premolaar langs de boog komen); v94: scale mag ook per
+ * element (fdi → maat); raise = zoveel mm hoger dan de bovenkant van de wal (beethoogte bijgesteld).
  * Geeft { arch (t → [x, y], zoals setupArch), rule ({ front, back, at(s, sMax, pos), notes, rim: true }) }.
  */
-export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialDepth = null, extend = 15 } = {}) {
+export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialDepth = null, extend = 15, raise = 0 } = {}) {
   const { stations: st, run: [i0, i1], ds, ref } = rim;
-  const q = jaw === 'upper' ? 1 : 4, w = k => ((widthOf ? widthOf(q * 10 + k) : null) ?? toothDimensions(q * 10 + k, 1).md) * scale;
+  const q = jaw === 'upper' ? 1 : 4, w = k => ((widthOf ? widthOf(q * 10 + k) : null) ?? toothDimensions(q * 10 + k, 1).md) * scaleOf(scale, q * 10 + k);
   const sCan = w(1) + w(2) + w(3) * 0.5, sPre = w(1) + w(2) + w(3) + w(4) * 0.5;
-  const dLab = labialDepth ?? (jaw === 'upper' ? 3.2 : 2.6) * scale;
+  const dLab = labialDepth ?? (jaw === 'upper' ? 3.2 : 2.6) * scaleOf(scale, q * 10 + 1);
   // de boog loopt minstens zo ver als de kam (zonder de verlenging uit analyseRim): voorbij het einde van de wal met
   // de walmaat van het uiteinde, zodat ook een element achter een korte wal en de gingivaband een boog hebben
   const ext = rim.extend ?? 15, iA = Math.min(i0, Math.ceil(ext / ds)), iB = Math.max(i1, Math.floor((ref.length - ext) / ds));
@@ -404,10 +405,10 @@ export function rimPlan(rim, { jaw = 'upper', widthOf = null, scale = 1, labialD
     const edge = i < i0 ? i0 : i1, d = Math.abs(f - edge) * ds, r = rim.resid[edge];
     return Number.isFinite(r) ? r * Math.max(0, 1 - d / 6) : 0;
   };
-  const heightAt = (x, y) => planeAt(x, y) + residAt(ref.project(x, y).s);
+  const heightAt = (x, y) => planeAt(x, y) + residAt(ref.project(x, y).s) + raise;
   const rule = {
-    rim: true, edge: false, notes: [], front: rim.front, back: rim.back,
-    at: (s, sMax, pos) => pos ? heightAt(pos[0], pos[1]) : rim.front + (rim.back - rim.front) * Math.max(0, Math.min(1, s / (sMax || 1))),
+    rim: true, edge: false, notes: [], front: rim.front + raise, back: rim.back + raise,
+    at: (s, sMax, pos) => pos ? heightAt(pos[0], pos[1]) : rim.front + raise + (rim.back - rim.front) * Math.max(0, Math.min(1, s / (sMax || 1))),
   };
   return { arch, rule, heightAt, sCan, sPre, dLab };
 }

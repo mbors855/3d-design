@@ -44,12 +44,7 @@ Eroverheen ⟫ Over it ⟫ Darüber
 Zonder ⟫ Without ⟫ Ohne
 Projectcode ⟫ Project code ⟫ Projektcode
 Mag leeg blijven. Wordt in het werkstuk gegraveerd. ⟫ May stay empty. Is engraved in the work piece. ⟫ Darf leer bleiben. Wird ins Werkstück graviert.
-Voorbeeld of tegenkaak toevoegen ⟫ Add an example or the opposing jaw ⟫ Vorlage oder Gegenkiefer hinzufügen
-Oude prothese of beetwal ⟫ Old denture or bite rim ⟫ Alte Prothese oder Bisswall
-Voorbeeld geladen, ander kiezen ⟫ Example loaded, choose another ⟫ Vorlage geladen, andere wählen
-Scan van de tegenkaak ⟫ Scan of the opposing jaw ⟫ Scan des Gegenkiefers
 Tegenkaak geladen, andere kiezen ⟫ Opposing jaw loaded, choose another ⟫ Gegenkiefer geladen, anderen wählen
-In dezelfde stand gescand als deze kaak. ⟫ Scanned in the same position as this jaw. ⟫ In derselben Lage gescannt wie dieser Kiefer.
 Andere scan kiezen ⟫ Choose another scan ⟫ Anderen Scan wählen
 Maak de lepel ⟫ Make the tray ⟫ Löffel herstellen
 Maak de beetplaat ⟫ Make the baseplate ⟫ Basisplatte herstellen

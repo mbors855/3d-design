@@ -636,6 +636,21 @@ export function initSetupTools(ctx) {
       return rep;
     },
     resetRows: () => { S.rowCache = null; S.midShift = { main: 0, opp: 0 }; },
+    /**
+     * v94: kronen langer of korter (Map type → factor t.o.v. de lengte van nu); snijrand en knobbels blijven op hun plek. Met whole ook
+     * in breedte en dikte (een andere maat van dezelfde tand). Geeft het aantal.
+     */
+    stretch: (map, whole = false) => {
+      const N = new THREE.Vector3(...S.frame.N), v = new THREE.Vector3(), high = (soup, t) => { let h = -Infinity; for (let i = 0; i < soup.length; i += 3) { const d = v.set(soup[i], soup[i + 1], soup[i + 2]).applyQuaternion(t.quaternion).dot(N); if (d > h) h = d; } return h; }; let n = 0;
+      S.teeth.forEach((t, i) => {
+        const f = map.get(t.userData.fdi % 10) ?? 1; if (Math.abs(f - 1) < 0.003) return;
+        const u = t.userData, soup = Float32Array.from(u.soup); let top = 0; for (let j = 1; j < soup.length; j += 3) { if (soup[j] > top) top = soup[j]; if (whole) { soup[j - 1] *= f; soup[j + 1] *= f; } if (whole || soup[j] > 0) soup[j] *= f; }
+        const m = makeToothMesh({ ...u, soup, mesh: null, dims: { ...u.dims, height: u.dims.height * f, ...(whole ? { md: u.dims.md * f, bl: u.dims.bl * f } : {}) }, position: t.position.clone().addScaledVector(v.set(0, 1, 0).applyQuaternion(t.quaternion), -(f - 1) * top), quaternion: t.quaternion.clone() }, t.material);
+        m.position.addScaledVector(N, t.position.dot(N) + high(u.soup, t) - m.position.dot(N) - high(soup, m)); // gekantelde kiezen: precies op dezelfde hoogte
+        const g = t.parent; g.add(m); g.remove(t); t.geometry.dispose(); S.teeth[i] = m; n++;
+      });
+      return n;
+    },
     centerMain: s0 => centerRow(rows().main, S.teeth, s0), // v83
     alignMain: () => alignToRow(rows().main, S.teeth), // v83
     onStep: id => { if (id !== 'opstelling') { if (anim) play(); centric(); if (S.mode === 'grind') { ctx.setMode('orbit'); $('grindManual')?.setAttribute('aria-pressed', 'false'); } S.placeFdi = null; } renderLists(); },
