@@ -120,6 +120,6 @@ export function triangulate(K, disc, wall, peaks, { maxErr = 0.6, minAngle = 12,
     if (used.has(i)) continue; const r = rays[i], q = dot(pl.n, r), s = Math.abs(q) / Math.hypot(...r); if (s < s0) continue; const t = pl.d / q; if (!(t > 0)) continue;
     const X = unapply(disc, [r[0] * t, r[1] * t, r[2] * t]); if (X[2] < 0.6 || X[2] > top || Math.hypot(X[0], X[1]) > DISC.free + 4) continue; points.push([X[0], X[1], X[2], s, peaks[i * 4 + 2], i]); ang += s;
   }
-  const ws = lw.inl.map(q => peaks[q[2] * 4 + 3]).sort((a, b) => a - b), width = ws[ws.length >> 1] * mm(wall) * Math.abs(lw.nx); // breedte van de lijn op de wandkaart (mm)
+  const ws = lw.inl.map(q => peaks[q[2] * 4 + 3]).sort((a, b) => a - b), width = Math.max(0.4, (ws[ws.length >> 1] - 2.9) * mm(wall) * Math.abs(lw.nx) / 1.23); // zichtbare breedte van de lijn op de wandkaart in mm (onscherpte en overstraling eraf, geijkt op de nabootsing)
   return { points, cam, width, lines: { wall: lw, disc: ld }, normal: nd, off: Math.abs(dot(pl.n, disc.t) - pl.d) / (Math.hypot(nd[0], nd[1]) || 1), err: pl.err, angle: points.length ? Math.asin(Math.min(1, ang / points.length)) * 180 / Math.PI : 0 };
 }

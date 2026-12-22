@@ -11,7 +11,6 @@ import { fillInnerHoles, removeFringes } from '../border.js';
 
 const sheets = ms => { const o = { disc: { pts: [], uv: [] }, wall: { pts: [], uv: [] } }; for (const m of ms) BY_ID.get(m.id).c.forEach((X, k) => { o[m.on].pts.push(X); o[m.on].uv.push(m.c[k]); }); return o; };
 const MAP = 2 * (DISC.free + 4) + 1; // bovenaanzicht 1 mm per vakje
-const beam = w => Math.max(0.4, (w - 0.7) / 1.25); // gemeten breedte op wit papier → zichtbare breedte van de lijn (overstraling eraf, geijkt op de nabootsing)
 export const MAX_SPEED = 16; // graden per seconde: sneller, en het model verschuift tijdens het uitlezen van één beeld te veel
 
 export class Scan {
@@ -40,7 +39,7 @@ export class Scan {
     if (this.red == null) { const a = get(true), b = get(false); if (Math.max(a.length, b.length) < 4 * 60) pk = a; else { this.red = a.length >= b.length; pk = this.red ? a : b; } } else pk = get(this.red);
     info.laser = pk.length / 4; info.line = pk; const r = triangulate(this.K, disc, wall, pk), deg = (this.angle(disc, wall) * 180 / Math.PI + 360) % 360; info.deg = deg; info.side = r.normal ? this.side(r, disc) : null;
     if (r.why) return { ...info, why: r.why === 'vlak' ? 'vlak' : 'laser-' + r.why };
-    info.ready = true; info.angle = r.angle; info.off = r.off; info.wide = beam(r.width); // off: hoe ver loopt de lijn langs het midden van de schijf (mm); wide: hoe breed is hij
+    info.ready = true; info.angle = r.angle; info.off = r.off; info.wide = r.width; // off: hoe ver loopt de lijn langs het midden van de schijf (mm); wide: hoe breed is hij
     info.points = r.points.length; info.err = r.err;
     // te snel gedraaid sinds het vorige beeld? dan schuift het beeld tijdens het uitlezen: niet meetellen
     const step = this.last == null ? 0 : Math.abs(((deg - this.last.deg + 540) % 360) - 180), dt = this.last?.t != null && t != null ? (t - this.last.t) / 1000 : 0; this.last = { deg, t }; info.speed = dt > 0 ? step / dt : 0; if (info.speed > MAX_SPEED) return { ...info, why: 'snel' };
@@ -69,7 +68,7 @@ export class Scan {
       const k = (Math.floor(p[0] * 4) + 400) * 800000 + (Math.floor(p[1] * 4) + 400) * 1000 + Math.floor(p[2] * 4), l = box.get(k), w = p[3] * Math.min(1, p[4] / 120), at = [p[0] * scale, p[1] * scale, p[2] * scale, cam[0], cam[1], cam[2], w];
       if (!l) box.set(k, [C.n]); else if (l.length < 5) l.push(C.n); else { let low = l[0]; for (const i of l) if (C.w[i] < C.w[low]) low = i; if (C.w[low] < 0.6 * w) C.set(low, ...at); return; } C.add(...at);
     };
-    const seen = [], widths = []; F.forEach((f, i) => { const disc = planarPose(this.K, f.v.disc.pts, f.v.disc.uv), wall = planarPose(this.K, f.v.wall.pts, f.v.wall.uv); if (i % 50 === 0) tell(0.1 + 0.5 * i / F.length); if (!disc || !wall) return; const r = triangulate(this.K, disc, wall, f.pk); if (!r.why) { seen.push(r); errs.push(r.err); widths.push(beam(r.width)); } });
+    const seen = [], widths = []; F.forEach((f, i) => { const disc = planarPose(this.K, f.v.disc.pts, f.v.disc.uv), wall = planarPose(this.K, f.v.wall.pts, f.v.wall.uv); if (i % 50 === 0) tell(0.1 + 0.5 * i / F.length); if (!disc || !wall) return; const r = triangulate(this.K, disc, wall, f.pk); if (!r.why) { seen.push(r); errs.push(r.err); widths.push(r.width); } });
     // beelden waarin de lijn op de wand en op de schijf minder goed bij elkaar passen dan gewoonlijk: niet meerekenen
     errs.sort((a, b) => a - b); const good = Math.max(0.06, 6 * (errs[errs.length >> 1] ?? 0)); for (const r of seen) if (r.err <= good) { used++; for (const p of r.points) put(p, r.cam); }
     const o = orient(C); tell(0.75); let soup = surface(C, o, { step }); tell(0.95); soup = largest(peel(soup, C, o)); if (tooSmall(soup)) throw Error('Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen?');
