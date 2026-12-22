@@ -45,7 +45,7 @@ export function openStlPreview(outputs, start, ctx) {
     const files = o.files(); let bytes = 0; const parts = [];
     for (const [name, soup] of files) { const buf = writeSTL(soup, name); bytes += buf.byteLength; parts.push(parseSTL(buf)); }
     const n = parts.reduce((s, p) => s + p.length, 0), soup = new Float32Array(n); let off = 0; for (const p of parts) { soup.set(p, off); off += p.length; }
-    const color = { monoblock: COLORS.plate.basis, scan: 0xd9d2c8, antagonist: COLORS.antagonist }[o.key] ?? COLORS.plate[o.key] ?? (o.key.startsWith('elem') || o.key === 'losse' || o.key === 'tegenkaak' ? COLORS.tooth : COLORS.plate.basis);
+    const color = o.key === 'antagonist' ? COLORS.antagonist : o.key.startsWith('elem') || o.key === 'losse' || o.key === 'tegenkaak' ? COLORS.tooth : 0xe9e1d4; // v93: een STL heeft geen kleur: alles in gips, zoals aan het einde in beeld
     mesh = makeMesh(soup, color, { roughness: 0.4, side: THREE.DoubleSide });
     mesh.material.clippingPlanes = [plane];
     viewer.groups.plates.add(mesh);
