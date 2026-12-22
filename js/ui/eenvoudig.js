@@ -78,7 +78,7 @@ export function initSimple(ctx) {
       ${b ? `<p class="hint"><span translate="no">${esc(S.scanName)}</span> · ${fmt(b[0], 0)} × ${fmt(b[1], 0)} mm</p>` : ''}
       ${b && (Math.max(...b) < 30 || Math.max(...b) > 160) ? '<p class="say let">Deze maat past niet bij een kaak. Klopt de schaal van het bestand?</p>' : ''}
       <h3>Werkstuk</h3>${seg('work', Object.keys(WORK).map(k => [k, WORK[k].title]), w)}
-      ${w === 'prothese' ? `<label class="rowlink" data-file><span>${S.copySource ? 'Voorbeeld geladen' : 'Waswal of oude prothese als voorbeeld'}<small>${S.copySource ? `<span translate="no">${esc(S.copySource.name ?? '')}</span>` : 'Hoektanden, maat en beethoogte komen daaruit'}</small></span><input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label>${unfit()}${S.copySource ? '<div class="links left"><button type="button" data-do="geenvoorbeeld">Zonder voorbeeld</button></div>' : ''}` : ''}
+      ${w === 'prothese' ? `<label class="rowlink" data-file><span>${S.copySource ? 'Voorbeeld geladen' : 'Waswal of oude prothese als voorbeeld'}<small>${S.copySource ? `<span translate="no">${esc(S.copySource.name ?? '')}</span>` : 'Hoektanden, maat en beethoogte komen daaruit'}</small></span><input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label>${unfit()}${S.copySource ? '<div class="links left"><button type="button" data-do="geenvoorbeeld">Zonder voorbeeld</button></div>' : jawOk && /^demo_/.test(S.scanName ?? '') ? '<div class="links left"><button type="button" data-do="proefwal">Probeer een waswal</button><button type="button" data-do="proefoud">Probeer een oude prothese</button></div>' : ''}` : ''}
       ${jawOk && (w === 'prothese' || lined()) ? `<button type="button" class="rowlink" data-do="kaak"><span>Hoektanden en middellijn<small>${w === 'prothese' ? 'Bekijken of verslepen, vóór het opstellen' : 'Bekijken of verslepen: ze komen als lijnen op de wal'}</small></span></button>` : ''}
       ${part ? `<h3>${part.kind === 'steg' ? 'Steg gevonden' : 'Los onderdeel gevonden'}</h3>${seg('part', [['scan', 'Eroverheen'], ['apart', 'Zonder']], part.mode)}` : ''}
       <div class="rows">${w === 'lepel' ? row('lepelHandle', $('lepelHandle').checked, 'Handvat') : w === 'beetplaat' ? row('rimOn', $('rimOn').checked, 'Beetwal') + row('beetHandle', $('beetHandle').checked, 'Handvat') : ''}
@@ -199,6 +199,7 @@ export function initSimple(ctx) {
     alles: () => setMode(false),
     aanpassen: () => render('aanpassen'),
     geenvoorbeeld: () => { $('copyRemove').click(); render(); }, // v94
+    proefwal: async () => { await ctx.tryExample('wal'); render(); }, proefoud: async () => { await ctx.tryExample('oud'); render(); },
     klaar: () => go('klaar', 'controle'),
     delen: async () => { await ctx.share(); render(); },
     bekijk: () => ctx.preview(),

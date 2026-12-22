@@ -14,6 +14,7 @@ Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. D
 - **Beethoogte bijstellen** met + en − (0,5 mm per tik), bovenop de automatische hoogte of die van het voorbeeld. Handig bij een versleten oude prothese.
 - **Middellijn en hoektandlijnen op de beetwal.** Een nieuwe beetplaat met wal krijgt drie fijne groefjes op de punten van de modelanalyse, om in de mond te controleren. Verzet de tandarts een lijn (een tweede groef ernaast), dan telt na het scannen die van de tandarts. Punten verslepen kan nu ook bij de beetplaat.
 - **Eenvoudige bediening:** het voorbeeld staat als eigen knop op het scherm *Klopt dit?*, bij *Aanpassen* staan *Beethoogte* en *Lengte van de tanden*, en bij *Klaar* de maat van de voortand en waar de hoektanden vandaan komen. Meldingen staan op de telefoon bovenin, niet meer over de grote knop.
+- **Proberen zonder eigen scan:** bij de voorbeeldkaak staan *Probeer een waswal* en *Probeer een oude prothese* (`js/proefvoorbeeld.js`).
 - **Per patiënt.** Tandmaat, tandlengte en beethoogte gaan bij een nieuwe scan terug naar de beginwaarde; eerst kreeg de volgende patiënt ongemerkt dezelfde tandmaat. Ze staan wel in het project, net als het voorbeeld zelf en de lengte van de tanden.
 - Voorbeeld en tegenkaak mogen ook PLY of OBJ zijn. Het bestandsvenster liet dat al toe, maar het openen lukte niet.
 

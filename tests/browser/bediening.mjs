@@ -109,6 +109,17 @@ await runParts('Bediening', [
       assert.deepEqual(real(errors), []);
     } finally { await browser.close(); }
   }],
+  ['telefoon (Duits): proefwal en proefprothese bij de demo-kaak, boven en onder; hoektanden en maat komen eruit', async () => {
+    const { browser, page, errors, tap, view, idle } = await openPage({ lang: 'de' });
+    try {
+      for (const kaak of ['boven', 'onder']) {
+        if (kaak === 'onder') { await tap('[data-jaw="onder"]'); await page.evaluate(() => document.getElementById('demoBtn').click()); await page.waitForTimeout(400); await idle(); await page.waitForTimeout(200); } else { await tap('[data-work="prothese"]'); await tap('[data-do="demo"]'); } await view('klaarzetten'); await layout(page, `proefvoorbeelden ${kaak}`);
+        const width = {}; for (const [knop, bron, zin] of [['proefwal', 'lijnen', /Linien des Wachswalls/], ['proefoud', 'prothese', /alten Prothese/]]) { await tap(`[data-do="${knop}"]`); await page.waitForTimeout(300); await idle(); await tap('[data-do="kaak"]'); await view('kaak'); await page.waitForTimeout(300); assert.match(await page.locator('#simple').innerText(), zin, `${kaak} ${knop}`); const c = await page.evaluate(() => { const D = window.ddcad, c = D.S.anatomy.can; return { bron: c.source, width: c.width, put: D.S.copySource.placed, n: D.S.copySource.ref.teeth?.sides.R.n }; }); assert.equal(c.bron, bron); assert.ok(c.put && c.put.median < 0.2, `${kaak} ${knop}: niet op de kaak gepast`); if (bron === 'prothese') assert.equal(c.n, 6); width[knop] = c.width; await tap('[data-do="k-klaar"]'); await view('klaarzetten'); await tap('[data-do="geenvoorbeeld"]'); assert.equal(await page.evaluate(() => window.ddcad.S.copySource), null); }
+        assert.ok(width.proefwal > width.proefoud + 3, `hoektandafstand ${width.proefwal.toFixed(1)} en ${width.proefoud.toFixed(1)} mm`);
+      }
+      assert.deepEqual(await missing(page), [], 'zonder Duitse vertaling'); assert.deepEqual(real(errors), []);
+    } finally { await browser.close(); }
+  }],
   ['telefoon (Engels): waswal die in een andere stand gescand is als voorbeeld, beethoogte +1 mm, project met voorbeeld weer open; bij een nieuwe scan staat alles per patiënt terug', async () => {
     const { browser, page, errors, tap, view, idle } = await openPage({ lang: 'en' }), C = n => path.join(here, `out/cases/${n}.stl`);
     try {

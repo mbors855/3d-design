@@ -22,7 +22,7 @@ tot {0} % korter, want er is weinig hoogte ⟫ up to {0} % shorter, because ther
 tot {0} % langer, want er is veel hoogte ⟫ up to {0} % longer, because there is plenty of height ⟫ bis zu {0} % länger, weil viel Höhe da ist
 te weinig hoogte boven de kam bij tand {0} ⟫ too little height above the ridge at tooth {0} ⟫ zu wenig Höhe über dem Kamm bei Zahn {0}
 Middelste snijtand {0} × {1} mm (breedte × lengte) ⟫ Central incisor {0} × {1} mm (width × length) ⟫ Mittlerer Schneidezahn {0} × {1} mm (Breite × Länge)
-Te weinig hoogte boven de kam bij tand {0}: stel de beethoogte hoger af bij Tandopstelling ⟫ Too little height above the ridge at tooth {0}: raise the bite height under Tooth setup ⟫ Zu wenig Höhe über dem Kamm bei Zahn {0}: Bisshöhe bei der Zahnaufstellung höher einstellen
+Te weinig hoogte boven de kam bij tand {0}: zet de beethoogte hoger ⟫ Too little height above the ridge at tooth {0}: raise the bite height ⟫ Zu wenig Höhe über dem Kamm bei Zahn {0}: Bisshöhe höher stellen
 De hoektanden staan op de lijnen van de waswal. ⟫ The canines are on the lines of the wax rim. ⟫ Die Eckzähne stehen auf den Linien des Wachswalls.
 De hoektanden staan waar ze op de oude prothese staan. ⟫ The canines are where they are on the old denture. ⟫ Die Eckzähne stehen dort, wo sie auf der alten Prothese stehen.
 Hoektanden volgens de waswal ⟫ Canines as on the wax rim ⟫ Eckzähne nach dem Wachswall
@@ -68,3 +68,7 @@ Het voorbeeld lag in een andere stand en is op de kaak gepast (gemiddeld {0} mm 
 Geen voorbeeld. Laad de oude prothese of de gescande waswal (STL, PLY of OBJ). Ligt die in een andere stand dan de scan, dan past het programma hem op de kaak, als de binnenkant is meegescand. Of open het product zelf en haal in stap Scan & mesh de weefselzijde eruit; het blijft dan hier als voorbeeld. ⟫ No example. Load the old denture or the scanned wax rim (STL, PLY or OBJ). If it is in a different position from the scan, the program fits it on the jaw, provided the inside was scanned too. Or open the product itself and take out the tissue side in the Scan & mesh step; it then stays here as the example. ⟫ Keine Vorlage. Lade die alte Prothese oder den gescannten Wachswall (STL, PLY oder OBJ). Liegt sie in einer anderen Lage als der Scan, setzt das Programm sie auf den Kiefer, wenn die Innenseite mitgescannt wurde. Oder öffne das Produkt selbst und hole im Schritt Scan & Mesh die Gewebeseite heraus; es bleibt dann hier als Vorlage.
 Voorbeeld geladen uit {0} bestanden. ⟫ Example loaded from {0} files. ⟫ Vorlage aus {0} Dateien geladen.
 Voorbeeld geladen. ⟫ Example loaded. ⟫ Vorlage geladen.
+Probeer een waswal ⟫ Try a wax rim ⟫ Wachswall ausprobieren
+Probeer een oude prothese ⟫ Try an old denture ⟫ Alte Prothese ausprobieren
+Proefvoorbeeld maken… ⟫ Making a trial example… ⟫ Probevorlage wird erstellt…
+De kaak is niet goed te herkennen. ⟫ The jaw cannot be recognised well. ⟫ Der Kiefer ist nicht gut zu erkennen.

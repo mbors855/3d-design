@@ -590,6 +590,12 @@ function oppRimSetup() {
 // v83: ook meerdere STL's tegelijk (bijv. de bovenwal en de onderwal, in dezelfde stand als de scans): samen één voorbeeld
 $('fileCopySource').addEventListener('change', e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) busy('Voorbeeld inlezen…', async () => { const soups = []; for (const f of fs) soups.push(readMesh(await f.arrayBuffer(), f.name).soup); let all = soups.length > 1 ? concatSoups(soups) : soups[0]; /* v94: ook PLY en OBJ, en een zware scan eerst lichter */ if (all.length / 9 > SCAN_LIMIT) all = (await simplifySoupAsync(all, simplifyOptions(true))).soup; setCopySource(all, fs.map(f => f.name).join(' + ')); const put = S.frame && S.scan ? await placeExample() : false; if (S.frame && S.scan) { const q = exampleRef(); /* de lijnen van de tandarts zijn nieuwer dan punten die je eerder zelf versleepte */ for (const k of q?.R || q?.L ? ['R', 'L', ...(q.mid ? ['M', 'P'] : [])] : []) delete S.canines.hand[k]; updateCanineInfo(); refreshOverlay(); } if (!put) toast(fs.length > 1 ? `Voorbeeld geladen uit ${fs.length} bestanden.` : 'Voorbeeld geladen.'); }); });
 $('copyRemove').onclick = () => setCopySource(null);
+// v94: bij de demo-kaak een nagemaakte waswal of oude prothese om te proberen
+const tryExample = kind => busy('Proefvoorbeeld maken…', async () => {
+  if (!await canineReady.run()) return false; const under = bearingSurface(), a = S.anatomy; if (!under || !a) throw Error('De kaak is niet goed te herkennen.');
+  await loadManifold(); const { demoExample } = await import('./proefvoorbeeld.js'), r = await demoExample(kind, { frame: S.frame, an: a.an, cast: a.cast, under, conform: conformTo(1) });
+  setCopySource(r.soup, kind === 'wal' ? 'proefwal_met_lijnen.stl' : 'proefprothese.stl'); if (await placeExample()) runAnatomy(); exampleRef(); updateCanineInfo(); refreshOverlay(); return true;
+});
 $('copySetup').onclick = () => busy('Opstelling overnemen…', async () => {
   if (!S.copySource) throw Error('Geen voorbeeld: laad een oude prothese of beetwal.');
   await placeExample(); const kind = sourceKind();
@@ -2149,7 +2155,7 @@ function runChecks() {
   if (S.plates.basis && S.socketFloor) { const F = S.socketFloor; add(F.bottom >= F.floor - 0.1 ? 'ok' : 'warn', `Sockets: ${F.cut === 1 ? '1 element' : `${F.cut} elementen`} basaal aangepast aan de kam, bodem onder de sockets minstens ${fmt(F.bottom, 2)} mm (ingesteld ${fmt(F.floor, 1)} mm)`); }
   if (S.teeth.length && S.roomAdj?.raise) add('info', `Ruimte boven de kam: occlusievlak ${fmt(S.roomAdj.raise.dv, 1)} mm (voor) / ${fmt(S.roomAdj.raise.da, 1)} mm (achter) hoger dan de plooiregel`);
   // v94: maat van de voortanden en de hoogte waarop ze staan
-  if (S.teeth.length && S.toothLen?.central) { const c = S.teeth.find(t => t.userData.fdi % 10 === 1)?.userData.dims; if (c) add('info', `Middelste snijtand ${fmt(c.md)} × ${fmt(c.height)} mm (breedte × lengte)`); if (S.toothLen.tight.length) add('warn', `Te weinig hoogte boven de kam bij tand ${S.toothLen.tight.join(', ')}: stel de beethoogte hoger af bij Tandopstelling`); }
+  if (S.teeth.length && S.toothLen?.central) { const c = S.teeth.find(t => t.userData.fdi % 10 === 1)?.userData.dims; if (c) add('info', `Middelste snijtand ${fmt(c.md)} × ${fmt(c.height)} mm (breedte × lengte)`); if (S.toothLen.tight.length) add('warn', `Te weinig hoogte boven de kam bij tand ${S.toothLen.tight.join(', ')}: zet de beethoogte hoger`); }
   if (S.teeth.length && S.roomAdj?.omit.length) add('info', `Ruimte boven de kam: ${S.roomAdj.omit.join(', ')} weggelaten (geen ruimte boven ${S.frame?.jaw === 'upper' ? 'het tuber' : 'de pad'})`);
   if ((S.plates.basis || S.plates.monoblock) && S.crownClear) {
     const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
@@ -2551,10 +2557,11 @@ const canineAuto = () => { if (!S.scan) return status('Laad eerst een scan.', tr
 $('canineAuto').onclick = canineAuto;
 $('caninePapil').onclick = () => { if (!S.scan) return status('Laad eerst een scan.', true); setMode(S.mode === 'papil' ? 'orbit' : 'papil'); };
 // de kaak klaarmaken om de punten te bekijken (nog vóór het werkstuk gemaakt is: eerst de scan schoonmaken, zoals ⚡ dat doet)
-const canineReady = () => busy('Kaak herkennen…', async () => {
+const canineReady = () => busy('Kaak herkennen…', canineReady.run);
+canineReady.run = async () => {
   if (S.prepared !== S.scan) { const from = { soup: S.scan, name: S.scanName, aux: snapshotAux() }; await prepareScan({ forKind: $('work').value }); S.prepared = S.scan; S.preparedFrom = from; }
   ensureFrame(); if (!canineNow()) runAnatomy(); if (await placeExample()) runAnatomy(); return true;
-});
+};
 // daarna toch een ander werkstuk of de andere kaak: terug naar de scan zoals geopend (bijsnijden en aanvullen hangt daarvan af)
 function unprepare() { const f = S.preparedFrom; if (!f || S.prepared !== S.scan) return; S.preparedFrom = null; S.prepared = null; S.anatomy = null; S.frame = null; S.history.pop(); restoreAux(f.aux); S.canines = { hand: {} }; setScan(f.soup, f.name, { reset: false }); }
 $('anaRun').onclick = () => busy('Kaak analyseren…', async () => { runAnatomy(); status('Anatomie geanalyseerd. Gebruik bij Lepel/Beetplaat "🧭 Automatisch" voor de omtrek.'); });
@@ -2906,7 +2913,7 @@ initPanels({ $ });
 simple = initSimple({
   S, $, viewer, num, fmt, toast, busy, jaw, showStep, setMode, viewDir, setPartMode, runChecks, autoAll, buildLepel, buildBeet, buildBasis, loadScanFile, autosaveInfo, autosaveSoon,
   ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(), endView: () => endView?.sync(), fileText: () => endView?.text() ?? '', picture: savePicture,
-  canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, unprepare, // v93
+  tryExample, canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, unprepare, // v93
   size: () => { if (!S.scan) return null; const b = soupBounds(S.scan); return b.size ?? b.max.map((v, i) => v - b.min[i]); },
   idle: () => new Promise(r => { const t = setInterval(() => { if ($('busy').classList.contains('hide')) { clearInterval(t); r(); } }, 60); }),
   openDemo: () => $('demoBtn').onclick(),
