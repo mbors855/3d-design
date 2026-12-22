@@ -61,6 +61,8 @@ export function initCanineTools(ctx) {
   function draw(g) {
     const how = ctx.shown(); if (!how) return; const c = ctx.can(); if (!c || !S.frame) return; const W = S.coarsePointer ? 3.5 : 2.5, q = geometry(c), h = viewer.canvas.clientHeight || 600;
     if (how === 'sleep') { add(g, q.mid, C.mid, W); add(g, q.cross, C.line, W); add(g, q.arch, C.arch, W - 0.5); }
+    // bij het opstellen: de hoektandlijn recht omhoog tot aan het occlusievlak, zoals op een beetwal
+    if (how === 'kijk') { const N = S.frame.N, up = (S.teethPlan?.rule?.front ?? 10) + 1.5; for (const k of ['R', 'L']) { const o = c.points[k].p, top = o.map((v, i) => v + N[i] * up); for (const l of [makeFatLine([o, top], C.halo, { width: W + 2, opacity: 0.7, depthTest: false, renderOrder: 12 }), makeFatLine([o, top], C.tooth, { width: W - 0.5, opacity: 0.95, depthTest: false, renderOrder: 13 })]) g.add(l); g.add(makeLabel(String(c.points[k].fdi), top, { color: '#ffd98a', px: S.coarsePointer ? 25 : 21, view: h, lift: 0.2 })); } }
     for (const p of handles()) { if (how !== 'sleep' && p.key !== 'R' && p.key !== 'L') continue; const on = act?.key === p.key || hover === p.key, size = how === 'sleep' ? (S.coarsePointer ? 24 : 17) + (on ? 5 : 0) : 11; const d = makeRoundDots([p.p], on ? 0xffffff : p.color, size, { renderOrder: 14 }); if (d) g.add(d); if (how === 'sleep' && act?.key !== p.key) g.add(makeLabel(p.label, p.p, { color: p.key === 'R' || p.key === 'L' ? '#ffd98a' : '#a9ecf7', px: S.coarsePointer ? 25 : 21, view: h, lift: p.key === 'P' ? -1.9 : 0.75 })); }
   }
   return { draw, handles, busy: () => !!act };

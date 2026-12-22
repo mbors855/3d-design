@@ -99,17 +99,30 @@ export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = 
   const A = points.R.xy, B = points.L.xy; return { jaw: f.jaw, source, sure: source !== 'geschat', points, premolar, papilla, doubt: [...new Set(doubt)], mean, arch, widths: w, width: Math.hypot(A[0] - B[0], A[1] - B[1]), reach: (points.R.s + points.L.s) / 2, skew: A[1] - B[1] };
 }
 
+// Twee maten (voortanden 1–3 en zijtanden) uit lengtes langs de boog, elk van de vorm vast + per maat: r = middellijn tot het
+// midden van de hoektand, f = middellijn tot het einde van de hoektand, b = van daar tot achter de laatste molaar. De hoektand
+// hoort op `goal`, de laatste molaar hooguit `over` mm voorbij `avail`. Voor en achter schelen hooguit `spread` in maat; is er
+// achter te weinig kam, dan worden de voortanden iets kleiner.
+function solveSizes({ r0 = 0, r1, f0 = 0, f1, b0 = 0, b1 }, goal, avail, omit7, { min = 0.88, max = 1.1, backMax = 1.05, spread = 0.15, over = 1 } = {}) {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), want = (goal - r0) / r1, room = avail + over - f0 - b0; let front = clamp(want, min, max), back = (room - f1 * front) / b1;
+  if (back < front - spread) { front = clamp((room + spread * b1) / (f1 + b1), min, front); back = front - spread; }
+  return { front, back: clamp(back, min, Math.min(omit7 ? 1 : backMax, front + spread)), want, omit7, limited: want - front > 0.01 ? (front > max - 1e-6 ? 'maat' : 'kam') : front - want > 0.01 ? 'maat' : null };
+}
 /**
- * Frontmaat en maat van de zijtanden uit de hoektandpunten: de front (1–3) vult de ruimte van de middellijn tot het
- * hoektandpunt (gemiddelde van links en rechts: beide kanten dezelfde tanden), de zijtanden de rest tot het tuber of de pad.
- * Front en zijtanden schelen hooguit `spread` in maat; is er achter te weinig kam, dan wordt de front iets kleiner.
- * fit: uitkomst van fitDentition (avail = beschikbare booglengte per kant). Geeft { front, back, omit7, want, limited } of null.
+ * Maat van de voortanden en van de zijtanden uit de hoektandpunten, met de breedtes uit de lijst (vóór het aansluiten).
+ * fit: uitkomst van fitDentition. Geeft { front, back, omit7, want, limited: null | 'kam' | 'maat' } of null (punten geschat).
  */
-export function fitToCanines(can, fit, { min = 0.88, max = 1.1, backMax = 1.05, omitBelow = 0.92, spread = 0.1 } = {}) {
-  if (!can?.sure || !fit) return null;
-  const w = can.widths, F = w[0] + w[1] + w[2], P6 = w[3] + w[4] + w[5], avail = Math.min(...fit.avail), want = (can.reach - 2 * GAP) / (w[0] + w[1] + w[2] / 2), clamp = v => Math.max(min, Math.min(max, v));
-  let front = clamp(want); const rest = (P, n) => (avail - F * front - n * GAP) / P, omit7 = rest(P6 + w[6], 6) < omitBelow, P = omit7 ? P6 : P6 + w[6], n = omit7 ? 5 : 6;
-  let back = rest(P, n); if (back < front - spread) { back = (avail - n * GAP - spread * F) / (F + P); front = clamp(back + spread); }
-  back = Math.max(min, Math.min(back, omit7 ? 1 : backMax, front + spread));
-  return { front, back, omit7, want, limited: want - front > 0.01 ? (front >= max - 1e-9 ? 'maat' : 'kam') : front - want > 0.01 ? 'maat' : null };
+export function fitToCanines(can, fit, opts = {}) {
+  if (!can?.sure || !fit) return null; const w = can.widths, P6 = w[3] + w[4] + w[5], avail = Math.min(...fit.avail), L = { r0: 2 * GAP, r1: w[0] + w[1] + w[2] / 2, f0: 3 * GAP, f1: w[0] + w[1] + w[2] };
+  // een 7 die bij één maat voor alle tanden past, blijft staan zolang de zijtanden niet kleiner dan 86 % hoeven
+  if (!fit.omit7) { const r = solveSizes({ ...L, b0: 3 * GAP, b1: P6 + w[6] }, can.reach, avail, false, opts); if ((avail - L.f0 - 3 * GAP - L.f1 * r.front) / (P6 + w[6]) >= 0.86) return r; }
+  return solveSizes({ ...L, b0: 2 * GAP, b1: P6 }, can.reach, avail, true, opts);
+}
+/**
+ * Dezelfde maten bijgesteld met de echte opstelling: kronen sluiten op een gebogen boog dichter aan dan hun breedte (± 8 % bij
+ * de front). now: { front, back, base, reach: { R, L }, ends: [R, L] } = maten en booglengtes na het aansluiten.
+ */
+export function refineToCanines(can, fit, now, opts = {}) {
+  const { front, back, base = 1, reach, ends } = now, i = fit.avail[0] - ends[0] <= fit.avail[1] - ends[1] ? 0 : 1, s = (reach.R + reach.L) / 2, F = [reach.R, reach.L][i] + can.widths[2] / 2 * front * base;
+  if (!(s > 5) || !(ends[i] - F > 5)) return null; return solveSizes({ r1: s / (front * base), f1: F / (front * base), b1: (ends[i] - F) / (back * base) }, can.reach, fit.avail[i], fit.omit7, opts);
 }

@@ -2153,4 +2153,41 @@ await blok(async () => {
     const g = gaps(s); assert.ok(g > 0.01 && g < 0.1, `gaten ${g}`); const q = quality(weld(s, 1e-5)); assert.equal(q.nonManifold, 0);
   });
 });
+// ---------- v93: hoektanden in de modelanalyse ----------
+await blok(async () => {
+  const C2 = await import(J + 'canines.js'), { archFrame, placeTeeth, framePoint } = await import(J + 'setup.js'), { layoutArch, toothDimensions } = await import(J + 'teeth.js'), { TriBVH } = await import(J + 'bvh.js');
+  const castOf = soup => { const T = new TriBVH(soup); return (o, d) => { const t = T.ray(o[0], o[1], o[2], d[0], d[1], d[2], 1e-6, 1e5); return Number.isFinite(t) ? { point: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t] } : null; }; };
+  const jaw = (o, { noise = 0, shift = 0 } = {}) => {
+    const { soup, truth } = anatomicJaw(o); if (noise) { let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5, M = new Map(); for (let i = 0; i < soup.length; i += 3) { const k = soup[i] + ',' + soup[i + 1]; let g = M.get(k); if (g == null) M.set(k, g = (rnd() + rnd() + rnd()) * 2 * noise); soup[i + 2] += g; } }
+    const info = occlusalAxis(soup), lm = autoLandmarks(soup, info); if (shift) lm.M = [lm.M[0] + shift, lm.M[1], lm.M[2]]; const frame = archFrame(lm, o.jaw, info.axis), cast = castOf(soup); return { truth, lm, frame, cast, an: A.analyseJaw(cast, frame, {}).an };
+  };
+  await test('v93 middellijn: precies op de symmetrie-as (bovenkaak met en zonder torus, onderkaak)', () => {
+    for (const o of [{ jaw: 'upper' }, { jaw: 'upper', torus: true }, { jaw: 'upper', xEnd: 29 }, { jaw: 'lower' }]) { const { soup } = anatomicJaw(o), lm = autoLandmarks(soup, occlusalAxis(soup)); assert.ok(Math.abs(lm.M[0]) < 0.3, `${JSON.stringify(o)}: ${lm.M[0].toFixed(2)} mm naast het midden`); }
+  });
+  await test('v93 papil: gevonden binnen 0,8 mm (ruis, torus, plooien, smalle kaak, scheve middellijn, papil op de kam); zonder papil niets verzonnen', () => {
+    for (const [o, v] of [[{}, {}], [{ torus: true }, { noise: 0.05 }], [{ rugae: 1 }, {}], [{ papilla: 10 }, { noise: 0.05 }], [{ papilla: 3 }, {}], [{ asym: 0.5 }, {}], [{}, { shift: 2 }], [{ papillaHeight: 2 }, { shift: -2, noise: 0.05 }]]) { const j = jaw({ jaw: 'upper', ...o }, v), p = C2.findPapilla(j.cast, j.an); assert.ok(p, `${JSON.stringify([o, v])}: niet gevonden`); const e = Math.hypot(p.p[0] - j.truth.papilla[0], p.p[1] - j.truth.papilla[1]); assert.ok(e < 0.8, `${JSON.stringify([o, v])}: ${e.toFixed(2)} mm ernaast`); }
+    for (const o of [{}, { torus: true }, { asym: 0.5 }]) { const j = jaw({ jaw: 'upper', papilla: null, ...o }); assert.equal(C2.findPapilla(j.cast, j.an), null, JSON.stringify(o)); } const low = jaw({ jaw: 'lower' }); assert.equal(C2.findPapilla(low.cast, low.an), null, 'onderkaak');
+  });
+  await test('v93 hoektandpunten: bovenkaak op één lijn met de papil, onderkaak vóór het wangbandje; zonder houvast een gemiddelde dat niets verandert; zelf gezette punten gaan voor', () => {
+    const up = jaw({ jaw: 'upper' }), c = C2.canineAnalysis(up.cast, up.an); assert.equal(c.source, 'papil'); assert.ok(c.sure); assert.deepEqual([c.points.R.fdi, c.points.L.fdi], [13, 23]); assert.ok(c.points.R.xy[0] < 0 && c.points.L.xy[0] > 0, 'rechts en links');
+    for (const k of ['R', 'L']) assert.ok(Math.abs(c.points[k].xy[1] - c.papilla.y) < 0.3, 'op de lijn door de papil, loodrecht op de middellijn'); assert.ok(c.width > 27 && c.width < 38, `${c.width}`); assert.ok(Math.abs(c.skew) < 0.5);
+    const lo = jaw({ jaw: 'lower', frenaAt: 0.63 }), d = C2.canineAnalysis(lo.cast, lo.an); assert.equal(d.source, 'bandje'); assert.deepEqual([d.points.R.fdi, d.points.L.fdi], [43, 33]); for (const k of ['R', 'L']) { const b = lo.an.frena.filter(f => f.side === 'buccal' && (k === 'R' ? f.t < -0.2 : f.t > 0.2)).sort((p, q) => q.deficit - p.deficit)[0], q = [0, 1, 2].map(i => b.at[i] - lo.frame.O[i]), dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], at = C2.archSides(d.arch).near(dot(q, lo.frame.X), dot(q, lo.frame.Y)).s; assert.ok(Math.abs(d.premolar[k].s - at) < 0.2, `eerste premolaar bij het bandje (${(d.premolar[k].s - at).toFixed(2)} mm langs de boog)`); }
+    const no = jaw({ jaw: 'upper', papilla: null }), e = C2.canineAnalysis(no.cast, no.an); assert.equal(e.source, 'geschat'); assert.equal(e.sure, false); assert.equal(C2.fitToCanines(e, { avail: [50, 50] }), null); assert.ok(Math.abs(e.reach - e.mean) < 0.01);
+    const P = [0.3, 24, -5], pap = C2.canineAnalysis(no.cast, no.an, { hand: { P } }); assert.equal(pap.source, 'papil'); assert.ok(pap.papilla.hand && Math.abs(pap.points.R.p[1] - 24) < 0.6, 'lijn door de aangewezen papil');
+    const R = framePoint(up.frame, -18, 20), h = C2.canineAnalysis(up.cast, up.an, { hand: { R } }); assert.equal(h.source, 'hand'); assert.deepEqual(h.points.R.p, R); assert.ok(h.points.R.hand && !h.points.L.hand && Math.abs(h.points.L.s - c.points.L.s) < 1e-9);
+  });
+  await test('v93 maat uit de hoektandpunten: voortanden vullen tot het punt, zijtanden de rest; samen hooguit 15 % verschil en niet voorbij de kam', () => {
+    const w = [1, 2, 3, 4, 5, 6, 7].map(t => toothDimensions(10 + t, 1).md), can = reach => ({ sure: true, reach, widths: w }), len = r => (w[0] + w[1] + w[2]) * r.front + (w[3] + w[4] + w[5] + (r.omit7 ? 0 : w[6])) * r.back + (r.omit7 ? 0.75 : 0.9);
+    const a = C2.fitToCanines(can(C2.canineReach(w, 1.04)), { avail: [57, 58], omit7: false }); assert.ok(Math.abs(a.front - 1.04) < 1e-9 && !a.omit7 && !a.limited, JSON.stringify(a)); assert.ok(len(a) < 58.01);
+    const b = C2.fitToCanines(can(C2.canineReach(w, 1.05)), { avail: [44, 45], omit7: true }); assert.equal(b.limited, 'kam'); assert.ok(b.front < 1.05 && b.front - b.back <= 0.1501 && len(b) < 45.1, JSON.stringify(b)); const s = C2.fitToCanines(can(40), { avail: [60, 60], omit7: false }); assert.ok(s.front === 1.1 && s.limited === 'maat');
+    // na het aansluiten: de kronen nemen 8 % minder plaats in dan hun breedte
+    const now = { front: 1, back: 1, reach: { R: 17.2, L: 17.3 }, ends: [40, 40.2] }, r = C2.refineToCanines(can(18.5), { avail: [46, 46], omit7: true }, now); assert.ok(Math.abs(17.25 * r.front - 18.5) < 0.02, `${r.front}`);
+  });
+  await test('v93 opstellen met een eigen maat voor de voortanden en kortere kronen waar de hoogte op is', () => {
+    const front = 1.1, back = 0.9, sc = f => f % 10 <= 3 ? front : back, arch = t => [30 * t, 20 - 20 * t * t], ids = [13, 12, 11, 21, 22, 23, 14, 24], L = layoutArch(ids, { jaw: 'upper', arch, scale: sc }), at = f => L.find(t => t.fdi === f);
+    assert.ok(Math.abs(at(13).distance - C2.canineReach(C2.toothWidths('upper'), front)) < 1e-6); assert.ok(Math.abs(at(14).distance - at(13).distance - (toothDimensions(13, front).md + toothDimensions(14, back).md) / 2 - 0.15) < 1e-6);
+    const up = jaw({ jaw: 'upper' }), T = placeTeeth(ids, up.frame, { scale: sc, occlusalHeight: 12, heightOf: f => f % 10 === 3 ? 0.85 : 1 }), t = f => T.find(q => q.fdi === f), top = q => { let m = -Infinity; for (let i = 1; i < q.soup.length; i += 3) m = Math.max(m, q.soup[i]); return m; };
+    assert.ok(Math.abs(t(13).dims.height - 10 * front * 0.85) < 1e-6 && Math.abs(t(13).dims.md - 7.5 * front) < 1e-6, 'korter, niet smaller'); assert.ok(top(t(13)) < top(t(11))); assert.ok(Math.abs(t(14).dims.md - 7 * back) < 1e-6);
+  });
+});
 await finish(); process.exit(0);

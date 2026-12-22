@@ -74,9 +74,13 @@ export class Viewer extends EventTarget {
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this._offset(); this.camera.updateProjectionMatrix();
     this.render();
   }
+  // v93: pad = [boven, rechts, onder, links]: pixels die door knoppen in beeld bedekt zijn. Het model komt passend en in het
+  // midden van wat er over is; null = het hele beeld.
+  setPad(pad) { if (JSON.stringify(pad) === JSON.stringify(this.pad ?? null)) return; this.pad = pad; this._offset(); this.camera.updateProjectionMatrix(); this.render(); }
+  _offset() { const r = this.container.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height), p = this.pad; if (p) this.camera.setViewOffset(w, h, (p[1] - p[3]) / 2, (p[2] - p[0]) / 2, w, h); else if (this.camera.view) this.camera.clearViewOffset(); }
 
   render() {
     if (this._queued) return;
@@ -261,7 +265,7 @@ export class Viewer extends EventTarget {
     // van de doos in het beeldvlak, elk met zijn eigen diepte
     let dist = size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) * 1.05;
     this.controls.target.copy(center); this.camera.position.copy(center).addScaledVector(dir, dist); this.camera.lookAt(center); this.camera.updateMatrixWorld();
-    const e = this.camera.matrixWorld.elements, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * (this.camera.aspect || 1); let need = 0;
+    const e = this.camera.matrixWorld.elements, p = this.pad ?? [0, 0, 0, 0], H = this.canvas.clientHeight || 1, T = Math.tan(this.camera.fov * Math.PI / 360), tv = T * Math.max(0.3, 1 - (p[0] + p[2]) / H), th = T * (this.camera.aspect || 1) * Math.max(0.3, 1 - (p[1] + p[3]) / (this.canvas.clientWidth || 1)); let need = 0;
     for (let k = 0; k < 8; k++) {
       const q = [k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z].map((v, i) => v - center.getComponent(i));
       const along = j => q[0] * e[j * 4] + q[1] * e[j * 4 + 1] + q[2] * e[j * 4 + 2];

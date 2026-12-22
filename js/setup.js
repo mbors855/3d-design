@@ -57,7 +57,7 @@ export function frameBuccal(frame, x, y, tangent2) {
 }
 
 export function placeTeeth(ids, frame, opts, scanMesh = null) {
-  const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity } = opts;
+  const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity, heightOf = null } = opts; // v93: heightOf(fdi) = kroonhoogte t.o.v. de maat (te weinig hoogte boven de kam: smaller hoeft niet, korter wel)
   // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte,
   // v82: plek [x, y] in het boogvlak — voor een occlusievlak uit de beetwal, dat ook zijdelings kan kantelen) → mm.
   const planeAt = typeof occlusalHeight === 'function' ? occlusalHeight : () => occlusalHeight;
@@ -81,7 +81,7 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     const mirror = xAxis.dot(mesialW) < 0; // lokale +x van het element wijst distaal → kroon spiegelen
     const sc = scaleOf(scale, item.fdi); // v93: de front kan een eigen maat hebben (hoektandpunten)
     const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: 1, mirror }) : null;
-    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, sc);
+    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, sc), kh = heightOf?.(item.fdi) ?? 1; dims.height *= kh;
     const id = ideal?.[item.fdi];
     // Hoogte langs N: occlusaal vlak + compensatiecurve.
     // v84: volgens het boekje (Gysi; Heartwell): premolaren en de mesiale knobbels van de eerste molaar op het
@@ -112,6 +112,7 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     // anatomische kronen (Wheeler's/DentCraft); knobbelhoogte en slijtage volgen het opstelconcept
     const tooth = lib ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: root, mirror }) : library === 'simple' ? makeTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', cuspHeight: c.cusp, rootLength: root })
       : anatomicTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', rootLength: root, cusp: Math.max(0.3, c.cusp), wear: concept === 'monoplane' ? 1 : Math.max(0, 1 - c.cusp) * 0.6 });
+    if (kh !== 1) for (const a of [tooth.soup, tooth.mesh?.positions]) if (a) for (let i = 1; i < a.length; i += 3) if (a[i] > 0) a[i] *= kh;
     const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
     const q = new THREE.Quaternion().setFromRotationMatrix(basis);
     // Labiale inclinatie (front) en curve van Wilson (zijdelings): rotatie om de mesiodistale as.

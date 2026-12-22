@@ -74,11 +74,12 @@ export function initSimple(ctx) {
       ${b ? `<p class="hint"><span translate="no">${esc(S.scanName)}</span> · ${fmt(b[0], 0)} × ${fmt(b[1], 0)} mm</p>` : ''}
       ${b && (Math.max(...b) < 30 || Math.max(...b) > 160) ? '<p class="say let">Deze maat past niet bij een kaak. Klopt de schaal van het bestand?</p>' : ''}
       <h3>Werkstuk</h3>${seg('work', Object.keys(WORK).map(k => [k, WORK[k].title]), w)}
+      ${w === 'prothese' && jawOk ? '<button type="button" class="rowlink" data-do="kaak"><span>Hoektanden en middellijn<small>Bekijken of verslepen, vóór het opstellen</small></span></button>' : ''}
       ${part ? `<h3>${part.kind === 'steg' ? 'Steg gevonden' : 'Los onderdeel gevonden'}</h3>${seg('part', [['scan', 'Eroverheen'], ['apart', 'Zonder']], part.mode)}` : ''}
       <div class="rows">${w === 'lepel' ? row('lepelHandle', $('lepelHandle').checked, 'Handvat') : w === 'beetplaat' ? row('rimOn', $('rimOn').checked, 'Beetwal') + row('beetHandle', $('beetHandle').checked, 'Handvat') : ''}
       <label class="row"><span>Projectcode<small>Mag leeg blijven. Wordt in het werkstuk gegraveerd.</small></span><input type="text" data-code value="${esc($('caseName').value)}" placeholder="Bijv. LAB-2026-001" autocomplete="off"></label></div>
       ${w === 'prothese' ? `<details class="extra"><summary>Voorbeeld of tegenkaak toevoegen</summary><div class="links left"><label data-file>${S.copySource ? 'Voorbeeld geladen, ander kiezen' : 'Oude prothese of beetwal'}<input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label><label data-file>${S.antagonist ? 'Tegenkaak geladen, andere kiezen' : 'Scan van de tegenkaak'}<input type="file" data-ant accept="${ctx.ACCEPT}" hidden></label></div><p class="hint">In dezelfde stand gescand als deze kaak.</p></details>` : ''}
-      <div class="links">${w === 'prothese' && jawOk ? '<button type="button" data-do="kaak">Hoektanden en middellijn bekijken</button>' : ''}<label data-file>Andere scan kiezen<input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label></div>
+      <div class="links"><label data-file>Andere scan kiezen<input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label></div>
       <div class="foot"><button type="button" class="big primary" data-do="maak" ${jawOk ? '' : 'disabled'}>${W().make}</button></div>`;
     },
     bezig: () => {
@@ -92,13 +93,13 @@ export function initSimple(ctx) {
       <div class="two"><button type="button" class="big" data-do="terug">Kaak of werkstuk wijzigen</button><button type="button" class="big" data-do="alles">Alle instellingen</button></div>`,
     klaar: () => {
       const v = verdict(), seen = ['landmarksReviewed', 'undercutsReviewed', ...(work() === 'prothese' ? ['splitReviewed'] : [])].every(id => $(id).checked);
-      return `<div class="verdict ${v.level}"><h2>${v.level === 'let' ? 'Klaar, met aandachtspunten' : W().made}</h2><p>${v.text}</p></div>
+      return `<div class="verdict ${v.level}"><h2>${v.level === 'let' ? 'Klaar, met aandachtspunten' : W().made}</h2><p>${v.text}</p>${v.file ? `<p class="fileline" translate="no">${esc(v.file)}</p>` : ''}</div>
       ${v.facts.length ? `<ul class="facts">${v.facts.map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
       ${v.warn.length ? `<ul class="warns">${v.warn.slice(0, 3).map(t => `<li>${t}</li>`).join('')}</ul>${v.warn.length > 3 ? `<details class="extra"><summary>Nog ${v.warn.length - 3} punten</summary><ul class="warns">${v.warn.slice(3).map(t => `<li>${t}</li>`).join('')}</ul></details>` : ''}` : ''}
       <label class="row seen"><span>${W().seen}</span><input type="checkbox" class="toggle" data-seen ${seen ? 'checked' : ''}></label>
       <button type="button" class="big primary" data-do="delen">Bewaren of mailen</button>
       <div class="two"><button type="button" class="big" data-do="aanpassen">Aanpassen</button><button type="button" class="big" data-do="bekijk">Groot bekijken</button></div>
-      <div class="links"><button type="button" data-do="project">Project bewaren</button><button type="button" data-do="nieuw">${armed ? 'Zeker? Tik nog een keer' : 'Nieuw werkstuk'}</button></div>`;
+      <div class="links"><button type="button" data-do="plaatje">Plaatje bewaren</button><button type="button" data-do="project">Project bewaren</button><button type="button" data-do="nieuw">${armed ? 'Zeker? Tik nog een keer' : 'Nieuw werkstuk'}</button></div>`;
     },
     kaak: () => {
       const c = ctx.canines.text(), up = ctx.jaw() === 'upper', pick = S.mode === 'papil';
@@ -138,10 +139,10 @@ export function initSimple(ctx) {
     const f = S.fit?.[w === 'prothese' ? 'basis' : w];
     if (w === 'lepel') facts.push(`Dikte ${fmt(ctx.num('lepelWall'))} mm`, `Afdrukruimte ${fmt(ctx.num('lepelGap'))} mm`);
     else if (w === 'beetplaat') facts.push(`Dikte ${fmt(ctx.num('beetWall'))} mm`);
-    else if (S.teeth.length) { facts.push(`${S.teeth.length} tanden`); const c = S.canineFit && ctx.canines.text(); if (c) facts.push(c.facts[0]); }
+    else if (S.teeth.length) { facts.push(`${S.teeth.length} tanden`); const c = S.canineFit && ctx.canines.text(); if (c) facts.push(`Hoektandafstand ${fmt(c.width)} mm`); }
     if (f && !f.gap) facts.push(`Pasvlak op ${fmt(Math.max(0.01, f.p99), 2)} mm`);
     if (p?.label?.ok) facts.push(`Code gegraveerd: <span translate="no">${esc(p.label.lines.join(' '))}</span>`);
-    return { level: !p || warn.length ? 'let' : 'ok', warn, facts, text: S.checkPending ? 'Laatste controle loopt nog…' : warn.length ? 'Bekijk deze punten voordat je gaat printen.' : 'Het model is gesloten en klaar voor de printer.' };
+    return { level: !p || warn.length ? 'let' : 'ok', warn, facts, file: ctx.fileText(), text: S.checkPending ? 'Laatste controle loopt nog…' : warn.length ? 'Bekijk deze punten voordat je gaat printen.' : 'Het model is gesloten en klaar voor de printer.' };
   }
   function when(at) { const d = new Date(at), today = new Date().toDateString() === d.toDateString(), l = document.documentElement.lang || 'nl'; return today ? d.toLocaleTimeString(l, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(l, { day: 'numeric', month: 'short' }); }
 
@@ -190,6 +191,7 @@ export function initSimple(ctx) {
     klaar: () => go('klaar', 'controle'),
     delen: async () => { await ctx.share(); render(); },
     bekijk: () => ctx.preview(),
+    plaatje: () => ctx.picture(),
     project: () => ctx.saveProject(),
     nieuw: () => { if (!armed) { armed = setTimeout(() => { armed = 0; if (view === 'klaar') render(); }, 4000); return render(); } clearTimeout(armed); ctx.reset(); },
     // rand en tanden zoals bewaard: alleen het werkstuk zelf opnieuw maken (het projectbestand bevat geen werkstukken)

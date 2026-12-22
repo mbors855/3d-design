@@ -44,7 +44,7 @@ import { initSimple } from './ui/eenvoudig.js'; // v92: eenvoudige bediening (st
 import { initPanels } from './ui/panelen.js'; // v92: instellingen per stap ingeklapt, menu op de telefoon
 import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
-import { canineAnalysis, fitToCanines, canineReach, toothWidths } from './canines.js'; // v93: hoektanden in de modelanalyse
+import { canineAnalysis, fitToCanines, refineToCanines, toothWidths } from './canines.js'; // v93: hoektanden in de modelanalyse
 import { initCanineTools } from './steps/hoektanden.js';
 import { initEndView } from './eindbeeld.js'; // v93: het STL-bestand in 3D aan het einde
 import { smoothOutline, cleanRim } from './scan-edit.js';
@@ -91,7 +91,7 @@ let contourTools = null, handleTools = null; // omtrek tekenen/slepen (v67)
 let canineTools = null; // v93: hoektanden en middellijn (steps/hoektanden.js)
 let endView = null; // v93: STL-bestand in beeld aan het einde (eindbeeld.js)
 let simple = null; // v92: eenvoudige bediening (ui/eenvoudig.js)
-window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
+window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get endView() { return endView; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
 
 // ---------- algemene hulpmiddelen ----------
 let toastTimer;
@@ -152,7 +152,6 @@ function chooseWorkFor(id) {
 function wrapLi(b) { const li = document.createElement('li'); li.appendChild(b); return li; }
 function showStep(id) {
   if (S.sculpt && id !== 'bewerken') finishSculpt(true);
-  if (id !== 'productie') stopPreview();
   S.step = id;
   if (id === 'bewerken') fillSculptTargets();
   for (const p of document.querySelectorAll('.panel')) p.classList.toggle('active', p.dataset.panel === id);
@@ -1405,6 +1404,9 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, o
   const maxD = Math.max(1, ...placed.map(t => t.distance ?? 0)), tOf = new Map(placed.map(t => [t.fdi, Math.max(0, Math.min(1, (t.distance ?? 0) / maxD))]));
   const plan = roomPlan(need, tOf, { explicit }), omit = plan.omit, raise = omitOnly ? null : plan.raise;
   if (!raise && !omit.length) return null;
+  // v93: is het occlusievlak al zo hoog als het mag, dan kronen kiezen die korter zijn (links en rechts gelijk); niet smaller, want
+  // de breedte volgt uit de hoektandpunten. Eerst werd de hals van de ondermolaren en -hoektanden dan afgesneden.
+  const height = new Map(), short = []; let most = 0; if (raise && plan.capped) for (const t of placed) { const d = (need.get(t.fdi) ?? 0) - raise.dv - (raise.da - raise.dv) * (tOf.get(t.fdi) ?? 0.5); if (d > 0.15 && !omit.includes(t.fdi)) { const k = Math.max(0.8, 1 - (d + 0.05) / t.dims.height); height.set(t.fdi % 10, Math.min(height.get(t.fdi % 10) ?? 1, k)); short.push(t.fdi); most = Math.max(most, d); } }
   let r2 = null;
   if (raise) {
     const F = rule.front + raise.dv, B = rule.back + raise.da;
@@ -1413,7 +1415,8 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, o
   const parts = [];
   if (raise) parts.push(`occlusievlak ${fmt(raise.dv, 1)} mm (voor) / ${fmt(raise.da, 1)} mm (achter) hoger: anders kwamen kronen minder dan ${fmt(floor, 1)} mm boven het pasvlak`);
   if (omit.length) parts.push(`${omit.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte boven ${frame.jaw === 'upper' ? 'het tuber' : 'de pad'}`);
-  return { rule: r2, omit, text: parts.join(' · ') };
+  if (short.length) parts.push(`kronen van ${short.sort((a, b) => a - b).join(', ')} tot ${fmt(most)} mm korter gekozen: te weinig hoogte boven de kam`);
+  return { rule: r2, omit, height: height.size ? height : null, short: short.length ? { ids: short, most } : null, text: parts.join(' · ') };
 }
 async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, canines = true } = {}) {
   // zonder keuze in de opdrachtbon: 7–7 (14 elementen, geen verstandskiezen), daarna wat niet op de kam past weglaten
@@ -1466,7 +1469,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   const roomWanted = useRule && !rs?.rim && !S.copySource && mode !== 'manual' && !ideal;
   // v90: op een beetwal bepaalt de wal de hoogte; een 7 op het tuber of de pad valt wel weg (kroon in het slijmvlies)
   const omitWanted = !roomWanted && !!rs?.rim && !!rs?.rule && mode !== 'manual' && !ideal && !explicit;
-  S.roomAdj = null;
+  S.roomAdj = null; let heights = null; // v93: kortere kronen waar de hoogte boven de kam niet genoeg is
   for (let room = 0; room < 2; room++) {
   for (let pass = 0; pass < 2; pass++) {
     // de boog hangt via de frontverschuiving af van de tandbreedtes: opnieuw voor de gekozen maat
@@ -1476,7 +1479,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     for (let attempt = 0; attempt < 5; attempt++) {
       placed = placeTeeth(ids, frame, {
         form: $('archForm').value === 'crest' ? 'oval' : $('archForm').value, arch: rs?.arch ?? null, scale: size(), shape: $('anteriorShape').value, concept: $('concept').value, library: lib.library, librarySet: lib.librarySet, ideal,
-        occlusalHeight: useRule ? rs.rule.at : num('occlHeight'), gap: num('basisGap'), wall: num('basisWall'),
+        occlusalHeight: useRule ? rs.rule.at : num('occlHeight'), gap: num('basisGap'), wall: num('basisWall'), heightOf: heights ? id => heights.get(id % 10) ?? 1 : null,
         custom: { spee: num('cSpee'), wilson: num('cWilson'), labial: num('cLabial'), cusp: num('cCusp') },
       }, viewer.scanMesh);
       dropped = [];
@@ -1520,11 +1523,10 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
     // ruimte vrij, en de maat ging van 99 naar 105 % (langere kronen, minder ruimte)
     if (pass || room || !fit || explicit || keepScale || !S.teeth.length) break;
     const ends = tools.dentitionEnds();
-    if (can) { // v93: front en zijtanden apart bijstellen: de hoektanden op hun punt, de laatste molaar tot het tuber of de pad
-      const a3 = tools.toothReach(3), a = (a3.R + a3.L) / 2, goal = Math.min(can.at.reach, canineReach(can.at.widths, can.front) * baseScale), nf = a > 0 ? Math.max(0.88, Math.min(1.1, front * goal / a)) : front;
-      const half = can.at.widths[2] / 2 * front * baseScale, back = scale / baseScale, kb = Math.min(...[[a3.R, 0], [a3.L, 1]].map(([s, i]) => { const F = s + half; return (fit.avail[i] - F * nf / front) / Math.max(1, ends[i] - F); })), nb = Math.max(0.88, nf - 0.1, Math.min(fit.omit7 ? 1 : 1.05, nf + 0.1, back * kb));
-      if (Math.abs(nf / front - 1) < 0.004 && Math.abs(nb / back - 1) < 0.006) break;
-      front = nf; factor = nb; continue;
+    if (can) { // v93: voortanden en zijtanden apart bijstellen: de hoektanden op hun punt, de laatste molaar tot het tuber of de pad
+      const back = scale / baseScale, r = refineToCanines(can.at, fit, { front, back, base: baseScale, reach: tools.toothReach(3), ends }); if (!r) break; Object.assign(can, r);
+      if (Math.abs(r.front / front - 1) < 0.004 && Math.abs(r.back / back - 1) < 0.006) break;
+      front = r.front; factor = r.back; continue;
     }
     const k = Math.min(fit.avail[0] / ends[0], fit.avail[1] / ends[1]);
     const next = Math.min(fit.omit7 ? 1 : 1.05, (scale / baseScale) * k);
@@ -1533,7 +1535,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ca
   }
   if (room || !(roomWanted || omitWanted) || !S.teeth.length) break;
   const adj = await roomForTeeth(placed, rs.rule, { explicit, frame, omitOnly: omitWanted });
-  S.roomAdj = adj ? { raise: adj.rule?.raised ?? null, omit: adj.omit } : null;
+  S.roomAdj = adj ? { raise: adj.rule?.raised ?? null, omit: adj.omit, short: adj.short } : null; heights = adj?.height ?? null;
   if (!adj) break;
   if (adj.omit.length) ids = ids.filter(id => !adj.omit.includes(id));
   if (adj.rule) rs.rule = adj.rule;
@@ -1992,6 +1994,7 @@ function runChecks() {
   // v85: losse elementen in sockets: basaal aangepast aan de kam, bodem onder de sockets
   if (S.plates.basis && S.socketFloor) { const F = S.socketFloor; add(F.bottom >= F.floor - 0.1 ? 'ok' : 'warn', `Sockets: ${F.cut === 1 ? '1 element' : `${F.cut} elementen`} basaal aangepast aan de kam, bodem onder de sockets minstens ${fmt(F.bottom, 2)} mm (ingesteld ${fmt(F.floor, 1)} mm)`); }
   if (S.teeth.length && S.roomAdj?.raise) add('info', `Ruimte boven de kam: occlusievlak ${fmt(S.roomAdj.raise.dv, 1)} mm (voor) / ${fmt(S.roomAdj.raise.da, 1)} mm (achter) hoger dan de plooiregel`);
+  if (S.teeth.length && S.roomAdj?.short) add('info', `Ruimte boven de kam: kronen van ${S.roomAdj.short.ids.join(', ')} tot ${fmt(S.roomAdj.short.most)} mm korter gekozen`);
   if (S.teeth.length && S.roomAdj?.omit.length) add('info', `Ruimte boven de kam: ${S.roomAdj.omit.join(', ')} weggelaten (geen ruimte boven ${S.frame?.jaw === 'upper' ? 'het tuber' : 'de pad'})`);
   if ((S.plates.basis || S.plates.monoblock) && S.crownClear) {
     const C = S.crownClear, list = C.crown.map(c => `${c.fdi} (${fmt(c.d, 1)} mm)`).join(', ');
@@ -2042,31 +2045,14 @@ function renderOutputs() {
     host.appendChild(l);
   }
 }
-// Eén uitvoerbestand los bekijken (de rest verbergen) of los downloaden.
-let previewing = null;
-function stopPreview() {
-  if (!previewing) return;
-  viewer.groups.overlay.remove(previewing.mesh); previewing.mesh.geometry.dispose(); previewing.mesh.material.dispose();
-  for (const [g, v] of previewing.vis) g.visible = v;
-  previewing = null; $('previewInfo').innerHTML = ''; for (const b of document.querySelectorAll('[data-preview]')) b.setAttribute('aria-pressed', 'false'); viewer.render();
-}
+// Eén uitvoerbestand groot bekijken (👁) of los downloaden (↓).
 $('outputs').addEventListener('click', e => {
   const pv = e.target.closest('[data-preview]'), sg = e.target.closest('[data-single]');
   if (!pv && !sg) return;
   e.preventDefault();
   const o = outputList().find(x => x.key === (pv || sg).dataset.preview || x.key === (pv || sg).dataset.single); if (!o) return;
-  const files = o.files();
   if (sg) { downloadOutput(o); return; }
-  stopPreview(); openPreview(o.key); return; // v72: eigen 3D-voorbeeldvenster (het bestand zelf)
-  const same = previewing?.key === o.key; stopPreview(); if (same) return;
-  const soup = concatSoups(files.map(f => f[1])), color = COLORS.plate[o.key] ?? (o.key.startsWith('elem') || o.key === 'losse' ? COLORS.tooth : COLORS.plate.basis);
-  const vis = [viewer.groups.scan, viewer.groups.antagonist, viewer.groups.plates, viewer.groups.teeth].map(g => [g, g.visible]);
-  for (const [g] of vis) g.visible = false;
-  const mesh = makeMesh(soup, color, { roughness: 0.4 }); viewer.groups.overlay.add(mesh);
-  previewing = { key: o.key, mesh, vis }; pv.setAttribute('aria-pressed', 'true');
-  const b = soupBounds(soup), q = plateSummary(soup);
-  $('previewInfo').innerHTML = `<b>${o.label}</b><br>${b.size.map(v => fmt(v)).join(' × ')} mm · ${q.text}<br><span class="sub">Tik nogmaals op 👁 om terug te gaan.</span>`;
-  viewer.fit(new THREE.Box3().setFromObject(mesh)); viewer.render();
+  openPreview(o.key); // v72: eigen 3D-venster (het bestand zelf)
 });
 function downloadOutput(o) {
   const files = o.files();
@@ -2087,6 +2073,9 @@ function openPreview(key = null) {
   });
 }
 $('pvOpen').onclick = () => openPreview();
+// v93: plaatje met vier aanzichten van het STL-bestand
+const savePicture = () => busy('Plaatje maken…', async () => { const b = await endView.picture({ title: $('caseName').value.trim() }); if (!b) throw Error('Genereer eerst een lepel, beetplaat of prothesebasis.'); download(b, `${safe($('caseName').value || 'werkstuk')}_aanzichten.png`); return true; });
+$('pictureBtn').onclick = savePicture;
 $('exportZip').onclick = () => busy('Productiepakket samenstellen…', async () => {
   const chosen = new Set([...$('outputs').querySelectorAll('input:checked')].map(i => i.value));
   const outs = outputList().filter(o => o.available && chosen.has(o.key));
@@ -2373,7 +2362,7 @@ function canineText(can = canineNow()) {
   if (!can) return null;
   const upper = can.jaw === 'upper', w = can.widths, k = (can.reach - 0.3) / (w[0] + w[1] + w[2] / 2), off = can.papilla && !S.landmarks.dir ? can.papilla.x : 0;
   const how = { papil: can.papilla?.hand ? 'De hoektanden staan op één lijn met de papil die je aanwees.' : 'Papil gevonden: de hoektanden staan op één lijn met de papil.', bandje: 'De eerste premolaar staat bij het wangbandje, de hoektand er vlak voor.', hand: 'De hoektanden staan waar jij ze gezet hebt.', geschat: upper ? (can.doubt.includes('papil') ? 'De papil ligt op een onverwachte plek. De punten zijn nu een gemiddelde.' : 'De papil is niet te herkennen. De punten zijn nu een gemiddelde.') : 'De wangbandjes geven geen houvast. De punten zijn nu een gemiddelde.' }[can.source];
-  return { how, sure: can.sure, facts: [`Hoektand tot hoektand ${fmt(can.width)} mm`, `Voortanden samen ${fmt(2 * (w[0] + w[1] + w[2]) * k + 0.75)} mm breed`, `Middelste snijtand ${fmt(w[0] * k)} mm breed`], off };
+  return { how, sure: can.sure, width: can.width, facts: [`Hoektand tot hoektand ${fmt(can.width)} mm`, `${can.points.R.fdi} t/m ${can.points.L.fdi} langs de boog ${fmt(2 * can.reach + w[2] * k)} mm`], off };
 }
 function updateCanineInfo() {
   const t = canineText(), host = $('canineInfo'); if (!host) return;
@@ -2743,7 +2732,7 @@ syncWorkSteps(); showStep('opdracht');
 initPanels({ $ });
 simple = initSimple({
   S, $, viewer, num, fmt, toast, busy, jaw, showStep, setMode, viewDir, setPartMode, runChecks, autoAll, buildLepel, buildBeet, buildBasis, loadScanFile, autosaveInfo, autosaveSoon,
-  ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(), endView: () => endView?.sync(),
+  ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(), endView: () => endView?.sync(), fileText: () => endView?.text() ?? '', picture: savePicture,
   canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, // v93
   size: () => { if (!S.scan) return null; const b = soupBounds(S.scan); return b.size ?? b.max.map((v, i) => v - b.min[i]); },
   idle: () => new Promise(r => { const t = setInterval(() => { if ($('busy').classList.contains('hide')) { clearInterval(t); r(); } }, 60); }),
