@@ -141,3 +141,92 @@ Het laatste werkstuk is niet meer op dit toestel bewaard. ⟫ The last work piec
 Geen geldig PLY-bestand. ⟫ Not a valid PLY file. ⟫ Keine gültige PLY-Datei.
 {0}-bestand zonder punten. ⟫ {0} file without points. ⟫ {0}-Datei ohne Punkte.
 Dit {0}-bestand bevat alleen losse punten, geen oppervlak. Exporteer uit de scanner een mesh (driehoeken). ⟫ This {0} file only contains loose points, no surface. Export a mesh (triangles) from the scanner. ⟫ Diese {0}-Datei enthält nur lose Punkte, keine Oberfläche. Exportiere aus dem Scanner ein Netz (Dreiecke).
+# v92: scannen met telefoon, scanblad en lijnlaser
+Scannen · Digital Denture CAD ⟫ Scanning · Digital Denture CAD ⟫ Scannen · Digital Denture CAD
+Naar ontwerpen ⟫ To design ⟫ Zum Entwurf
+Scannen ⟫ Scanning ⟫ Scannen
+Model scannen ⟫ Scan a model ⟫ Modell scannen
+Met een geprint scanblad, een lijnlaser en je telefoon. ⟫ With a printed scan sheet, a line laser and your phone. ⟫ Mit einem gedruckten Scanblatt, einem Linienlaser und deinem Handy.
+Scanblad ⟫ Scan sheet ⟫ Scanblatt
+Twee bladzijden. Print op 100 %, knip uit en plak op karton. ⟫ Two pages. Print at 100 %, cut out and glue to cardboard. ⟫ Zwei Seiten. Mit 100 % drucken, ausschneiden und auf Karton kleben.
+Scanblad (PDF) ⟫ Scan sheet (PDF) ⟫ Scanblatt (PDF)
+Lijnlaser ⟫ Line laser ⟫ Linienlaser
+Een waterpas- of kruislijnlaser is goed, rood of groen. ⟫ A levelling or cross-line laser is fine, red or green. ⟫ Ein Nivellier- oder Kreuzlinienlaser ist gut, rot oder grün.
+Telefoon op een standaard ⟫ Phone on a stand ⟫ Handy auf einem Stativ
+Ongeveer 30 cm van het model, schuin van boven. ⟫ About 30 cm from the model, looking down at an angle. ⟫ Etwa 30 cm vom Modell, schräg von oben.
+Droog, mat model ⟫ Dry, matt model ⟫ Trockenes, mattes Modell
+Gips of geprint. Glimt het, poeder het dan dun. ⟫ Plaster or printed. If it shines, powder it lightly. ⟫ Gips oder gedruckt. Glänzt es, dünn pudern.
+Testlijn op je print ⟫ Test line on your print ⟫ Testlinie auf deinem Druck
+Meet de lijn van 100 mm na. Zo klopt de maat van de scan. ⟫ Measure the 100 mm line. That keeps the size of the scan right. ⟫ Miss die 100-mm-Linie nach. So stimmt die Größe des Scans.
+Kijk nooit in de laser en richt hem niet op iemand. ⟫ Never look into the laser and do not point it at anyone. ⟫ Nie in den Laser schauen und ihn nicht auf Personen richten.
+Film gebruiken ⟫ Use a video ⟫ Video verwenden
+Geen laser? ⟫ No laser? ⟫ Kein Laser?
+Camera openen ⟫ Open the camera ⟫ Kamera öffnen
+Zonder laser ⟫ Without a laser ⟫ Ohne Laser
+Een scan-app op je telefoon ⟫ A scanning app on your phone ⟫ Eine Scan-App auf dem Handy
+Scan het model met de app en bewaar het als PLY, OBJ of STL. Open dat bestand daarna in het ontwerpprogramma; de maat wordt vanzelf omgerekend naar millimeters. ⟫ Scan the model with the app and save it as PLY, OBJ or STL. Then open that file in the design program; the size is converted to millimetres automatically. ⟫ Scanne das Modell mit der App und speichere es als PLY, OBJ oder STL. Öffne die Datei danach im Entwurfsprogramm; die Größe wird automatisch in Millimeter umgerechnet.
+Silhouet uit een film ⟫ Silhouette from a video ⟫ Silhouette aus einem Video
+Geeft alleen de buitenvorm. Het verhemelte en de plooi ontbreken: niet bruikbaar voor een lepel, plaat of prothese. ⟫ Only gives the outer shape. The palate and the fold are missing: not usable for a tray, plate or denture. ⟫ Ergibt nur die Außenform. Gaumen und Umschlagfalte fehlen: nicht brauchbar für Löffel, Platte oder Prothese.
+Openen ⟫ Open ⟫ Öffnen
+Naar het ontwerpprogramma ⟫ To the design program ⟫ Zum Entwurfsprogramm
+Terug ⟫ Back ⟫ Zurück
+Zet alles klaar ⟫ Set everything up ⟫ Alles aufstellen
+Schijf in beeld ⟫ Disc in view ⟫ Scheibe im Bild
+Wandkaart in beeld ⟫ Wall card in view ⟫ Wandkarte im Bild
+Laserlijn over schijf, model en wandkaart ⟫ Laser line across disc, model and wall card ⟫ Laserlinie über Scheibe, Modell und Wandkarte
+Laser schuin van links ⟫ Laser at an angle from the left ⟫ Laser schräg von links
+Niet al te fel licht helpt: de lijn is dan beter te zien. ⟫ Not too much light helps: the line is easier to see. ⟫ Nicht zu helles Licht hilft: die Linie ist dann besser zu sehen.
+Start de scan ⟫ Start the scan ⟫ Scan starten
+Zet de hele schijf met merktekens in beeld ⟫ Get the whole disc with markers in view ⟫ Die ganze Scheibe mit Markierungen ins Bild bringen
+Zet de wandkaart achter de schijf, in beeld ⟫ Put the wall card behind the disc, in view ⟫ Wandkarte hinter die Scheibe stellen, im Bild
+Houd de telefoon stil… ⟫ Keep the phone still… ⟫ Handy ruhig halten…
+Laat de laserlijn ook over de wandkaart lopen ⟫ Let the laser line run across the wall card too ⟫ Laserlinie auch über die Wandkarte laufen lassen
+Laat de laserlijn over de schijf lopen ⟫ Let the laser line run across the disc ⟫ Laserlinie über die Scheibe laufen lassen
+Houd de laser stil en recht ⟫ Keep the laser still and straight ⟫ Laser ruhig und gerade halten
+Draai iets langzamer ⟫ Turn a little slower ⟫ Etwas langsamer drehen
+Zet de laser verder opzij van de telefoon ⟫ Move the laser further to the side of the phone ⟫ Laser weiter seitlich vom Handy aufstellen
+Laat de laserlijn over het model lopen ⟫ Let the laser line run across the model ⟫ Laserlinie über das Modell laufen lassen
+Goed zo, draai rustig door ⟫ Good, keep turning calmly ⟫ Gut so, ruhig weiterdrehen
+Gepauzeerd ⟫ Paused ⟫ Pausiert
+Alles staat goed ⟫ Everything is set ⟫ Alles steht richtig
+De film wordt gelezen ⟫ Reading the video ⟫ Das Video wird gelesen
+Zet de laser nu rechts en draai nog een ronde ⟫ Now put the laser on the right and turn once more ⟫ Laser jetzt rechts aufstellen und noch eine Runde drehen
+Mooi, je kunt stoppen ⟫ Good, you can stop ⟫ Gut, du kannst aufhören
+Draai de schijf langzaam rond ⟫ Turn the disc slowly ⟫ Scheibe langsam drehen
+Bovenaanzicht van wat er al gemeten is ⟫ Top view of what has been measured so far ⟫ Draufsicht auf das bereits Gemessene
+laser links ⟫ laser left ⟫ Laser links
+laser rechts ⟫ laser right ⟫ Laser rechts
+Ongeveer een halve minuut per ronde. Wat grijs blijft, is nog niet gemeten. ⟫ About half a minute per turn. What stays grey has not been measured yet. ⟫ Etwa eine halbe Minute pro Runde. Was grau bleibt, ist noch nicht gemessen.
+Pauze ⟫ Pause ⟫ Pause
+Verder ⟫ Continue ⟫ Weiter
+Opnieuw beginnen ⟫ Start over ⟫ Neu beginnen
+De scan wordt uitgerekend ⟫ Calculating the scan ⟫ Der Scan wird berechnet
+Verder scannen ⟫ Keep scanning ⟫ Weiter scannen
+Terug naar het begin ⟫ Back to the start ⟫ Zurück zum Anfang
+De scan heeft gaten ⟫ The scan has holes ⟫ Der Scan hat Lücken
+De scan is klaar ⟫ The scan is ready ⟫ Der Scan ist fertig
+Draai nog een ronde, met de laser aan de andere kant. ⟫ Turn once more, with the laser on the other side. ⟫ Noch eine Runde drehen, mit dem Laser auf der anderen Seite.
+Bekijk hem rondom en kies de kaak. ⟫ Check it all round and choose the jaw. ⟫ Sieh ihn dir rundum an und wähle den Kiefer.
+Meetruis {0} mm ⟫ Noise {0} mm ⟫ Messrauschen {0} mm
+{0} beelden ⟫ {0} images ⟫ {0} Bilder
+Bedoeld voor een individuele lepel. Gebruik voor een beetplaat of prothese een labscanner, tot je zelf hebt gemeten hoe nauwkeurig jouw opstelling is. ⟫ Meant for a custom tray. For a baseplate or denture use a lab scanner until you have measured yourself how accurate your setup is. ⟫ Gedacht für einen individuellen Löffel. Für Basisplatte oder Prothese einen Laborscanner verwenden, bis du selbst gemessen hast, wie genau dein Aufbau ist.
+Nog een ronde ⟫ One more turn ⟫ Noch eine Runde
+STL bewaren ⟫ Save STL ⟫ STL speichern
+Lepel ontwerpen ⟫ Design the tray ⟫ Löffel entwerfen
+Print beide bladzijden op 100 %. ⟫ Print both pages at 100 %. ⟫ Beide Seiten mit 100 % drucken.
+Vul de lengte in die je meet, tussen 80 en 120 mm. ⟫ Enter the length you measure, between 80 and 120 mm. ⟫ Gib die gemessene Länge ein, zwischen 80 und 120 mm.
+De rekenmodule kon niet starten. Ververs de pagina. ⟫ The calculation module could not start. Reload the page. ⟫ Das Rechenmodul konnte nicht starten. Lade die Seite neu.
+De camera werkt hier niet. Open deze pagina in Safari of Chrome via https, of kies Film gebruiken. ⟫ The camera does not work here. Open this page in Safari or Chrome via https, or choose Use a video. ⟫ Die Kamera funktioniert hier nicht. Öffne diese Seite in Safari oder Chrome über https oder wähle Video verwenden.
+De camera is niet toegestaan. Sta hem toe bij de instellingen van deze website en probeer het opnieuw. ⟫ The camera is not allowed. Allow it in the settings of this website and try again. ⟫ Die Kamera ist nicht erlaubt. Erlaube sie in den Einstellungen dieser Website und versuche es erneut.
+De camera ging niet open. Sluit andere apps die de camera gebruiken en probeer het opnieuw. ⟫ The camera did not open. Close other apps that use the camera and try again. ⟫ Die Kamera ließ sich nicht öffnen. Schließe andere Apps, die die Kamera verwenden, und versuche es erneut.
+Deze film is niet te lezen. Kies een MP4 of MOV. ⟫ This video cannot be read. Choose an MP4 or MOV. ⟫ Dieses Video ist nicht lesbar. Wähle MP4 oder MOV.
+De film laden duurt te lang. ⟫ Loading the video takes too long. ⟫ Das Laden des Videos dauert zu lange.
+Te weinig beelden. Draai de schijf een hele ronde terwijl de laserlijn over het model loopt. ⟫ Too few images. Turn the disc a full turn while the laser line runs across the model. ⟫ Zu wenige Bilder. Drehe die Scheibe eine ganze Runde, während die Laserlinie über das Modell läuft.
+Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen? ⟫ Too few points were measured on the model. Is the model in the middle of the disc and does the laser line run across it? ⟫ Es wurden zu wenige Punkte auf dem Modell gemessen. Steht das Modell in der Mitte der Scheibe und läuft die Laserlinie darüber?
+# teksten op het scanblad zelf
+Scanblad 1 van 2: draaischijf ⟫ Scan sheet 1 of 2: turning disc ⟫ Scanblatt 1 von 2: Drehscheibe
+Scanblad 2 van 2: wandkaart ⟫ Scan sheet 2 of 2: wall card ⟫ Scanblatt 2 von 2: Wandkarte
+Knip de cirkel uit en plak hem op karton. Zet het model in het midden. ⟫ Cut out the circle and glue it to cardboard. Put the model in the middle. ⟫ Kreis ausschneiden und auf Karton kleben. Modell in die Mitte stellen.
+Plak de kaart vlak op een doos en zet hem rechtop achter de schijf. ⟫ Glue the card flat onto a box and stand it upright behind the disc. ⟫ Karte flach auf eine Schachtel kleben und aufrecht hinter die Scheibe stellen.
+Meet na: deze lijn moet precies 100 mm zijn ⟫ Check: this line must be exactly 100 mm long ⟫ Nachmessen: diese Linie muss genau 100 mm lang sein
+Print op 100 %, zonder aanpassen aan de pagina. ⟫ Print at 100 %, without fitting to the page. ⟫ Mit 100 % drucken, ohne Anpassen an die Seite.
