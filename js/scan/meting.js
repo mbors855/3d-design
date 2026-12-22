@@ -91,9 +91,9 @@ export function gaps(soup) {
   for (let i = 0; i < soup.length; i += 3) full[(Math.floor(soup[i + 1] - y0) + R + 1) * w + Math.floor(soup[i] - x0) + R + 1] = 1; let have = 0, all = 0;
   for (let k = 0; k < w * h; k++) if (full[k]) { have++; for (const d of D) fat[k + d] = 1; } for (let k = R * w + R; k < w * h - R * w - R; k++) if (fat[k] && D.every(d => fat[k + d])) all++; return Math.max(0, 1 - have / all);
 }
-// kleine losse stukjes weg (spiegeling, stof): alles kleiner dan 2 % van het grootste deel
-export function largest(soup) {
+// kleine losse stukjes weg (spiegeling, stof): alles kleiner dan `part` (2 %) van het grootste deel
+export function largest(soup, part = 0.02) {
   const n = soup.length / 9, key = (i) => `${Math.round(soup[i] * 1000)},${Math.round(soup[i + 1] * 1000)},${Math.round(soup[i + 2] * 1000)}`, id = new Map(), par = []; const find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
   const V = new Int32Array(n * 3); for (let i = 0; i < n * 3; i++) { const k = key(i * 3); let v = id.get(k); if (v === undefined) { v = par.length; par.push(v); id.set(k, v); } V[i] = v; } for (let t = 0; t < n; t++) { const a = find(V[t * 3]), b = find(V[t * 3 + 1]), c = find(V[t * 3 + 2]); par[b] = a; par[find(c)] = a; }
-  const size = new Map(); for (let t = 0; t < n; t++) { const r = find(V[t * 3]); size.set(r, (size.get(r) ?? 0) + 1); } const big = Math.max(0, ...size.values()), out = []; for (let t = 0; t < n; t++) if (size.get(find(V[t * 3])) >= Math.max(60, big * 0.02)) for (let k = 0; k < 9; k++) out.push(soup[t * 9 + k]); return Float32Array.from(out);
+  const size = new Map(); for (let t = 0; t < n; t++) { const r = find(V[t * 3]); size.set(r, (size.get(r) ?? 0) + 1); } const big = Math.max(0, ...size.values()), out = []; for (let t = 0; t < n; t++) if (size.get(find(V[t * 3])) >= Math.max(60, big * part)) for (let k = 0; k < 9; k++) out.push(soup[t * 9 + k]); return Float32Array.from(out);
 }

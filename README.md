@@ -9,9 +9,9 @@ Scannen en ontwerpen in de browser: individuele lepels, beetplaten en protheses 
 | Pagina | Wat |
 |---|---|
 | `index.html` | Ontwerpen. **Eenvoudig**: scan kiezen, werkstuk kiezen, klaar. **Alle instellingen**: elke stap apart (opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → bewerken → controle → productie) |
-| `scanner.html` | Scannen met de telefoon, een geprint scanblad en een lijnlaser. De scan gaat meteen door naar het ontwerpen |
+| `scanner.html` | Scannen met de telefoon: met alleen een film rond het model (v95), of met een geprint scanblad en een lijnlaser. De scan gaat meteen door naar het ontwerpen |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
-| `scan-lab/` | Scanlab V0.114 (ChatGPT): losse proef met film zonder laser, voor droge testmodellen. Geeft geen maat en geen export; staat onder *Alle instellingen → Scan* |
+| `scan-lab/` | Scanlab V0.114 (ChatGPT): losse proef met film zonder laser, voor droge testmodellen. Geeft geen maat en geen export; staat onder *Alle instellingen → Scan*. Vanaf v95 doet `scanner.html` dit wél, met maat |
 
 Nederlands, Engels en Duits; taalknop rechtsboven.
 
@@ -44,6 +44,7 @@ Chrome-tests gebruiken Playwright en openen de pagina's rechtstreeks van schijf.
 - **Hoektanden en papil** (v93): alleen op nagemaakte kaken, nog niet op een echte scan van een tandeloze bovenkaak. De punten zijn in beeld te verslepen.
 - **Maat uit waswal of oude prothese** (v94): alleen op nagemaakte wallen en protheses met bekende maat (hoektand 0–0,7 mm ernaast). Een echte scan van een waswal of oude prothese is nog niet geprobeerd.
 - **Scannen** (v92): alleen in nagebootste camerabeelden van een kaak met bekende vorm, nog niet met een echte telefoon en laser. Zie `CHANGELOG.md`. Bedoeld voor individuele lepels; meet eerst zelf een bekend model na.
+- **Scannen met een film** (v95): getoetst op één echte iPhone-film (een stuk fleecestof, zonder maat) en op nagebootste films van een gipskaak met bekende vorm. Een echte film van een gipsmodel op het scanblad is nog niet geprobeerd. Gladde, witte gipsmodellen hebben tekening nodig (occlusiespray, potloodstippen).
 
 De kern van Scanlab heeft eigen tests: `node --test scan-lab/*.test.mjs`.
 

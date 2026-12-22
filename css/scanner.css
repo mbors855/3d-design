@@ -1,12 +1,12 @@
 /* v92: scannen met telefoon, scanblad en lijnlaser (zelfde opzet als de eenvoudige bediening) */
-#camBox, #viewport, #setup { position: absolute; inset: 0; }
+#camBox, #viewport, #setup, #setupFilm { position: absolute; inset: 0; }
 .scan .workspace { position: relative; min-height: 0; background: radial-gradient(ellipse at center, #17283a, #08111c 75%); }
 .scan #viewport { height: auto; min-height: 0; }
 #camBox video, #camBox canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #camBox canvas { pointer-events: none; }
 #camHint { position: absolute; left: 0; right: 0; bottom: 24px; margin: 0 auto; width: fit-content; max-width: 92%; box-sizing: border-box; padding: 10px 18px; border-radius: 20px; background: #0b2a36f0; border: 1px solid #2f7585; font-size: 16px; text-align: center; } #camHint:empty { display: none; }
 #camHint.ok { background: #10382bf2; border-color: #2f8f63; } #camHint.let { background: #3a2c12f2; border-color: #a8792f; }
-#setup { display: flex; align-items: center; justify-content: center; padding: 20px; } #setup svg { width: min(100%, 620px); height: auto; max-height: 100%; }
+#setup, #setupFilm { display: flex; align-items: center; justify-content: center; padding: 20px; } #setup svg, #setupFilm svg { width: min(100%, 620px); height: auto; max-height: 100%; } #setupFilm.hide, #setup.hide { display: none; }
 .need { list-style: none; margin: 0; padding: 0; } .need li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #213a4d; font-size: 16px; } .need li:last-child { border-bottom: 0; } .need small { display: block; color: var(--muted); font-size: 14px; line-height: 1.35; }
 .need label { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
 .need .big { flex: none; min-height: 46px !important; font-size: 15px !important; }
@@ -15,8 +15,15 @@
 .cover { display: flex; align-items: center; gap: 18px; } .cover canvas { width: 168px; height: 168px; flex: none; } .cover p { font-size: 16px; } .cover b { font-size: 21px; font-variant-numeric: tabular-nums; }
 #simple input[type=number] { width: 104px; padding: 11px 12px; border-radius: 10px; border: 1px solid #3a5d74; background: #0d1c2b; font-size: 16px; text-align: right; }
 @media (max-width: 850px) and (orientation: portrait) {
-  body.scan[data-simple="start"] .workspace { display: block; flex: 0 0 30dvh; min-height: 0; } body.scan[data-simple="start"] #simple { flex: 1; border-top: 1px solid var(--line); gap: 12px; padding-top: 16px; }
+  body.scan[data-simple="start"] .workspace, body.scan[data-simple="laser"] .workspace { display: block; flex: 0 0 30dvh; min-height: 0; } body.scan[data-simple="start"] #simple, body.scan[data-simple="laser"] #simple { flex: 1; border-top: 1px solid var(--line); gap: 12px; padding-top: 16px; }
   body.scan[data-simple="scannen"] #simple { max-height: 54dvh; } body.scan[data-simple="klaarzetten"] #simple { max-height: 58dvh; gap: 8px; }
 }
 @media (max-width: 850px) { body.scan[data-simple="anders"] .workspace { display: none; } body.scan[data-simple="anders"] #simple { flex: 1; max-height: none; margin: 0; border-radius: 0; } }
 @media (max-height: 480px) and (orientation: landscape) { .cover canvas { width: 120px; height: 120px; } .live li { min-height: 32px; } }
+/* v95: kiezen tussen film en lijnlaser, tips, afstand invullen */
+.kies { display: grid; gap: 12px; } .kies .big { justify-content: flex-start !important; text-align: left !important; min-height: 84px !important; padding: 14px 16px !important; } .kies .big span { display: block; font-size: 18px; } .kies small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; line-height: 1.35; color: #cfe3ec; }
+.kies .big.primary small { color: #e8fbff; }
+.tips { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; color: #d5e6ee; }
+label.mm { display: flex; align-items: center; gap: 10px; font-size: 16px; } label.mm input { flex: none; }
+#simple .foot.two { display: grid; }
+@media (max-width: 850px) and (orientation: portrait) { body.scan[data-simple="film"] .workspace { display: none; } body.scan[data-simple="film"] #simple { flex: 1; max-height: none; margin: 0; border-radius: 0; } body.scan[data-simple="lezen"] #simple { max-height: 40dvh; } body.scan[data-simple="filmklaar"] #simple { max-height: 56dvh; gap: 10px; } }

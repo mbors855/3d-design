@@ -17,6 +17,9 @@ export function solve(A, b) {
   for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; if (Math.abs(M[p][c]) < 1e-14) return null; [M[c], M[p]] = [M[p], M[c]]; for (let r = 0; r < n; r++) if (r !== c) { const k = M[r][c] / M[c][c]; if (k) for (let j = c; j <= n; j++) M[r][j] -= k * M[c][j]; } }
   return M.map((r, i) => r[n] / r[i]);
 }
+// Cholesky op een Float64Array (rijen achter elkaar, alleen de onderste helft telt); geeft false als het stelsel niet positief is
+export function chol(A, n) { for (let j = 0; j < n; j++) { const J = j * n; let s = A[J + j]; for (let k = 0; k < j; k++) s -= A[J + k] * A[J + k]; if (!(s > 0)) return false; const d = A[J + j] = Math.sqrt(s), q = 1 / d; for (let i = j + 1; i < n; i++) { const I = i * n; let t = A[I + j]; for (let k = 0; k < j; k++) t -= A[I + k] * A[J + k]; A[I + j] = t * q; } } return true; }
+export function cholSolve(L, n, b) { for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i * n + k] * b[k]; b[i] = s / L[i * n + i]; } for (let i = n - 1; i >= 0; i--) { let s = b[i]; for (let k = i + 1; k < n; k++) s -= L[k * n + i] * b[k]; b[i] = s / L[i * n + i]; } return b; }
 // homografie van vlakke punten (X[0], X[1]) naar het beeld; u, v gecentreerd en geschaald voor de rekenprecisie
 export function homography(pts, uv, K) {
   const s = K.f, A = Array.from({ length: 8 }, () => new Array(8).fill(0)), b = new Array(8).fill(0); let m = 0; for (const X of pts) m = Math.max(m, Math.abs(X[0]), Math.abs(X[1])); m ||= 1;

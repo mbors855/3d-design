@@ -2,6 +2,10 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 95: 
+
+- 
+
 ## Nieuw in 94: maat van de tanden uit de hoektanden, de kaak en de beethoogte; waswal en oude prothese als voorbeeld
 
 ### Voor de gebruiker

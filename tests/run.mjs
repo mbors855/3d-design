@@ -2280,4 +2280,44 @@ await blok(async () => {
     assert.equal(r.global.moved, 0); items.forEach((it, i) => { const e = new THREE.Vector3().setFromMatrixPosition(it.M).distanceTo(d.list[i].position); assert.ok(e < 0.15, `${it.fdi}: ${e.toFixed(2)} mm ernaast`); });
   });
 });
+
+// ---------- v95: scannen met alleen een film (zonder laser) ----------
+await blok(async () => {
+  const { pyramid, klt, Mal } = await import(J + 'scan/volgen.js'); const { bundle, rms, similar, centre } = await import(J + 'scan/standen.js'); const { Film, roiFrom } = await import(J + 'scan/film.js'); const { Diepte } = await import(J + 'scan/diepte.js');
+  const { FilmSim } = await import('./filmsim.mjs'); const { TriBVH } = await import(J + 'bvh.js'); const { rodrigues, mul } = await import(J + 'scan/camera.js');
+  const rnd = (s => () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; })(77);
+  const mids = s => { const o = []; for (let i = 0; i < s.length; i += 9) o.push([0, 1, 2].map(k => (s[i + k] + s[i + 3 + k] + s[i + 6 + k]) / 3)); return o; };
+  const pct = (e, x) => { const a = [...e].sort((p, q) => p - q); return a[Math.floor(x * (a.length - 1))]; };
+  const run = S => { const F = new Film(); for (let i = 0; i < S.n; i++) F.add(S.frame(i), S.w, S.h, i / 10); const r = F.solve({}), { seeds, jobs } = F.plan(), maps = jobs.map(j => { const D = new Diepte({ K: F.K, cams: F.cams, frames: F.keys, size: F.size, roi: F.roi, step: F.raster, ...j }); D.grow(seeds); D.widen(); D.trim(); return { ...j, gw: D.gw, gh: D.gh, h: D.h, hs: D.hs, ht: D.ht, info: D.info }; }); return { F, r, m: F.build(maps) }; };
+  await test('v95 volgen: een stukje beeld teruggevonden op 0,08 pixel, ook gedraaid (6°), gezoomd, lichter en met minder contrast', () => {
+    const w = 400, h = 400, A = new Uint8Array(w * h), B = new Uint8Array(w * h), blob = []; for (let i = 0; i < 900; i++) blob.push([rnd() * w, rnd() * h, 1.5 + 4 * rnd(), rnd() < 0.5 ? -1 : 1]);
+    const at = (x, y) => { let v = 128; for (const [a, b, r, s] of blob) { const d = ((x - a) ** 2 + (y - b) ** 2) / (r * r); if (d < 9) v += s * 60 * Math.exp(-d); } return v; };
+    const ang = 0.1, sc = 1.03, c = Math.cos(ang) * sc, s = Math.sin(ang) * sc, t = [9.3, -6.7], cx = 200, cy = 200; // B(p) = A(M⁻¹(p − c − t) + c)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { A[y * w + x] = Math.max(0, Math.min(255, Math.round(at(x, y)))); const u = x - cx - t[0], v = y - cy - t[1], D = c * c + s * s, ax = (c * u + s * v) / D + cx, ay = (-s * u + c * v) / D + cy; B[y * w + x] = Math.max(0, Math.min(255, Math.round(30 + 0.8 * at(ax, ay)))); }
+    const PA = pyramid(A, w, h, 4), PB = pyramid(B, w, h, 4); let worst = 0;
+    for (const [x, y] of [[170, 180], [230, 210], [200, 160], [185, 235]]) { const ex = c * (x - cx) - s * (y - cy) + cx + t[0], ey = s * (x - cx) + c * (y - cy) + cy + t[1], q = klt(PA, PB, x, y, x + 5, y - 5, { M: [c, -s, s, c], top: 3 }); assert.ok(q && Math.hypot(q.x - ex, q.y - ey) < 0.6, `klt ${q?.x}, ${q?.y} ≠ ${ex}, ${ey}`); const M = new Mal(PA, x, y, { r: 10 }), p = [q.x, q.y, 1, 0, 0, 1], n = M.find(PB, p); assert.ok(n > 0.95, `gelijkenis ${n}`); worst = Math.max(worst, Math.hypot(p[0] - ex, p[1] - ey)); assert.ok(Math.abs(p[2] - c) < 0.04 && Math.abs(p[4] - s) < 0.04, `vervorming ${p.slice(2)}`); }
+    assert.ok(worst < 0.08, `${worst.toFixed(3)} pixel ernaast`);
+  });
+  await test('v95 standen: camera’s, brandpunt en punten uit gevolgde punten; 2 % verkeerde punten tellen niet mee', () => {
+    const N = 16, K = { f: 1700, cx: 539.5, cy: 959.5, k1: 0.01 }, pts = Array.from({ length: 500 }, () => { const r = 30 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(); return [r * Math.cos(a), r * Math.sin(a), 12 - r * r / 90 + 2 * rnd()]; }), cams = [];
+    for (let i = 0; i < N; i++) { const az = -1.2 + 1.4 * i / (N - 1), el = 1.0 + 0.1 * Math.sin(i), C = [200 * Math.cos(el) * Math.cos(az), 200 * Math.cos(el) * Math.sin(az), 200 * Math.sin(el)], z = C.map(v => -v / 200), x0 = [z[1], -z[0], 0], l = Math.hypot(...x0), x = x0.map(v => v / l), y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], R = [...x, ...y, ...z]; cams.push({ R, t: [0, 1, 2].map(k => -(R[k * 3] * C[0] + R[k * 3 + 1] * C[1] + R[k * 3 + 2] * C[2])) }); }
+    const see = (c, X) => { const { R, t } = c, a = R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + t[0], b = R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + t[1], z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + t[2], u = a / z, v = b / z, d = 1 + K.k1 * (u * u + v * v); return [K.cx + K.f * u * d, K.cy + K.f * v * d]; };
+    const F = new Film(); F.size = [1080, 1920]; F.keys = cams.map(() => ({ sharp: 1 })); F.tracks = pts.map(X => { const T = { f: [], u: [], v: [] }; cams.forEach((c, i) => { let [u, v] = see(c, X); u += 0.15 * (rnd() + rnd() - 1); v += 0.15 * (rnd() + rnd() - 1); if (rnd() < 0.02) u += 25; T.f.push(i); T.u.push(u); T.v.push(v); }); return T; });
+    const a = F.place({ f: 0.85 }); assert.equal(F.cams.filter(Boolean).length, N); assert.ok(a.med < 0.15, `fout ${a.med}`); assert.ok(Math.abs(F.K.f / K.f - 1) < 0.005, `brandpunt ${F.K.f.toFixed(1)} ≠ ${K.f}`);
+    const S = similar(F.cams.map(centre), cams.map(centre)), e = Math.max(...S.err); assert.ok(e < 0.4, `camera tot ${e.toFixed(3)} mm naast de echte plek`);
+  });
+  await test('v95 film met scanblad (nagebootst): elk beeld geplaatst, maat uit het blad, kaakvorm binnen 0,2 mm (mediaan)', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 40, ss: 1, blur: 0.6 }), { r, m } = run(S), B = new TriBVH(m.soup);
+    assert.ok(r.sheet && r.placed >= r.keys - 1, JSON.stringify(r)); assert.ok(m.metric && m.gaps < 0.05, `gaten ${m.gaps}`); const e = mids(S.model.tissue).map(p => B.closest(...p)); assert.ok(pct(e, 0.5) < 0.2 && pct(e, 0.9) < 0.8, `afwijking ${pct(e, 0.5).toFixed(3)} / ${pct(e, 0.9).toFixed(3)} mm`);
+  });
+  await test('v95 film zonder scanblad: de tafel valt weg, het model staat rechtop; de maat volgt uit één afstand', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 40, ss: 1, blur: 0.6, sheet: false }), { r, m, F } = run(S); assert.ok(!r.sheet && !m.metric && m.table, JSON.stringify({ ...r, table: m.table }));
+    const s = m.soup; let lo = Infinity, hi = -Infinity, flat = 0, n = s.length / 9; for (let i = 2; i < s.length; i += 3) { lo = Math.min(lo, s[i]); hi = Math.max(hi, s[i]); } for (let i = 0; i < s.length; i += 9) { if (Math.max(s[i + 2], s[i + 5], s[i + 8]) < lo + 1) flat++; } assert.ok(hi - lo > 12 && hi - lo < 40, `hoogte ${(hi - lo).toFixed(1)}`); assert.ok(flat < 0.12 * n, `onderste mm: ${(100 * flat / n).toFixed(0)} % (tafel?)`);
+    assert.ok(roiFrom({ blad: 56 })([0, 0, 5]) && !roiFrom({ blad: 56 })([0, 0, 0.2]) && roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 4]) && !roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 0.5]));
+  });
+  await test('v95 stilstaande film of een te glad model: een duidelijke melding en niets verzonnen', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 20, ss: 1 }), one = S.frame(3), F = new Film(); for (let i = 0; i < 20; i++) F.add(one, S.w, S.h, i / 10); assert.throws(() => F.solve({}), /^Error: Te weinig/);
+    const G = new FilmSim({ w: 540, h: 960, frames: 30, ss: 1, surf: 'glad', bump: 0, sheet: false }); let msg = null, m = null; try { m = run(G).m; } catch (e) { msg = e.message; } assert.ok(msg ? /^(Te weinig|Er is te weinig)/.test(msg) : m.soup.length / 9 < 60000, msg ?? `${m.soup.length / 9} driehoeken op een glad model`);
+  });
+});
 await finish(); process.exit(0);
