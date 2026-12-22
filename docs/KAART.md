@@ -6,32 +6,32 @@ Gemaakt met `node scripts/kaart.mjs`; niet met de hand bewerken. Zoek hier de pl
 
 De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 
-- **82–135** algemene hulpmiddelen: `toast`, `status`, `busy`, `tick`, `download`, `result`
-- **136–208** stappen: `buildSteps`, `chooseWorkFor`, `wrapLi`, `showStep`, `autoStep`, `updateDone`
-- **209–234** opdrachtbon / FDI: `buildToothMap`, `updateTeethMap`
-- **235–241** instellingen bewaren: `settings`, `applySettings`, `persist`
-- **242–274** scan: `setScan`, `reopenContours`, `updateScanInfo`
-- **275–589** vereenvoudigen (grote scans): `simplifyOptions`, `simplifyReport`, `reduceScan`, `ensureWorkableScan`, `autoSimplify`, `loadScanFile`, `snapshotAux`, `restoreAux`, `keepDesign`, `restoreDesign`, `transformScan`, `qaText`, `setCopySource`, `showCopyInfo`, `sourceKind`, `oppRim`, `sharedMidline`, `oppRimSetup`, `copySetupFromSource`, `setAntagonist`
-- **590–622** weergave: `viewDir`, `setGroupOpacity`, `applyLayers`
-- **623–647** modi en aanwijzen: `setMode`
-- **648–723** omtrek bewerken met vinger of muis: zie steps/contour-tools.js: `snapToScan`, `dropPlate`, `finishContourEdit`, `endPointer`, `handleTap`
-- **724–795** overlay en kleuren: `refreshOverlay`, `occlusalAxisCached`, `analysisChannel`, `refreshScanColors`, `refreshScanOutside`
-- **796–836** analyse: `updateAxisInfo`, `computeFrame`, `updateLandmarkInfo`, `updateMarkInfo`
-- **837–876** omtrek: `updateContourUI`, `contourError`, `contourAxis`, `closeContourFromAbove`, `surfaceFor`, `scanBase`
-- **877–1118** v72: losse onderdelen (steg): `partBlocks`, `partsLoadedText`, `partSuffix`, `partNote`, `wallNote`, `teethClearOfParts`, `rimOverCap`, `partClear`, `scanDepthAt`, `surroundParts`, `updatePartsUI`, `setPartMode`, `tissueMakers`, `siLater`, `cleanIntersections`, `waxNote`, `fitCheck`
-- **1119–1271** werkstukken: `conformTo`, `showPlate`, `syncPlateVisibility`, `clearPlates`, `plateSummary`, `plateLink`, `needFrame`, `buildLepel`, `buildBeet`
-- **1272–1608** tandopstelling: `clearTeeth`, `teethSnapshot`, `applyTeethSnapshot`, `pushTeethHistory`, `invalidateTeethDependents`, `syncConceptUI`, `ensureAnatomy`, `ruleSetup`, `rimFitTeeth`, `rimFitNow`, `rimMeasure`, `currentArchFn`, `bearingSurface`, `crownNeed`, `buriedSevens`, `roomForTeeth`, `buildTeeth`, `renderToothList`, `selectTooth`, `setPrimary`, `setGizmo`, `contactText`, `freshSoup`, `splitOverBar`, `withCervix`, `teethWorldSoups`
-- **1609–1876** prothesebasis: `plateSideDistance`, `runSteps`, `smoothCap`, `anatomicGingiva`, `trimRoots`, `engraveCode`, `buildBasis`
-- **1877–1964** controle: `runChecks`
-- **1965–2082** productie: `outputList`, `renderOutputs`, `stopPreview`, `downloadOutput`, `openPreview`, `shareOutputs`
-- **2083–2115** project opslaan / openen: `projectData`
-- **2116–2239** navigatie en sneltoetsen: `stepBy`, `noteAction`, `undoAny`, `stepUndo`, `syncUndoButtons`, `syncHeaderNav`, `syncWorkSteps`
-- **2240–2352** anatomie & weefsel: `scanCaster`, `ensureFrame`, `runAnatomy`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
-- **2353–2550** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
-- **2551–2635** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
-- **2636–2678** ⚡ alles automatisch: `autoAll`, `autoAllInner`
-- **2679–2792** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `tidyOptions`, `tidyLine`
-- **2793–2836** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
+- **88–141** algemene hulpmiddelen: `toast`, `status`, `busy`, `tick`, `download`, `result`
+- **142–215** stappen: `buildSteps`, `chooseWorkFor`, `wrapLi`, `showStep`, `autoStep`, `updateDone`
+- **216–241** opdrachtbon / FDI: `buildToothMap`, `updateTeethMap`
+- **242–248** instellingen bewaren: `settings`, `applySettings`, `persist`
+- **249–281** scan: `setScan`, `reopenContours`, `updateScanInfo`
+- **282–612** vereenvoudigen (grote scans): `simplifyOptions`, `simplifyReport`, `reduceScan`, `ensureWorkableScan`, `autoSimplify`, `loadScanFile`, `recognizeJaw`, `snapshotAux`, `restoreAux`, `keepDesign`, `restoreDesign`, `transformScan`, `qaText`, `setCopySource`, `showCopyInfo`, `sourceKind`, `oppRim`, `sharedMidline`, `oppRimSetup`, `copySetupFromSource`, `setAntagonist`
+- **613–645** weergave: `viewDir`, `setGroupOpacity`, `applyLayers`
+- **646–670** modi en aanwijzen: `setMode`
+- **671–746** omtrek bewerken met vinger of muis: zie steps/contour-tools.js: `snapToScan`, `dropPlate`, `finishContourEdit`, `endPointer`, `handleTap`
+- **747–818** overlay en kleuren: `refreshOverlay`, `occlusalAxisCached`, `analysisChannel`, `refreshScanColors`, `refreshScanOutside`
+- **819–859** analyse: `updateAxisInfo`, `computeFrame`, `updateLandmarkInfo`, `updateMarkInfo`
+- **860–899** omtrek: `updateContourUI`, `contourError`, `contourAxis`, `closeContourFromAbove`, `surfaceFor`, `scanBase`
+- **900–1141** v72: losse onderdelen (steg): `partBlocks`, `partsLoadedText`, `partSuffix`, `partNote`, `wallNote`, `teethClearOfParts`, `rimOverCap`, `partClear`, `scanDepthAt`, `surroundParts`, `updatePartsUI`, `setPartMode`, `tissueMakers`, `siLater`, `cleanIntersections`, `waxNote`, `fitCheck`
+- **1142–1294** werkstukken: `conformTo`, `showPlate`, `syncPlateVisibility`, `clearPlates`, `plateSummary`, `plateLink`, `needFrame`, `buildLepel`, `buildBeet`
+- **1295–1631** tandopstelling: `clearTeeth`, `teethSnapshot`, `applyTeethSnapshot`, `pushTeethHistory`, `invalidateTeethDependents`, `syncConceptUI`, `ensureAnatomy`, `ruleSetup`, `rimFitTeeth`, `rimFitNow`, `rimMeasure`, `currentArchFn`, `bearingSurface`, `crownNeed`, `buriedSevens`, `roomForTeeth`, `buildTeeth`, `renderToothList`, `selectTooth`, `setPrimary`, `setGizmo`, `contactText`, `freshSoup`, `splitOverBar`, `withCervix`, `teethWorldSoups`
+- **1632–1899** prothesebasis: `plateSideDistance`, `runSteps`, `smoothCap`, `anatomicGingiva`, `trimRoots`, `engraveCode`, `buildBasis`
+- **1900–1989** controle: `runChecks`
+- **1990–2107** productie: `outputList`, `renderOutputs`, `stopPreview`, `downloadOutput`, `openPreview`, `shareOutputs`
+- **2108–2151** project opslaan / openen: `projectData`, `openProjectData`, `autosaveSoon`
+- **2152–2275** navigatie en sneltoetsen: `stepBy`, `noteAction`, `undoAny`, `stepUndo`, `syncUndoButtons`, `syncHeaderNav`, `syncWorkSteps`
+- **2276–2388** anatomie & weefsel: `scanCaster`, `ensureFrame`, `runAnatomy`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
+- **2389–2586** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
+- **2587–2685** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
+- **2686–2730** ⚡ alles automatisch: `autoAll`, `autoAllInner`
+- **2731–2851** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `tidyOptions`, `tidyLine`
+- **2852–2895** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
 
 ## Modules van het ontwerpprogramma
 
@@ -40,12 +40,13 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/anatomy.js** (36 kB) Anatomische analyse van een tandeloze kaak. `ZONE`, `ZONE_LABEL`, `RULES`, `analyseArch`, `analyseJaw`, `trimCrestEnds`, `crestArch`, `toothOffsetRule`, `setupArch`, `fitDentition`, `FOLD_RULE_DEPTH`, `occlusalPlaneRule`, `staticsReport`, `DEFAULT_SULCUS` + 4
 - **js/arrange.js** (30 kB) Rij-logica voor de tandopstelling. `ArchRow`, `rowState`, `extents`, `moveAlong`, `alignToRow`, `frontRelation`, `packRow`, `gapBetween`, `groupOf`, `morph`, `rotateLocal`, `contactMasks`, `crownDistance`, `contactPack` + 3
 - **js/articulator.js** (5 kB) Virtuele half-instelbare articulator (Bonwill-driehoek, Balkwill-hoek). `ARTICULATOR_DEFAULTS`, `articulatorPoints`, `rigidFrom3`, `mandiblePose`, `excursionPoses`
+- **js/autosave.js** (1 kB) v92: het laatste werkstuk vanzelf bewaren op dit apparaat (IndexedDB), zodat een herladen of weggegooid tabblad op de telefoon geen werk kost. `putAutosave`, `autosaveInfo`, `getAutosave`, `clearAutosave`
 - **js/biterim.js** (43 kB) v82: opstellen op een beetwal. `curveOf`, `surfacePoints`, `analyseRim`, `rimMidline`, `rimPlan`, `rimToothFit`, `rimSummary`, `splitJaws`, `analyseOppRim`, `rimDentitionFit`, `rimSymmetryAxis`
 - **js/border.js** (24 kB) v72: scanrand strak maken, zoals een technicus een model bijwerkt. `removeFringes`, `fillNotches`, `nearNormals`, `fillInnerHoles`, `tidyBorder`
 - **js/bvh.js** (11 kB) Statische BVH (bounding volume hierarchy) over de driehoeken van een soup, voor 'dichtstbijzijnd punt'-vragen. `pointTriangle2`, `TriBVH`, `bvhFor`
 - **js/capsmooth.js** (6 kB) v75: kap over de steg als glad, afgerond lichaam, zoals een technicus hem in was zou boetseren. `smoothCapSteps`, `largestPart`
 - **js/channel.js** (11 kB) v88: kanaal voor een steg (of een ander smal, steil uitgespaard deel) in de weefselzijde van een product. `flattenChannels`
-- **js/construct.js** (17 kB) Parametrische constructies langs de tandboog. `biteRim`, `capUnderRim`, `gingivaBand`, `box`, `cylinder`, `trayHandle`, `HANDLE_DEFAULT`, `handlePath`, `handleGeometry`, `perforations`, `tissueStops`
+- **js/construct.js** (19 kB) Parametrische constructies langs de tandboog. `biteRim`, `capUnderRim`, `gingivaBand`, `box`, `cylinder`, `trayHandle`, `HANDLE_DEFAULT`, `handlePath`, `handleGeometry`, `perforations`, `stopPoints`, `tissueStops`
 - **js/contacts.js** (5 kB) Occlusale contacten tussen objecten (elementen onderling of element ↔ antagonistscan), in wereldcoördinaten, dus ook terwijl de articulator de onderkaak beweegt. `CONTACT_SCALE`, `contactColor`, `signedDistance`, `contactsFor`, `clearContacts`, `contactSummary`
 - **js/contour-edit.js** (9 kB) Rekenkern voor het bewerken van een plaatomtrek. `pathLength`, `pointAt`, `resample`, `smooth`, `densify`, `nearestOnPath`, `spliceClosed`, `extendOpen`, `dragPoints`, `arcWeights`, `cleanStroke`, `isLoop`
 - **js/contour.js** (17 kB) Plaatomtrek: punten op de scan, sluiten, zichtbaar oppervlak selecteren en exact uitsnijden. `validContour`, `editableOutline`, `roundTips`, `untangle`, `splitContour`, `cropSurface`, `ContourSet`
@@ -61,15 +62,17 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/gingiva.js** (25 kB) v74: anatomisch tandvlees voor een prothese, gemodelleerd zoals in was en als één gesloten lichaam berekend. `GINGIVA_TYPES`, `signedDistanceTo`, `signedDistanceToSheet`, `footprintFields`, `footprintDistance`, `gingivaSteps`
 - **js/grind.js** (7 kB) Inslijpen: automatisch (penetraties met de antagonist wegnemen, centrisch en in de bewegingsbanen) en handmatig met een slijpkop (vinger of muis). `finishGeometry`, `grindStep`, `brush`, `geometrySnapshot`, `restoreGeometry`
 - **js/handoff.js** (1 kB) Bestand doorgeven tussen pagina's (orderoverzicht → CAD) via IndexedDB; werkt ook voor grote STL's. `putHandoff`, `takeHandoff`
-- **js/i18n-data.js** (200 kB) v71: woordenboek Nederlands → [English, Deutsch]
+- **js/i18n-data.js** (224 kB) v71: woordenboek Nederlands → [English, Deutsch]
 - **js/i18n.js** (14 kB) v71: taalkeuze Nederlands / English / Deutsch. `LANGS`, `getLang`, `locale`, `tr`, `t`, `setLang`
 - **js/intaglio.js** (6 kB) Weefselzijde (binnenkant) uit een afgewerkt, gesloten product halen. `extractIntaglio`
 - **js/isofield.js** (11 kB) v74: iso-oppervlak van een willekeurig veld (surface nets op een verspreid raster), zoals isosheet.js, maar met een functie in plaats van 'afstand tot de scan'. `isoField`, `isoFieldSync`, `taubin`
 - **js/isosheet.js** (14 kB) Buitenkant van een plaat als iso-oppervlak (v69). `isoSurface`, `loftLoops`
+- **js/jawguess.js** (4 kB) v92: boven- of onderkaak herkennen aan de vorm van de scan, zodat je dat niet zelf hoeft in te stellen. `guessJaw`, `jawFromName`
 - **js/label.js** (22 kB) v87: projectcode in de polijstzijde van de prothese graveren (identificatie van de prothese). `GLYPHS`, `labelFor`, `splitTwo`, `layoutText`, `strokeWidth`, `strokeLoops`, `loopArea`, `groupLoops`, `stampSoup`, `labelConfigs`, `findLabelSite`, `labelStamp`
 - **js/library.js** (18 kB) Externe tandenbibliotheken (exocad-indeling). `classifyPath`, `parseToothBow`, `readLibraryZip`, `readLibraryFiles`, `setMeta`, `saveSets`, `listSets`, `loadSet`, `deleteSet`, `registerSet`, `prepareCrown`, `cutBelow`, `crownFor`, `hasTooth` + 3
-- **js/mesh.js** (33 kB) Geïndexeerde mesh-algoritmes: lassen, randen, kwaliteit, reparatie, gaten dichten. `weld`, `toSoup`, `faceNormal`, `EdgeTable`, `edgeTable`, `edgeMap`, `boundaryLoops`, `rimDistances`, `loopLength`, `components`, `largestComponent`, `dropTissueIslands`, `quality`, `clean` + 13
+- **js/mesh.js** (36 kB) Geïndexeerde mesh-algoritmes: lassen, randen, kwaliteit, reparatie, gaten dichten. `weld`, `toSoup`, `faceNormal`, `EdgeTable`, `edgeTable`, `edgeMap`, `boundaryLoops`, `rimDistances`, `loopLength`, `components`, `largestComponent`, `dropTissueIslands`, `looseParts`, `quality` + 15
 - **js/meshcheck.js** (10 kB) Zelfdoorsnijding zoeken (v69): driehoeken van één gesloten mesh die elkaar snijden. `selfIntersections`, `repairSelfIntersections`
+- **js/meshread.js** (6 kB) v92: scans openen in de formaten die scanners en scan-apps uitvoeren. `parsePLY`, `parseOBJ`, `fixUnits`, `MESH_TYPES`, `readMesh`
 - **js/off.js** (3 kB) OFF-meshes lezen: ASCII "OFF" en "OFF BINARY". `parseOFF`
 - **js/offset.js** (8 kB) Hulpfuncties voor de robuuste offset (v69). `adjacency`, `smoothVectors`, `reference`, `gaussLoop`, `loopArc`, `vertexNormalsInto`, `signedDistance`, `heightToLevel`
 - **js/orders-ui.js** (18 kB) Orderoverzicht: inlezen, tonen, printsimulatie en overdracht naar het CAD-programma
@@ -88,7 +91,7 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/trim.js** (26 kB) Exact uitsnijden van een scan langs een omtreklijn, geprojecteerd langs de insteekas (occlusale as). `axisBasis`, `outlinePolygon`, `PolygonField`, `scanTopology`, `trimByOutline`, `trimByEdge`, `resampleLoop`, `pushOutline`
 - **js/unzip.js** (4 kB) Minimale ZIP-lezer (stored + deflate) via de ingebouwde DecompressionStream, met ZIP64 en WinZip-AES (methode 99). `zipSource`, `listZip`, `readZipEntry`
 - **js/version.js** (0 kB) Eén plek voor het versienummer. `VERSION`
-- **js/viewer.js** (25 kB) 3D-werkruimte op basis van Three.js, met BVH-versnelde selectie en een face-ID-buffer voor zichtbaarheid. `COLORS`, `Viewer`, `pointInPolygon`, `makePolyline`, `makeDots`, `makeFatLine`, `makeRoundDots`, `makeMesh`
+- **js/viewer.js** (26 kB) 3D-werkruimte op basis van Three.js, met BVH-versnelde selectie en een face-ID-buffer voor zichtbaarheid. `COLORS`, `Viewer`, `pointInPolygon`, `makePolyline`, `makeDots`, `makeFatLine`, `makeRoundDots`, `makeMesh`
 - **js/wax.js** (9 kB) Waslaag: ondersnijdingen opvullen langs de insteekas (uitblokken) als bewerkbare laag boven de scan. `WaxLayer`
 - **js/zip.js** (2 kB) Minimale ZIP-schrijver (opslaan zonder compressie), zodat meerdere STL's in één download passen. `crc32`, `makeZip`
 
@@ -97,17 +100,35 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/steps/contour-tools.js** (19 kB) Stappen Lepel / Beetplaat / Basis — de plaatomtrek bewerken met vinger of muis (interface). `initContourTools`
 - **js/steps/handle-tools.js** (8 kB) v72: handvat vormen met de vinger of de muis, direct in het 3D-beeld (stap Lepel en Beetplaat). `initHandleTools`
 - **js/steps/scan-tools.js** (10 kB) Stap "Scan & mesh" — interactieve scanbewerking (interface). `initScanTools`
+- **js/ui/eenvoudig.js** (24 kB) v92: eenvoudige bediening. Eén vraag per scherm. `initSimple`
+- **js/ui/panelen.js** (2 kB) v92: overzicht in de volledige bediening. `initPanels`
+
+## Scanprogramma
+
+- **js/scan/blad.js** (6 kB) v92: het scanblad van de lijnscan. `CODES`, `DISC`, `WALL`, `MARKERS`, `BY_ID`, `inkAt`, `sheetPDF`
+- **js/scan/camera.js** (8 kB) v92: camerameetkunde voor de lijnscan. `rodrigues`, `mul`, `apply`, `unapply`, `project`, `ray`, `solve`, `homography`, `planarPose`, `refinePose`, `calibrate`
+- **js/scan/laser.js** (10 kB) v92: de laserlijn in beeld vinden en omrekenen naar punten in 3D. `laserPeaks`, `keepChains`, `triangulate`
+- **js/scan/merk.js** (10 kB) v92: merktekens van het scanblad vinden in een beeld. `findMarkers`
+- **js/scan/meting.js** (12 kB) v92: het verloop van een lijnscan, los van de pagina. `MAX_SPEED`, `Scan`, `finish`, `gaps`, `largest`
+- **js/scan/scherm.js** (20 kB) v92: scannen met de telefoon (bediening)
+- **js/scan/vlak.js** (12 kB) v92: van losse gemeten punten naar een scanoppervlak. `Cloud`, `orient`, `surface`
+- **js/scan/werker.js** (1 kB) v92: de lijnscan rekent in een eigen thread, zodat het camerabeeld vloeiend blijft lopen
 
 ## Tests en hulpmiddelen
 
 - **tests/blade.mjs** (7 kB) Testhulp (v89): een dun flapje van een product in een open oppervlak zetten, zoals dat bij het halen van de weefselzijde meekomt (intaglio.js neemt dan beide kanten mee). `insertBlade`, `gridSheet`
-- **tests/run.mjs** (181 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
+- **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `LijnSim`
+- **tests/run.mjs** (194 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
 - **tests/setup.mjs** (1 kB) v92: de tests gebruiken three uit vendor/
 - **tests/verdeel.mjs** (4 kB) v92: tests verdelen over de rekenkernen. `isChild`, `claim`, `report`, `finish`, `runParallel`
+- **tests/browser/bediening.mjs** (10 kB) v92: de eenvoudige bediening doorlopen zoals iemand met een telefoon of pc dat doet
 - **tests/browser/e2e.mjs** (16 kB) v73: end-to-end in Chrome (Playwright)
 - **tests/browser/make-cases.mjs** (9 kB) v73: synthetische testscans: demo-onderkaak en -bovenkaak met een gefreesde steg op implantaten, ook met een scan die vlak naast de steg ophoudt, een inham onder de steg, of een scan die onder én naast de steg ontbreekt
+- **tests/browser/scanfilm.mjs** (3 kB) v92: een nagebootste scanfilm (één ronde, 3° per beeld, telefoon rechtop) als camerabeeld voor Chrome. `scanFilm`
+- **tests/browser/scanner.mjs** (6 kB) v92: het scanprogramma van begin tot eind in Chrome, met een nagebootste camera (draaischijf, wandkaart, gipsmodel, lijnlaser)
+- **tests/browser/venster.mjs** (4 kB) v92: een pagina van het programma openen in Chrome, rechtstreeks van schijf (geen webserver), als telefoon of als pc. `here`, `openPage`, `runParts`
 - **scripts/controle.mjs** (4 kB) v92: alles nalopen vóór oplevering, in één opdracht
 - **scripts/i18n-build.mjs** (2 kB) Gebruik: node scripts/i18n-build.mjs Leest de vertalingen in i18n/*.txt (regel
 - **scripts/kaart.mjs** (3 kB) v92: schrijft docs/KAART.md: wat staat waar in de code (per module de eerste regel en de functies die hij aanbiedt, voor js/main.js ook elk onderdeel met regelnummers). `map`
-- **scripts/stamp.mjs** (2 kB) Gebruik: node scripts/stamp.mjs Schrijft in index.html en orders.html een import-map waarin elke module een ?v=<versie> krijgt. `importMap`
+- **scripts/stamp.mjs** (2 kB) Gebruik: node scripts/stamp.mjs Schrijft in index.html, orders.html en scanner.html een import-map waarin elke module een ?v=<versie> krijgt. `importMap`
 - **scripts/versie.mjs** (1 kB) v92: nieuwe versie klaarzetten in één opdracht

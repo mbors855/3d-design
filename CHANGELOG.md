@@ -2,6 +2,10 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 92: 
+
+- 
+
 ## Nieuw in 91: lipbandjes blijven in de scan, de rand spaart ze uit — en geen snijdende driehoeken meer te herstellen
 
 - **Wat er mis was.** *Scan voorbereiden* (ook ⚡) snijdt de scan bij langs de voorgestelde omtrek + marge. Die omtrek had bij elk frenulum (lipbandje) al de V-uitsparing voor het werkstuk. Na het bijsnijden was dat een inham in de scanrand, en *Rand strak* maakte die inham dicht met een ontworpen vulling, recht over het frenulum heen (tot 4 mm onder het echte frenulum). Daarna zag de analyse het frenulum niet meer (of veel lager), kreeg de rand geen uitsparing en lag het werkstuk over het lipbandje: op de testkaken tot 3,0 mm in het echte frenulum (gemeten tegen de scan vóór het voorbereiden). De vulling sneed bovendien zichzelf (1–4 paren in de scan), en na het samenvoegen moest de monoblock 26–67 snijdende driehoekparen herstellen (lap tot 0,92 mm van het ontwerp).
