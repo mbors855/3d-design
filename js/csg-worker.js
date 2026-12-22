@@ -36,6 +36,9 @@ self.onmessage = async e => {
     } else if (op === 'repairSI') { // v82: een handvol snijdende driehoeken herstellen (meshcheck.repairSelfIntersections)
       const M = await import(`./meshcheck.js${v ? '?v=' + v : ''}`), r = M.repairSelfIntersections(m.soups[0], m.opts || {});
       report.repairSI = { before: r.before, after: r.after, removed: r.removed, changed: r.changed, maxDev: r.maxDev ?? 0 }; result = r.soup;
+    } else if (op === 'fins') { // v89: dunne vinnen uit een weefselzijde (fins.js; 300.000 facetten ± 1–2 s)
+      const F = await import(`./fins.js${v ? '?v=' + v : ''}`), r = F.removeFins(m.soups[0], m.opts || {});
+      report.fins = { ...r.report, designedFrom: r.designedFrom }; result = r.soup;
     } else if (op === 'unionSubtractClip') result = await C.unionSubtractClip(m.soups, m.cutters, makers, report);
     else if (op === 'unionSubtractClipHealed') result = await C.healedResult(await C.unionSubtractClip(m.soups, m.cutters, makers, report), report, m.healMax);
     else if (op === 'unionSubtract') result = await C.unionSubtract(m.soups, m.cutters, report);

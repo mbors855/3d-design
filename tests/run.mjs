@@ -1882,4 +1882,81 @@ await test('v88 kanaal voor een steg in een weefselzijde: plat voor de analyse (
   const ridge = sheet((x, y) => y > 10 ? 3 * Math.exp(-((r(x, y) - 20) ** 2) / (2 * 1.5 ** 2)) : 0), r2 = flattenChannels(ridge, { axis: [0, 0, 1] });
   assert.equal(r2.area, 0); assert.equal(r2.soup, ridge);
 });
+// v89: dunne vinnen (flapjes van het product, beide kanten meegenomen) uit een weefselzijde
+const V89 = async () => {
+  const { removeFins, findFins } = await import(J + 'fins.js');
+  const { insertBlade, gridSheet } = await import('./blade.mjs');
+  const { toSoup } = await import(J + 'mesh.js'), { TriBVH } = await import(J + 'bvh.js'), { selfIntersections } = await import(J + 'meshcheck.js');
+  const base = toSoup(gridSheet({ size: 12, step: 0.5, h: (x, y) => 0.02 * (x - 6) ** 2 }));
+  const deviation = (soup, ref) => { // grootste afstand tot ref: hoekpunten, ribmiddens en zwaartepunten
+    const T = new TriBVH(ref); let mx = 0;
+    for (let i = 0; i < soup.length; i += 9) for (const [a, b, c] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
+      const d = T.closest(a * soup[i] + b * soup[i + 3] + c * soup[i + 6], a * soup[i + 1] + b * soup[i + 4] + c * soup[i + 7], a * soup[i + 2] + b * soup[i + 5] + c * soup[i + 8], 5);
+      if (d > mx) mx = d; }
+    return mx; };
+  const withFin = (o, src = base) => toSoup(insertBlade(weld(src, 1e-5), o));
+  return { removeFins, findFins, base, deviation, withFin, selfIntersections, anatomicJaw, gridSheet, toSoup };
+};
+await test('v89 vinnen: rechte vin (0,2–0,4 mm) en omgeslagen of aangedrukt flapje weg, gat dichtgeritst, terug op het oppervlak', async () => {
+  const { removeFins, findFins, base, deviation, withFin, selfIntersections } = await V89();
+  for (const [o, name] of [
+    [{ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.3 }, 'rechte vin 0,3 mm'],
+    [{ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.2 }, 'rechte vin 0,2 mm'],
+    [{ axis: 'y', at: 6, from: 2, to: 10, depth: 1.0, t: 0.4 }, 'rechte vin 0,4 mm'],
+    [{ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: 0.1 }, 'omgeslagen flapje'],
+    [{ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: -0.05 }, 'aangedrukt flapje'],
+  ]) {
+    const s = withFin(o), r = removeFins(s), m = weld(r.soup, 1e-6), q = quality(m);
+    assert.deepEqual([r.report.fins, r.report.filled, r.report.open], [1, 1, 0], name);
+    assert.deepEqual([q.holes, q.nonManifold, q.flipped, q.components], [1, 0, 0, 1], name + ': één rand, manifold, één deel');
+    assert.equal(selfIntersections(m).pairs, 0, name + ': snijdende paren');
+    assert.equal(findFins(r.soup).reduce((a, b) => a + b, 0), 0, name + ': daarna niets meer gevonden');
+    const d = deviation(r.soup, base); assert.ok(d < 0.02, `${name}: ${d.toFixed(3)} mm van het oppervlak zonder vin`);
+    assert.ok(r.designedFrom > 0 && r.designedFrom < r.soup.length / 9, name + ': vulling achteraan, als aangevuld');
+  }
+  // het aangedrukte flapje snijdt het oppervlak: vooraf snijdende paren
+  assert.ok(selfIntersections(weld(withFin({ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: -0.05 }), 1e-6)).pairs > 10);
+});
+await test('v89 vinnen: een kaak, een dikke vin (0,6 mm) en een kanaal voor een steg blijven precies gelijk', async () => {
+  const { removeFins, findFins, base, withFin, gridSheet, toSoup } = await V89();
+  for (const jaw of ['upper', 'lower']) {
+    const s = anatomicJaw({ jaw }).soup, r = removeFins(s, { designedFrom: 123 });
+    assert.equal(findFins(s).reduce((a, b) => a + b, 0), 0, jaw); assert.equal(r.soup, s, jaw + ': zelfde scan'); assert.equal(r.designedFrom, 123);
+  }
+  const thick = withFin({ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.6 }), r = removeFins(thick);
+  assert.equal(r.report.fins, 0, 'vin van 0,6 mm (geen flapje meer)'); assert.equal(r.soup, thick);
+  // kanaal van 5 mm breed met loodrechte wanden van 6 mm (zoals voor een steg, v88): wanden ver uit elkaar
+  const chan = toSoup(gridSheet({ size: 20, step: 0.25, h: (x, y) => Math.abs(y - 10) < 2.5 ? 6 : 0 }));
+  assert.equal(findFins(chan).reduce((a, b) => a + b, 0), 0, 'kanaal');
+});
+await test('v89 vinnen: aangevuld deel blijft achteraan, vin dwars op de scanrand: inham dicht, één rand zonder vlinders', async () => {
+  const { removeFins, base, withFin, deviation } = await V89();
+  // aangevuld (paars): de laatste 200 facetten van de scan, ver van de vin
+  const s = withFin({ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.3 }), nf = s.length / 9;
+  const order = new Uint32Array(nf).map((_, i) => i); // scan zó dat facetten met y > 11 achteraan staan (aangevuld)
+  const yc = i => (s[i * 9 + 1] + s[i * 9 + 4] + s[i * 9 + 7]) / 3, sorted = Array.from(order).sort((a, b) => (yc(a) > 11) - (yc(b) > 11) || a - b);
+  const s2 = new Float32Array(s.length); sorted.forEach((f, i) => s2.set(s.subarray(f * 9, f * 9 + 9), i * 9));
+  const df = sorted.findIndex(f => yc(f) > 11), r = removeFins(s2, { designedFrom: df });
+  const n2 = r.soup.length / 9, yc2 = i => (r.soup[i * 9 + 1] + r.soup[i * 9 + 4] + r.soup[i * 9 + 7]) / 3;
+  for (let i = 0; i < r.designedFrom; i++) assert.ok(yc2(i) <= 11, 'gescand vóór designedFrom');
+  for (let i = r.designedFrom; i < r.designedFrom + (nf - df); i++) assert.ok(yc2(i) > 11, 'aangevuld blijft aangevuld');
+  // vin vanaf de rand van de scan naar binnen: na het weghalen een smalle inham, die dicht gaat (rand weer als eerst)
+  const e = withFin({ axis: 'y', at: 6, from: 0, to: 6, depth: 1.2, t: 0.3 }), re = removeFins(e), m = weld(re.soup, 1e-6), bl = boundaryLoops(m);
+  assert.deepEqual([re.report.fins, re.report.filled, re.report.open], [1, 1, 0]);
+  assert.equal(bl.loops.length, 1); assert.equal(bl.branching, false, 'geen vlinder in de rand');
+  const d = deviation(re.soup, base); assert.ok(d < 0.02, `${d.toFixed(3)} mm`);
+});
+await test('v89 vinnen: de vulling volgt de kromming van de kaak (plooi, buccaal, aan de rand) tot op 0,05 mm', async () => {
+  const { removeFins, deviation, withFin } = await V89();
+  const jaw = anatomicJaw({ jaw: 'upper', frena: false }).soup; // zonder frenula: daaronder is het echte oppervlak onbekend
+  for (const [o, name] of [
+    [{ axis: 'x', at: 38, from: -6, to: 6, depth: 1.5, t: 0.3 }, 'labiaal, front'],
+    [{ axis: 'y', at: -16, from: 21, to: 27, depth: 1.2, t: 0.2 }, 'buccaal'],
+    [{ axis: 'x', at: 36, from: 8, to: 14, shape: 'flap', width: 1.5, t: 0.4, c: 0.08 }, 'omgeslagen flapje in de plooi'],
+    [{ axis: 'y', at: 17, from: 30, to: 40, depth: 1.2, t: 0.3 }, 'dwars over de plooi tot de scanrand'],
+  ]) {
+    const r = removeFins(withFin(o, jaw)), fill = r.soup.subarray(r.designedFrom * 9);
+    const d = deviation(fill, jaw); assert.ok(d < 0.05, `${name}: vulling tot ${d.toFixed(3)} mm van de kaak`);
+  }
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

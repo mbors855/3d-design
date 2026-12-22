@@ -1516,4 +1516,12 @@ export default {
   "Boven het kanaal voor de steg komt de basis om de steg tegen de kroon bij {0}: één geheel met de kroon, zoals over een steg": ["Above the channel for the bar, the base around the bar meets the crown at {0}: one piece with the crown, as over a bar", "Über dem Kanal für den Steg trifft die Basis um den Steg die Krone bei {0}: ein Stück mit der Krone, wie über einem Steg"],
   "boven het kanaal voor de steg kroon korter bij {0}: de sockets moeten over de steg": ["above the channel for the bar crown shorter at {0}: the sockets must go over the bar", "über dem Kanal für den Steg Krone kürzer bei {0}: die Sockets müssen über den Steg"],
   "Boven het kanaal voor de steg kroon korter bij {0}: de sockets moeten over de steg (bodem {1} mm)": ["Above the channel for the bar crown shorter at {0}: the sockets must go over the bar (floor {1} mm)", "Über dem Kanal für den Steg Krone kürzer bei {0}: die Sockets müssen über den Steg (Boden {1} mm)"],
+  "Dunne vinnen zoeken…": ["Looking for thin fins…", "Dünne Fahnen werden gesucht…"],
+  "Dunne vinnen": ["Thin fins", "Dünne Fahnen"],
+  ": geen gevonden": [": none found", ": keine gefunden"],
+  ": {0} vin van het product weggehaald ({1} facetten)": [": {0} fin of the product removed ({1} faces)", ": {0} Fahne des Produkts entfernt ({1} Facetten)"],
+  ": {0} vinnen van het product weggehaald ({1} facetten)": [": {0} fins of the product removed ({1} faces)", ": {0} Fahnen des Produkts entfernt ({1} Facetten)"],
+  "{0} gat dichtgeritst (paars = ontworpen, niet gescand)": ["{0} hole zipped closed (purple = designed, not scanned)", "{0} Loch geschlossen (violett = konstruiert, nicht gescannt)"],
+  "{0} gaten dichtgeritst (paars = ontworpen, niet gescand)": ["{0} holes zipped closed (purple = designed, not scanned)", "{0} Löcher geschlossen (violett = konstruiert, nicht gescannt)"],
+  "{0} aan de scanrand open gelaten": ["{0} left open at the scan edge", "{0} am Scanrand offen gelassen"],
 };

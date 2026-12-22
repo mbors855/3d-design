@@ -9,7 +9,8 @@ const J = path.resolve(here, '../../js') + '/';
 const { anatomicJaw } = await import(J + 'demo.js');
 const { loadManifold, fromManifold } = await import(J + 'csg.js');
 const { writeSTL } = await import(J + 'stl.js');
-const { quality, weld } = await import(J + 'mesh.js');
+const { quality, weld, toSoup } = await import(J + 'mesh.js');
+const { insertBlade } = await import(path.resolve(here, '../blade.mjs'));
 const w = await loadManifold();
 
 // gefreesde steg langs de kamlijn: profiel (b = buccaal, z) geveegd langs y = y0 - k x², met abutments (cilinders)
@@ -75,4 +76,24 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const rL = toWorld(rim({ y0: lo.truth.archY.y0, k: lo.truth.archY.k, x0: -24, x1: 24, top: (x, y) => H - plane(-x, y), front: 2 }));
   for (const [n, s] of [['BK-wal', rU], ['OK-wal', rL]]) { const q = quality(weld(s, 1e-5)); console.log(n, 'gesloten', q.watertight, 'delen', q.components); }
   save('w_bk', up.soup); save('w_ok', toWorld(lo.soup)); save('w_wallen', cat(rU, rL));
+}
+// F (v89): weefselzijde van een product met dunne vinnen: flapjes van 0,2–0,4 mm dik (beide kanten meegenomen), zoals
+// bij de echte gescande beetplaat (V_binnenkant_wal, labiaal van de voorkam). Demo-bovenkaak als weefselzijde met twee
+// rechte vinnen (labiaal in het front, buccaal rechts), twee omgeslagen flapjes langs het oppervlak (labiaal links met
+// een spleet van 0,08 mm; labiaal rechts aangedrukt: de lagen snijden het oppervlak, zoals een scanner dat maakt) en
+// een vin dwars over de plooi (wordt bij het bijsnijden een vin aan de rand). Plus dezelfde weefselzijde zonder
+// vinnen: die moet precies hetzelfde blijven als zonder v89.
+{
+  const { soup } = anatomicJaw({ jaw: 'upper' });
+  let m = weld(soup, 1e-5);
+  for (const o of [
+    { axis: 'x', at: 38, from: -6, to: 6, depth: 1.5, t: 0.3 },                       // labiaal, front (12 mm)
+    { axis: 'y', at: -16, from: 21, to: 27, depth: 1.2, t: 0.2 },                     // buccaal rechts
+    { axis: 'x', at: 36, from: 8, to: 14, shape: 'flap', width: 1.5, t: 0.4, c: 0.08 },  // omgeslagen, labiaal links
+    { axis: 'x', at: 37, from: -14, to: -8, shape: 'flap', width: 1.2, t: 0.3, c: -0.04 }, // aangedrukt, labiaal rechts
+    { axis: 'y', at: 17, from: 30, to: 40, depth: 1.2, t: 0.3 },                      // dwars over de plooi links
+  ]) m = insertBlade(m, o);
+  const q = quality(m); console.log('vinnen: niet-manifold', q.nonManifold, 'omgedraaid', q.flipped, 'delen', q.components, 'randen', q.holes);
+  save('bk_vinnen_weefselzijde', toSoup(m));
+  save('bk_glad_weefselzijde', soup);
 }

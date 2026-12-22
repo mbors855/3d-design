@@ -165,5 +165,23 @@
   "copyFile": "out/cases/w_wallen.stl",
   "jaw": "onder",
   "work": "prothese"
+ },
+ {
+  "name": "F_prothese_vinnen",
+  "file": "out/cases/bk_vinnen_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "F_beet_vinnen",
+  "file": "out/cases/bk_vinnen_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "beetplaat"
+ },
+ {
+  "name": "F_prothese_glad",
+  "file": "out/cases/bk_glad_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "prothese"
  }
 ]

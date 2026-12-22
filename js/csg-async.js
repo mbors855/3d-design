@@ -103,5 +103,15 @@ export async function repairSelfIntersectionsAsync(soup, opts = {}) {
   try { const out = await p; const r = report.repairSI; return { soup: r.changed ? out : soup, ...r }; }
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
+/** v89: dunne vinnen uit een weefselzijde (fins.js) in de worker: { soup, designedFrom, report } zoals removeFins. */
+export async function removeFinsAsync(soup, opts = {}) {
+  const report = {}, fallback = async () => (await import('./fins.js')).removeFins(soup, opts);
+  const p = run('fins', { soups: [soup], extra: { opts } }, report);
+  if (!p) return fallback();
+  try {
+    const out = await p, { designedFrom, ...rep } = report.fins;
+    return rep.fins ? { soup: out, designedFrom, report: rep } : { soup, designedFrom: opts.designedFrom ?? null, report: rep };
+  } catch (err) { if (err?.workerCrash) return fallback(); throw err; }
+}
 /** Voor tests: de worker uitzetten (alles in de pagina). */
 export function disableCsgWorker() { dead = true; }

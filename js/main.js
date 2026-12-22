@@ -19,7 +19,7 @@ import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
 import { labelFor, findLabelSite, labelStamp } from './label.js';
 import { flattenChannels } from './channel.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
-import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync } from './csg-async.js';
+import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync, removeFinsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
 import { makeZip } from './zip.js';
 import { takeHandoff } from './handoff.js';
@@ -747,7 +747,7 @@ function occlusalAxisCached() { if (!axisCache || axisCache.soup !== S.scan) axi
 // smalle steile tanden bij een partiële).
 const ANA_SCAN = new WeakMap();
 function analysisChannel() {
-  if (!S.scan || !/weefselzijde/i.test(S.scanName ?? '')) return null;
+  if (!S.scan || !isTissueSide()) return null;
   let r = ANA_SCAN.get(S.scan);
   if (!r) { r = flattenChannels(S.scan, { axis: S.axis ?? occlusalAxisCached().axis }); ANA_SCAN.set(S.scan, r); }
   return r;
@@ -2713,6 +2713,16 @@ async function prepareScan({ forKind = null } = {}) {
       lines.push(`<b>Aanvullen</b>: plooi op ${Math.round(st.edge / st.profiles * 100)}% van de boog niet gescand → rand ${fmt(num('prepExtend'))} mm vloeiend verlengd (paars = ontworpen, niet gescand) · verwachte plooidiepte ${fmt(proposeOutline(a.cast, a.an, 'basis').sulcus.buccal.depth)} mm`);
     } else lines.push('<b>Aanvullen</b>: niet nodig, de plooi is gescand');
   }
+  // v89: weefselzijde van een product: dunne vinnen (beide kanten van een flapje van het product, rug aan rug) eruit en
+  // het gat dichtgeritst (fins.js). Pas hier: bijsnijden, aanvullen en de referentiepunten blijven zoals zonder (eerder
+  // weghalen verschoof bij de kopieprothese de referentiepunten 5 mm naar achter). Een gewone kaakscan niet: daar zijn
+  // twee lagen dicht tegenover elkaar echt (tanden met een contactpunt).
+  if (isTissueSide()) {
+    await tick('Dunne vinnen zoeken…');
+    const f = await removeFinsAsync(S.scan, { designedFrom: S.designedFrom ?? null }); // in de worker
+    if (f.report.fins) setScan(f.soup, name, { reset: false, designedFrom: f.designedFrom, keepWax: true });
+    lines.push(finLine(f.report));
+  }
   await tick('Controle…');
   const after = analyzeScan(S.scan, { spikes: false });
   lines.push(`<b>Resultaat</b>: ${int(after.faces)} facetten · ${after.components} deel · ${after.holes} rand · ${after.nonManifold} niet-manifold · ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} s · scanpunten niet verschoven${S.wax?.soup === S.scan && S.wax.stats().points ? ' · was behouden' : ''}`);
@@ -2720,6 +2730,14 @@ async function prepareScan({ forKind = null } = {}) {
   refreshScanColors(); refreshOverlay(); updateDone();
   restoreDesign(S.pendingKeep); S.pendingKeep = null;
   return after;
+}
+// v89: is de scan de weefselzijde van een product (zelf gehaald in Scan & mesh, of een bestand met die naam)?
+function isTissueSide() { return /weefselzijde/i.test(S.scanName ?? ''); }
+function finLine(rep) {
+  if (!rep.fins) return '<b>Dunne vinnen</b>: geen gevonden';
+  const holes = rep.filled ? ` · ${rep.filled} ${rep.filled === 1 ? 'gat' : 'gaten'} dichtgeritst (paars = ontworpen, niet gescand)` : '';
+  const open = rep.open ? ` · ${rep.open} aan de scanrand open gelaten` : '';
+  return `<b>Dunne vinnen</b>: ${rep.fins} ${rep.fins === 1 ? 'vin' : 'vinnen'} van het product weggehaald (${int(rep.faces)} facetten)${holes}${open}`;
 }
 // Direct onder een steg geen franjes weghalen (smalle strook van 1 mm rond de voetafdruk). Een bredere zone hield
 // ook de losse flarden scan naast de steg (tong) over, en daarop mislukte de plaat.
