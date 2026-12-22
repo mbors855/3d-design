@@ -2,9 +2,57 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
-## Nieuw in 92: 
+## Nieuw in 92: eenvoudige bediening, scannen met telefoon en lijnlaser, sneller werken aan het programma
 
-- 
+### Voor de gebruiker
+
+- **Eenvoudige bediening** (standaard; *Alle instellingen* staat rechtsboven). Scan kiezen, lepel / beetplaat / prothese kiezen, klaar. Eén vraag per scherm, grote knoppen, de hoofdknop altijd in beeld, meldingen in gewone taal. Daarna aanpassen met schuifstappen (dikte, ruimte, handvat, grootte en vorm van de tanden), de rand of een tand verslepen, en bewaren of mailen. Op de telefoon stonden over 10 stappen 199 knoppen en 111 velden in beeld, bijna allemaal lager dan 40 px; bij *Alle instellingen* zijn dat er nu 71 en 53 (de rest zit in inklapbare stukken).
+- **Boven- of onderkaak wordt herkend** aan de vorm (en aan *bk* / *ok* in de bestandsnaam). Niet zeker genoeg, of vorm en naam spreken elkaar tegen: dan vraagt het programma het.
+- **PLY en OBJ** openen naast STL, ook in meters of centimeters (scan-apps). Het laatste werkstuk wordt vanzelf bewaard en is verder te zetten.
+- **Scannen met de telefoon** (`scanner.html`): een geprint scanblad (PDF, twee bladzijden), een lijnlaser en de telefoon op een standaard. Het scherm zegt wat er nog niet goed staat, laat zien wat al gemeten is, en de scan gaat meteen door naar het ontwerpen. Een film van tevoren opnemen kan ook.
+- **Lip- en wangbandjes smal uitgespaard.** Het gladstrijken van de rand maakte van de smalle V een boog van 6–8 mm, waardoor de flens ernaast te kort werd. Nu volgt de uitsparing het bandje zelf (`js/frena.js`, doorsneden om de 0,4 mm) en loopt de rand ernaast gewoon tot in de plooi.
+- **Handvat en beetwal steken niet meer in de kaak.** De onderkant van het handvat was vlak en stak midden voor tot 3,4 mm door de plaat heen in het lipbandje of de kam; de beetwal tot 0,7 mm. De onderkant volgt nu de plaat. Geen enkele eerdere controle zag dit; er is een nieuwe bij (zie onder).
+- **Weefselstops staan altijd op de lepel.** Hield de scan vlak bij een referentiepunt op, dan hing de stop los ernaast, terwijl *klaar voor de printer* gemeld werd. Losse stukken worden nu gemeld.
+- **Scans met gaten.** Gaten tot 25 mm worden gedicht vóór het bijsnijden (daarna werden het inhammen waar de omtrek in vastliep: *De rand kruist of raakt zichzelf*), en verkeerd om gedraaide facetten (scan-apps) worden per vlek goed gezet.
+
+### Het scanprogramma: wat er was en wat er nu is
+
+`scanner.html` was de silhouetscanner die ChatGPT/Codex maakte (V1.6 · 4K). Die leidt de vorm af uit de omtrek van het model in een film. Een verhemelte, plooi of kam is aan de omtrek niet te zien, dus voor kaken kan dat niet werken. Hij staat nog in `legacy/scanner-silhouet.html`. De nieuwe meet met een laserlijn: de merktekens op draaischijf en wandkaart geven in elk beeld de maat, de stand van de camera en het vlak van de laser.
+
+Getoetst op een demokaak waarvan de vorm precies bekend is, met **nagebootste** camerabeelden (perspectief, lensvervorming, onscherpte, ruis, kleur op halve resolutie zoals een echte camera; 2 rondes, 540 beelden van 1080 × 1920):
+
+| | Silhouet, bovenkaak | Silhouet, onderkaak | Lijnscan, bovenkaak | Lijnscan, onderkaak |
+|---|---|---|---|---|
+| Afwijking, mediaan | 2,3–3,4 mm | 2,0–2,9 mm | **0,03 mm** | **0,03 mm** |
+| 90% binnen | 8,7–12,3 mm | 6,8–8,8 mm | 0,13 mm | 0,14 mm |
+| 99% binnen | – | – | 0,3 mm | 0,3 mm |
+| Kaak gemeten (binnen 0,5 mm) | 10–14% | 10–17% | 99,8% | 99,4% |
+
+Een lepel maken op zo'n scan lukt in alle geteste gevallen (ook op ruwe scans met gaten).
+
+- **Nog niet getoetst met een echte telefoon en laser.** Glimmend gips, strooilicht, een bewegende standaard en een scheef geplakt blad zitten niet in de nabootsing. Daarom: alleen voor individuele lepels, tot je zelf een bekend model hebt nagemeten. Het programma zegt dat ook.
+
+### Werken aan het programma
+
+- **Unit tests** lopen nu naast elkaar (`npm test`), met een korte ronde van ± 20 s (`npm run snel`).
+- **Chrome-gevallen**: de vorige versie hoeft niet meer mee te draaien. De uitkomst wordt vergeleken met `tests/browser/ijkpunt.json`; alle 28 gevallen kosten ± 5,5 minuut in plaats van 2 × 7,5, de korte ronde van 6 gevallen ± 1 minuut.
+- **Nieuwe controle in Chrome: hoe ver steekt het werkstuk in de kaak?** (`tests/browser/weefsel.mjs`). Nieuw zijn ook `bediening.mjs` (vier keer van scan tot klaar werkstuk op telefoon en pc, met de hoogte van elke knop) en `scanner.mjs` (scannen met een nagebootste camera tot en met de lepel).
+- **Eén opdracht vóór oplevering**: `npm run controle`. **Eén opdracht voor een nieuw nummer**: `npm run versie -- 93`.
+- `AGENTS.md` (met `CLAUDE.md`): dezelfde korte startinstructie voor Claude en ChatGPT/Codex. `docs/KAART.md`: waar wat staat, vanzelf bijgewerkt. De geschiedenis staat in dit bestand in plaats van in de README.
+- In `tests/run.mjs` stond een bestandsnaam met een achternaam en ordernummer uit een lab-export; die is vervangen door een verzonnen naam.
+
+### Gemeten
+
+| | v91 | v92 |
+|---|---|---|
+| Werkstuk in de kaak, beetplaat met beetwal en handvat (*D_beet_boven_wal_handvat*) | 3,4 mm | 0 |
+| Idem, lepel op de demo-onderkaak (*D_lepel_demo_onder*) | 2,4 mm | 0 |
+| Idem, beetplaat met wal over een steg (*C_beet_wal_regels*) | 0,7 mm | 0 |
+| Idem, alle 28 gevallen | – | 26 × 0; 2 × 0,14 mm (afronding van de rand) |
+| Rand op 4 mm of meer naast een bandje, grootste afstand tot de plooi (demo-bovenkaak / -onderkaak, basis) | 1,4 / 1,2 mm | 0,7 / 0,4 mm |
+| Alle 28 gevallen | gesloten, 1 deel, 0 snijdende paren | idem; volume + 0,5 tot + 3,5% (langere flens) |
+
+- **Nog niet goed:** bij 5 prothesegevallen meldt het programma nog *element 13/23 staat 1,1–1,4 mm buiten de basisrand* (was 1,2–1,8): op de demokaak zit het wangbandje precies bij de hoektand.
 
 ## Nieuw in 91: lipbandjes blijven in de scan, de rand spaart ze uit — en geen snijdende driehoeken meer te herstellen
 
