@@ -1510,8 +1510,8 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, o
   const maxD = Math.max(1, ...placed.map(t => t.distance ?? 0)), tOf = new Map(placed.map(t => [t.fdi, Math.max(0, Math.min(1, (t.distance ?? 0) / maxD))]));
   const plan = roomPlan(need, tOf, { explicit }), omit = plan.omit; let raise = omitOnly ? null : plan.raise;
   // v94: de beethoogte blijft zoveel mogelijk zoals de regel zegt: kronen mogen eerst 8 % korter (zie fitHeights), alleen wat dan
-  // nog tekortkomt, gaat van het occlusievlak af
-  if (raise && $('heightAuto').checked) raise = roomPlan(new Map([...need].filter(([f]) => !omit.includes(f)).map(([f, d]) => [f, d - 0.08 * (placed.find(t => t.fdi === f)?.dims.height ?? 8)])), tOf, { explicit: true }).raise;
+  // nog tekortkomt, gaat van het occlusievlak af. Niet boven een steg: daar is door de kap eromheen juist meer hoogte nodig
+  if (raise && $('heightAuto').checked && !S.parts.some(p => p.mode === 'scan')) raise = roomPlan(new Map([...need].filter(([f]) => !omit.includes(f)).map(([f, d]) => [f, d - 0.08 * (placed.find(t => t.fdi === f)?.dims.height ?? 8)])), tOf, { explicit: true }).raise;
   if (!raise && !omit.length) return null;
   let r2 = null;
   if (raise) {
