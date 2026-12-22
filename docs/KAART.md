@@ -122,6 +122,7 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `LijnSim`
 - **tests/run.mjs** (199 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
 - **tests/setup.mjs** (1 kB) v92: de tests gebruiken three uit vendor/
+- **tests/vendor-hook.mjs** (0 kB) 
 - **tests/verdeel.mjs** (4 kB) v92: tests verdelen over de rekenkernen. `isChild`, `claim`, `report`, `finish`, `runParallel`
 - **tests/browser/bediening.mjs** (10 kB) v92: de eenvoudige bediening doorlopen zoals iemand met een telefoon of pc dat doet
 - **tests/browser/e2e.mjs** (17 kB) v73: end-to-end in Chrome (Playwright)

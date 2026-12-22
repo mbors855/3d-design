@@ -2,6 +2,10 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 93: 
+
+- 
+
 ## Nieuw in 92: eenvoudige bediening, scannen met telefoon en lijnlaser, sneller werken aan het programma
 
 ### Voor de gebruiker

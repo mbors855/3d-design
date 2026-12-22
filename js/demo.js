@@ -48,14 +48,15 @@ export function demoAntagonist(z = 19) {
 // asym: scheve (asymmetrische) boog, ±4·asym mm kubische afwijking aan de uiteinden — een parabool door R/M/L past dan niet.
 // v90: tuber (mm) = een bult op het einde van de kam, onder het distale deel van de 7: een hangend tuber (BK) of een
 // hoge pad (OK). Midden 1 mm vóór het kameinde (langs de boog), σ 3,5 mm langs en 4,5 mm dwars op de kam. 0 = zoals altijd.
-export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = true, asym = 0, tuber = 0, xEnd: xE = null } = {}) {
+export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = true, asym = 0, tuber = 0, xEnd: xE = null, frenaAt = null, papilla = 7, papillaHeight = 1.4, rugae = 0 } = {}) {
   const upper = jaw === 'upper';
   // v90: xEnd (optioneel) = langere of kortere kam; standaard 24 (BK) / 27 (OK) mm opzij van het midden
   const y0 = upper ? 32 : 30, k = upper ? 0.05 : 0.04, xEnd = xE ?? (upper ? 24 : 27);   // kamlijn y = y0 - k x², |x| ≤ xEnd
   const archY = x => y0 - k * x * x + asym * 4 * (x / xEnd) ** 3;
   const endY = x => archY(Math.sign(x || 1) * xEnd);
   const sulcusD = upper ? 9 : 8, sulcusDepth = upper ? 9 : 8;                    // afstand en diepte van de buccale plooi
-  const frenaT = frena ? (upper ? [0, -0.45, 0.45] : [0, -0.5, 0.5]) : [];        // labiaal midden + buccaal
+  // v93: frenaAt = plaats van de wangbandjes (0 = midden, 1 = kameinde); papilla = afstand achter de kam (null = geen), rugae = hoogte van de plooien
+  const fa = frenaAt ?? (upper ? 0.45 : 0.5), frenaT = frena ? [0, -fa, fa] : [];        // labiaal midden + buccaal
   // dichtstbijzijnd punt op de kamlijn → signed afstand (+ = buccaal/labiaal), boogpositie t, achter het einde
   const nearest = (x, y) => {
     let best = Infinity, bx = 0;
@@ -76,7 +77,8 @@ export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = 
     } else if (upper) { // verhemelte
       const vault = 13; h = -vault * (1 - Math.exp(-sq(d / 9)));
       h += 0.6 * Math.exp(-sq(x / 1.2)) * smooth(-4, -12, d);                                   // raphe
-      h += 1.4 * Math.exp(-sq(x / 2.6) - sq((y - (y0 - 7)) / 2.6));                          // papilla incisiva
+      if (papilla != null) h += papillaHeight * Math.exp(-sq(x / 2.6) - sq((y - (y0 - papilla)) / 2.6)); // papilla incisiva
+      if (rugae) for (const [px, py, dir] of [[5.5, 15, 0.35], [-6, 14, 0.3], [6.5, 19.5, 0.2], [-5.5, 20, 0.25]]) { const u = x - px, w = y - (y0 - py + 3) - Math.abs(u) * 0 + u * Math.sign(px) * dir; h += rugae * Math.exp(-sq(w / 1.1)) * Math.exp(-sq(u / 3.2) * sq(u / 3.2)); } // plicae palatinae
       if (torus) h += 4 * Math.exp(-sq(x / 6) - sq((y - 12) / 8));
     } else { // onderkaak lingual: plooi en tongbodem
       const ld = -d; h = ld <= 8 ? -11 * smooth(0, 8, ld) : -11 + 4 * smooth(8, 13, ld);
@@ -111,6 +113,6 @@ export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = 
     const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1];
     if (a && b && c && d) out.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
-  const truth = { jaw, heightAt: height, archY: { y0, k, xEnd, asym }, crestY: archY, sulcusD, sulcusDepth, frenaT, R: [-xEnd, archY(-xEnd), 0], M: [0, y0, 0], L: [xEnd, archY(xEnd), 0], papilla: upper ? [0, y0 - 7] : null };
+  const truth = { jaw, heightAt: height, archY: { y0, k, xEnd, asym }, crestY: archY, sulcusD, sulcusDepth, frenaT, R: [-xEnd, archY(-xEnd), 0], M: [0, y0, 0], L: [xEnd, archY(xEnd), 0], papilla: upper && papilla != null ? [0, y0 - papilla] : null };
   return { soup: Float32Array.from(out), truth };
 }
