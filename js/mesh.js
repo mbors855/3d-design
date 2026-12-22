@@ -333,6 +333,22 @@ export function orient(mesh) {
   return { mesh: { positions: mesh.positions, indices: f }, flips };
 }
 
+// v92: facetten die tegen hun buren in gedraaid zijn goed zetten (komt voor in bestanden van scan-apps). Niet facet voor facet
+// zoals orient: één fout bruggetje keerde dan een halve scan om. Per vlek met dezelfde draairichting, langste gezamenlijke rand
+// eerst; per samenhangend deel bepaalt de meerderheid de kant.
+export function orientPatches(mesh) {
+  const T = new EdgeTable(mesh), n = mesh.indices.length / 3; let odd = false; for (let e = 0; e < T.n && !odd; e++) odd = T.count[e] === 2 && T.same[e] === 1; if (!odd) return { mesh, flips: 0 };
+  const patch = Int32Array.from({ length: n }, (_, i) => i), find = x => { while (patch[x] !== x) { patch[x] = patch[patch[x]]; x = patch[x]; } return x; };
+  for (let e = 0; e < T.n; e++) if (T.count[e] === 2 && !T.same[e]) patch[find(T.f0[e])] = find(T.f1[e]);
+  const share = new Map(); for (let e = 0; e < T.n; e++) if (T.count[e] === 2 && T.same[e]) { const a = find(T.f0[e]), b = find(T.f1[e]); if (a !== b) { const k = Math.min(a, b) * n + Math.max(a, b); share.set(k, (share.get(k) ?? 0) + 1); } }
+  // groepen van vlekken met per vlek 'omgekeerd ten opzichte van de wortel'
+  const root = new Map(), top = x => { let r = x, odd = 0; while (root.has(r)) { const [q, o] = root.get(r); odd ^= o; r = q; } return [r, odd]; };
+  for (const [k] of [...share].sort((x, y) => y[1] - x[1])) { const [a, oa] = top(Math.floor(k / n)), [b, ob] = top(k % n); if (a !== b) root.set(a, [b, oa ^ ob ^ 1]); }
+  const size = new Map(), side = new Uint8Array(n), group = new Int32Array(n); for (let i = 0; i < n; i++) { const [r, o] = top(find(i)); group[i] = r; side[i] = o; const s = size.get(r) ?? [0, 0]; s[o]++; size.set(r, s); }
+  const f = Uint32Array.from(mesh.indices); let flips = 0; for (let i = 0; i < n; i++) { const s = size.get(group[i]); if (side[i] === (s[1] > s[0] ? 1 : 0)) continue; const t = f[i * 3 + 1]; f[i * 3 + 1] = f[i * 3 + 2]; f[i * 3 + 2] = t; flips++; }
+  return { mesh: { positions: mesh.positions, indices: f }, flips };
+}
+
 export function flipAll(mesh) {
   const f = Uint32Array.from(mesh.indices);
   for (let i = 0; i < f.length; i += 3) { const t = f[i + 1]; f[i + 1] = f[i + 2]; f[i + 2] = t; }
@@ -458,6 +474,7 @@ export function tidySheet(mesh, { maxPasses = 25 } = {}) {
     for (let e = 0; e < T.n; e++) {
       const c = T.count[e];
       if (c > 2) { bad[T.f0[e]] = 1; bad[T.f1[e]] = 1; for (const x of T.extra.get(e)) bad[x] = 1; }
+      else if (c === 2 && T.same[e]) { bad[T.f0[e]] = 1; bad[T.f1[e]] = 1; } // v92: tegen elkaar in gedraaid: één zo'n ribbe maakte de hele randlus onvindbaar
       else if (c === 1) { bc[T.from[e]]++; bc[T.to[e]]++; faceBoundary[T.f0[e]]++; }
     }
     let bowtie = false; for (let v = 0; v < nv; v++) if (bc[v] > 2) { bowtie = true; break; }

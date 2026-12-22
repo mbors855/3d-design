@@ -3,9 +3,11 @@
 // alle beelden samen opnieuw bepaald en wordt elk beeld nog eens nauwkeurig uitgerekend.
 import { findMarkers } from './merk.js';
 import { BY_ID, DISC } from './blad.js';
-import { calibrate, planarPose } from './camera.js';
+import { calibrate, planarPose, unapply } from './camera.js';
 import { laserPeaks, keepChains, triangulate } from './laser.js';
 import { Cloud, orient, surface } from './vlak.js';
+import { weld, tidySheet, toSoup } from '../mesh.js';
+import { fillInnerHoles, removeFringes } from '../border.js';
 
 const sheets = ms => { const o = { disc: { pts: [], uv: [] }, wall: { pts: [], uv: [] } }; for (const m of ms) BY_ID.get(m.id).c.forEach((X, k) => { o[m.on].pts.push(X); o[m.on].uv.push(m.c[k]); }); return o; };
 const MAP = 2 * (DISC.free + 4) + 1; // bovenaanzicht 1 mm per vakje
@@ -13,7 +15,7 @@ export const MAX_SPEED = 16; // graden per seconde: sneller, en het model versch
 
 export class Scan {
   constructor() { this.reset(); }
-  reset() { this.frames = []; this.views = []; this.K = null; this.size = null; this.map = new Float32Array(MAP * MAP).fill(-1); this.turn = { l: new Uint8Array(36), r: new Uint8Array(36) }; this.count = 0; this.red = null; this.last = null; this.seen = null; }
+  reset() { this.frames = []; this.views = []; this.K = null; this.size = null; this.map = new Float32Array(MAP * MAP).fill(-1); this.turn = { l: new Uint8Array(36), r: new Uint8Array(36) }; this.count = 0; this.red = null; this.last = null; this.seen = null; this.prev = null; this.lines = new Map(); }
   grayOf(rgba, n) { if (!this.gray || this.gray.length < n) this.gray = new Uint8Array(n); const g = this.gray; for (let i = 0, o = 0; i < n; i++, o += 4) g[i] = (rgba[o] * 77 + rgba[o + 1] * 150 + rgba[o + 2] * 29) >> 8; return g; }
   // Eén beeld. record = meetellen, t = tijdstip (ms) voor de draaisnelheid; geeft wat de pagina laat zien.
   frame(rgba, w, h, { record = false, t = null } = {}) {
@@ -29,6 +31,7 @@ export class Scan {
     if (!this.K) { this.views.push(v); if (this.views.length > 8) this.views.shift(); if (this.views.length < 4) return { ...info, why: 'meten' }; const c = calibrate(this.views, w, h); if (!c || c.rms > 1.2) return { ...info, why: 'meten' }; this.K = c.K; this.rms = c.rms; }
     else if (!record && this.views.length < 12 && this.frames.length === 0) { this.views.push(v); if (this.views.length === 12) { const c = calibrate(this.views, w, h); if (c && c.rms < 1.2) { this.K = c.K; this.rms = c.rms; } } }
     const disc = planarPose(this.K, v.disc.pts, v.disc.uv), wall = planarPose(this.K, v.wall.pts, v.wall.uv); if (!disc || !wall || disc.rms > 2.5 || wall.rms > 2.5) return { ...info, why: 'meten' };
+    const eye = unapply(disc, [0, 0, 0]); info.high = Math.atan2(eye[2], Math.hypot(eye[0], eye[1])) * 180 / Math.PI; info.dist = Math.hypot(...eye); // stand van de telefoon: graden boven de schijf, mm
     // zoekgebied: schijf en wandkaart
     let x0 = w, y0 = h, x1 = 0, y1 = 0; for (const q of [...v.disc.uv, ...v.wall.uv]) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const pad = 12, box = [x0 - pad, Math.max(0, y0 - 60), x1 + pad, y1 + pad], d = Math.max(6, Math.min(22, Math.round(1.7 * this.K.f / disc.t[2])));
     // rode of groene laser: één keer uitzoeken welke een doorlopende lijn geeft
@@ -36,10 +39,14 @@ export class Scan {
     if (this.red == null) { const a = get(true), b = get(false); if (Math.max(a.length, b.length) < 4 * 60) pk = a; else { this.red = a.length >= b.length; pk = this.red ? a : b; } } else pk = get(this.red);
     info.laser = pk.length / 4; info.line = pk; const r = triangulate(this.K, disc, wall, pk), deg = (this.angle(disc, wall) * 180 / Math.PI + 360) % 360; info.deg = deg; info.side = r.normal ? this.side(r, disc) : null;
     if (r.why) return { ...info, why: r.why === 'vlak' ? 'vlak' : 'laser-' + r.why };
-    info.ready = true; info.angle = r.angle; info.points = r.points.length; info.err = r.err;
+    info.ready = true; info.angle = r.angle; info.off = r.off; // off: hoe ver loopt de lijn langs het midden van de schijf (mm)
+    info.points = r.points.length; info.err = r.err;
     // te snel gedraaid sinds het vorige beeld? dan schuift het beeld tijdens het uitlezen: niet meetellen
-    const step = this.last == null ? 0 : Math.abs(((deg - this.last.deg + 540) % 360) - 180), dt = this.last && t != null ? (t - this.last.t) / 1000 : 0; this.last = { deg, t }; info.speed = dt > 0 ? step / dt : 0; if (info.speed > MAX_SPEED) return { ...info, why: 'snel' };
-    if (record && r.points.length) {
+    const step = this.last == null ? 0 : Math.abs(((deg - this.last.deg + 540) % 360) - 180), dt = this.last?.t != null && t != null ? (t - this.last.t) / 1000 : 0; this.last = { deg, t }; info.speed = dt > 0 ? step / dt : 0; if (info.speed > MAX_SPEED) return { ...info, why: 'snel' };
+    // staat de schijf stil, dan ligt de lijn steeds op dezelfde plek: zes keer is genoeg (ruis middelen), meer kost alleen geheugen
+    const line = `${Math.round(Math.atan2(r.normal[1], r.normal[0]) * 180 / Math.PI)},${Math.round(r.off * 2)},${info.side}`, often = this.lines.get(line) ?? 0;
+    if (record && r.points.length && often < 6) {
+      this.lines.set(line, often + 1);
       this.frames.push({ v, pk, deg }); this.count += r.points.length; info.total = this.count; const t = this.turn[info.side === 'r' ? 'r' : 'l']; t[Math.floor(deg / 10) % 36] = Math.min(255, t[Math.floor(deg / 10) % 36] + 1);
       for (const p of r.points) { const i = Math.round(p[0]) + (MAP >> 1), j = Math.round(p[1]) + (MAP >> 1); if (i >= 0 && j >= 0 && i < MAP && j < MAP) this.map[j * MAP + i] = Math.max(this.map[j * MAP + i], p[2]); }
     }
@@ -57,8 +64,22 @@ export class Scan {
     const C = new Cloud(), errs = []; let used = 0;
     F.forEach((f, i) => { const disc = planarPose(this.K, f.v.disc.pts, f.v.disc.uv), wall = planarPose(this.K, f.v.wall.pts, f.v.wall.uv); if (!disc || !wall) return; const r = triangulate(this.K, disc, wall, f.pk); if (r.why) return; used++; errs.push(r.err); for (const p of r.points) C.add(p[0] * scale, p[1] * scale, p[2] * scale, r.cam[0], r.cam[1], r.cam[2], p[3] * Math.min(1, p[4] / 120)); if (i % 50 === 0) tell(0.1 + 0.5 * i / F.length); });
     const o = orient(C); tell(0.75); let soup = surface(C, o, { step }); tell(0.95); soup = largest(soup); if (soup.length < 900) throw Error('Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen?');
-    tell(1); return { soup, frames: used, points: o.kept, noise: o.noise, rms: this.rms, plane: errs.sort((a, b) => a - b)[errs.length >> 1] ?? 0, coverage: this.coverage() };
+    const missing = gaps(soup), net = finish(soup); tell(1); return { soup: net.soup, filled: net.filled, gaps: missing, frames: used, points: o.kept, noise: o.noise, rms: this.rms, plane: errs.sort((a, b) => a - b)[errs.length >> 1] ?? 0, coverage: this.coverage() };
   }
+}
+// Het net afwerken zoals bij elke scan: één samenhangend vel, gaten tot 12 mm dicht met een glad vlak, franjes aan de rand weg.
+// filled = welk deel van het oppervlak is aangevuld (dus niet gemeten).
+export function finish(soup) {
+  const part = (m, from) => { const P = m.positions, f = m.indices; let a = 0; for (let t = from; t < f.length; t += 3) { const [i, j, k] = [f[t] * 3, f[t + 1] * 3, f[t + 2] * 3], u = [0, 1, 2].map(q => P[j + q] - P[i + q]), v = [0, 1, 2].map(q => P[k + q] - P[i + q]); a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; } return a; };
+  let mesh = tidySheet(weld(soup, 1e-5)).mesh, added = 0; for (let k = 0; k < 2; k++) { const n = mesh.indices.length, r = fillInnerHoles(mesh, { maxSize: 12 }); if (r.filled) added += part(r.mesh, n); mesh = k ? r.mesh : removeFringes(r.mesh, 0.7).mesh; }
+  return { soup: toSoup(tidySheet(mesh).mesh), filled: added / (part(mesh, 0) || 1) };
+}
+// Welk deel van het bovenaanzicht is niet gemeten? Vakjes van 1 mm; gaten en spleten tot 8 mm breed tellen als gemist.
+export function gaps(soup) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i < soup.length; i += 3) { x0 = Math.min(x0, soup[i]); x1 = Math.max(x1, soup[i]); y0 = Math.min(y0, soup[i + 1]); y1 = Math.max(y1, soup[i + 1]); } if (!(x1 > x0)) return 1;
+  const R = 4, w = Math.ceil(x1 - x0) + 2 * R + 3, h = Math.ceil(y1 - y0) + 2 * R + 3, full = new Uint8Array(w * h), fat = new Uint8Array(w * h), D = []; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) if (a * a + b * b <= R * R + 1) D.push(b * w + a);
+  for (let i = 0; i < soup.length; i += 3) full[(Math.floor(soup[i + 1] - y0) + R + 1) * w + Math.floor(soup[i] - x0) + R + 1] = 1; let have = 0, all = 0;
+  for (let k = 0; k < w * h; k++) if (full[k]) { have++; for (const d of D) fat[k + d] = 1; } for (let k = R * w + R; k < w * h - R * w - R; k++) if (fat[k] && D.every(d => fat[k + d])) all++; return Math.max(0, 1 - have / all);
 }
 // kleine losse stukjes weg (spiegeling, stof): alles kleiner dan 2 % van het grootste deel
 export function largest(soup) {

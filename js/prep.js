@@ -1,7 +1,7 @@
 // Scan voorbereiden: analyseren, repareren, artefacten verwijderen en ontbrekende randdelen aanvullen.
 // Uitgangspunt: punten van de scan worden nooit verschoven (nauwkeurigheid); er wordt alleen verwijderd of toegevoegd.
 // Toegevoegde (ontworpen) facetten staan achteraan in de soup; report.designedFrom geeft de eerste index.
-import { weld, clean, edgeMap, boundaryLoops, fillHoles, toSoup, compact, quality, loopLength } from './mesh.js';
+import { weld, clean, edgeMap, boundaryLoops, fillHoles, toSoup, compact, quality, loopLength, orientPatches } from './mesh.js';
 import { nearNormals } from './border.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -88,6 +88,7 @@ export function repairScan(soup, { minShare = 0.05, maxHoleEdges = 60, spikes = 
   for (let i = 0; i < soup.length; i++) if (!Number.isFinite(soup[i])) { const out = []; for (let j = 0; j < soup.length; j += 9) { let ok = true; for (let k = 0; k < 9; k++) if (!Number.isFinite(soup[j + k])) ok = false; if (ok) for (let k = 0; k < 9; k++) out.push(soup[j + k]); } finite = Float32Array.from(out); break; }
   report.invalid = (soup.length - finite.length) / 9;
   const c = clean(weld(finite, 1e-5)); let mesh = c.mesh; report.flat = c.flat; report.duplicate = c.duplicate;
+  { const o = orientPatches(mesh); mesh = o.mesh; report.turned = o.flips; } // v92: verkeerd om gedraaide vlekken goed zetten
   // spikes: facetten rond het punt weg (het gat wordt hieronder gedicht)
   report.spikes = 0;
   if (spikes) for (let pass = 0; pass < 2; pass++) {
@@ -111,7 +112,7 @@ export function repairScan(soup, { minShare = 0.05, maxHoleEdges = 60, spikes = 
   const loops = boundaryLoops(mesh).loops;
   let filledMesh = mesh, filled = 0;
   if (loops.length > 1) { const h = fillHoles(mesh, { keepLargest: true, maxEdges: maxHoleEdges }); filledMesh = h.mesh; filled = h.filled; }
-  report.holesFilled = filled;
+  report.holesFilled = filled; report.holesLeft = Math.max(0, loops.length - 1 - filled);
   const out = toSoup(filledMesh);
   report.after = out.length / 9; report.designedFrom = nOrig; // fillHoles voegt facetten achteraan toe
   return { soup: out, report };

@@ -845,10 +845,10 @@ await blok(async () => {
     assert.equal(tr('Xyzzy plugh', 'en'), 'Xyzzy plugh');
     assert.equal(tr('12,0 mm', 'en'), '12.0 mm'); assert.equal(tr('12,0 mm', 'de'), '12,0 mm');
   });
-  await test('v71 taal: elke zichtbare tekst in index.html en orders.html heeft een vertaling', () => {
+  await test('v71 taal: elke zichtbare tekst in index.html, orders.html en scanner.html heeft een vertaling', () => {
     const SAME = new Set(['CAD', 'ZIP', 'CSV', 'JSON', 'Digital Denture CAD', 'Digital', 'Denture CAD']); // merknamen: hoeven niet vertaald
     const bad = [];
-    for (const f of ['index.html', 'orders.html']) {
+    for (const f of ['index.html', 'orders.html', 'scanner.html']) {
       const html = readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/<(script|style|noscript|code|kbd)\b[\s\S]*?<\/\1>/g, '<x>');
       const texts = html.split(/<[^>]*>/).map(t => t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim());
       for (const m of html.matchAll(/\s(?:title|placeholder|aria-label)="([^"]*)"/g)) texts.push(m[1]);
@@ -2061,6 +2061,37 @@ await blok(async () => {
     }
     const obj = readMesh(enc('# app\no kaak\n' + V.map(v => 'v ' + v.map(x => x / 10).join(' ') + ' 0.5 0.5 0.5').join('\n') + '\nvn 0 0 1\n' + F.map((f, k) => 'f ' + f.map(i => `${k % 2 ? i - 5 : i + 1}//1`).join(' ')).join('\n')).buffer, 'c.obj'); assert.equal(obj.factor, 10); same(obj.soup, 'OBJ (centimeters, ook negatieve nummers)');
     same(readMesh(writeSTL(want), 'd.stl').soup, 'STL'); assert.throws(() => readMesh(enc('ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n').buffer, 'e.ply'), /alleen losse punten/);
+  });
+});
+
+// ---------- v92: scannen met telefoon en lijnlaser ----------
+await blok(async () => {
+  const { MARKERS, CODES, DISC, WALL, sheetPDF, inkAt } = await import(J + 'scan/blad.js');
+  const { Scan, gaps } = await import(J + 'scan/meting.js');
+  const { Cloud, orient, surface } = await import(J + 'scan/vlak.js');
+  const { LijnSim } = await import('./lijnsim.mjs'); const { TriBVH } = await import(J + 'bvh.js');
+  const mids = s => { const o = []; for (let i = 0; i < s.length; i += 9) o.push([0, 1, 2].map(k => (s[i + k] + s[i + 3 + k] + s[i + 6 + k]) / 3)); return o; };
+  const pct = (e, x) => { const a = [...e].sort((p, q) => p - q); return a[Math.floor(x * (a.length - 1))]; };
+  await test('v92 scanblad: merktekens zijn ook gedraaid niet te verwarren; PDF heeft twee A4-bladzijden op ware grootte', () => {
+    const turn = c => { let o = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (c >> (y * 4 + x) & 1) o |= 1 << (x * 4 + (3 - y)); return o; }, bits = n => { let c = 0; for (; n; n &= n - 1) c++; return c; }, all = CODES.map(c => { const r = [c]; for (let k = 0; k < 3; k++) r.push(turn(r[k])); return r; });
+    for (let i = 0; i < all.length; i++) { for (let k = 1; k < 4; k++) assert.ok(bits(all[i][0] ^ all[i][k]) >= 3, `teken ${i} lijkt gedraaid op zichzelf`); for (let j = 0; j < i; j++) for (const c of all[j]) assert.ok(bits(all[i][0] ^ c) >= 3, `teken ${i} lijkt op ${j}`); }
+    assert.equal(MARKERS.filter(m => m.on === 'disc').length, DISC.count); for (const m of MARKERS.filter(q => q.on === 'wall')) for (const c of m.c) assert.ok(Math.abs(c[0]) < WALL.width / 2 - 3 && c[1] > 3 && c[1] < WALL.height - 3);
+    assert.ok(inkAt(0, 0.02, 0.5) && !inkAt(0, 1.2, 0.5));
+    const pdf = new TextDecoder('latin1').decode(sheetPDF(t => t + ' ü')), at = [...pdf.matchAll(/(\d{10}) 00000 n/g)].map(m => +m[1]); assert.equal((pdf.match(/MediaBox \[0 0 595\.276 841\.89\]/g) ?? []).length, 2); at.forEach((o, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj`, o), `verwijzing ${i + 1}`)); assert.ok(pdf.includes('55 84 m 155 84 l S'), 'lijn van 100 mm'); assert.ok(pdf.includes('q 2.834646 0 0 2.834646'), 'schaal mm → punten');
+  });
+  await test('v92 lijnscan: brandpunt, draaihoek en gipsvorm uit nagebootste camerabeelden; stilstand, te snel en ontbrekend blad tellen niet mee', () => {
+    const N = 120, sim = new LijnSim({ frames: N }), S = new Scan(), { w, h } = sim; let info, last;
+    for (let i = 0; i < 5; i++) info = S.frame(sim.frame(i * 22), w, h); assert.equal(info.disc, 16); assert.ok(info.wall >= 5, `wandkaart ${info.wall}`); assert.ok(Math.abs(S.K.f / sim.K.f - 1) < 0.006, `brandpunt ${S.K.f} ≠ ${sim.K.f}`);
+    let t = 0; for (let i = 0; i < 24; i++) { last = sim.frame(i); info = S.frame(last, w, h, { record: true, t: t += 250 }); assert.ok(!info.why, info.why); assert.ok(Math.abs(((info.deg - 3 * i + 540) % 360) - 180) < 0.15, `hoek ${info.deg} ≠ ${3 * i}`); } assert.equal(info.side, 'l'); assert.ok(info.off < 14 && info.high > 35 && info.high < 50 && Math.abs(info.dist - 290) < 25, JSON.stringify([info.off, info.high, info.dist]));
+    const n = S.frames.length; assert.equal(n, 24); S.frame(last, w, h, { record: true, t: t += 250 }); assert.equal(S.frames.length, n, 'hetzelfde beeld telt niet dubbel'); info = S.frame(sim.frame(25), w, h, { record: true, t: t += 30 }); assert.equal(info.why, 'snel'); assert.equal(S.frames.length, n);
+    const blank = last.slice(); blank.fill(128, 0, w * 190 * 4); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'wand'); blank.fill(128); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'schijf'); assert.equal(S.frames.length, n);
+    const told = [], b = S.build({ tell: v => told.push(v) }), B = new TriBVH(sim.model.soup), e = mids(b.soup).map(p => B.closest(...p)); assert.ok(b.soup.length / 9 > 6000, `${b.soup.length / 9} driehoeken`); assert.ok(pct(e, 0.5) < 0.08 && pct(e, 0.95) < 0.4, `afwijking ${pct(e, 0.5)} / ${pct(e, 0.95)}`); assert.equal(told.at(-1), 1);
+    const c = S.build({ scale: 0.97 }), size = s => { let a = Infinity, z = -Infinity; for (let i = 2; i < s.length; i += 3) { a = Math.min(a, s[i]); z = Math.max(z, s[i]); } return z - a; }; assert.ok(Math.abs(size(c.soup) / size(b.soup) - 0.97) < 0.02, 'gemeten testlijn bepaalt de maat'); S.reset(); assert.throws(() => S.build(), /Te weinig beelden/);
+  });
+  await test('v92 oppervlak uit laserlijnen: ruimte tussen de lijnen dicht, een echt gat blijft open, niets buiten de rand', () => {
+    const f = (x, y) => 10 - (x * x + y * y) / 60, C = new Cloud(); let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5; for (let x = -16; x <= 16; x += 1.6) for (let y = -15; y <= 15; y += 0.2) if (Math.hypot(x - 7, y) > 4.5) C.add(x, y, f(x, y) + 0.05 * rnd(), 0, -200, 200, 1); for (let k = 0; k < 30; k++) C.add(40 * rnd(), 40 * rnd(), 25 + 10 * rnd(), 0, -200, 200, 1); // losse spiegelingen
+    const o = orient(C), s = surface(C, o), m = mids(s), e = m.map(([x, y, z]) => Math.abs(z - f(x, y))); assert.ok(m.length > 8000, `${m.length}`); assert.ok(pct(e, 0.5) < 0.02 && pct(e, 1) < 0.15, `afwijking ${pct(e, 0.5)} / ${pct(e, 1)}`); assert.ok(m.every(([x, y]) => Math.abs(x) < 16.7 && Math.abs(y) < 15.7), 'buiten de rand'); assert.ok(m.every(([x, y]) => Math.hypot(x - 7, y) > 2.8), 'echt gat is dichtgemaakt');
+    const g = gaps(s); assert.ok(g > 0.01 && g < 0.1, `gaten ${g}`); const q = quality(weld(s, 1e-5)); assert.equal(q.nonManifold, 0);
   });
 });
 await finish(); process.exit(0);

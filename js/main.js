@@ -2663,11 +2663,11 @@ simple = initSimple({
 });
 loadManifold().catch(() => toast('Booleaanse module kon niet laden; handvat, beetwal en monoblock zijn dan niet beschikbaar.', true));
 if (new URLSearchParams(location.search).has('demo')) $('demoBtn').click();
-// Overdracht vanuit het orderoverzicht: product openen, weefselzijde halen en opdrachtbon invullen.
+// Overdracht vanuit het orderoverzicht of het scanprogramma: bestand openen, zo nodig weefselzijde halen en opdrachtbon invullen.
 if (new URLSearchParams(location.search).has('handoff')) takeHandoff().then(item => {
   history.replaceState(null, '', location.pathname);
-  if (!item) return status('Geen bestand ontvangen uit het orderoverzicht (verlopen?). Open het opnieuw.', true);
-  return busy('Bestand uit orderoverzicht openen…', async () => {
+  if (!item) return status('Geen bestand ontvangen (verlopen?). Open het opnieuw.', true);
+  return busy('Bestand openen…', async () => {
     const soup = parseSTL(item.buffer);
     if (item.caseName) $('caseName').value = item.caseName;
     if (item.jaw === 'ok' || item.jaw === 'bk') { $('jaw').value = item.jaw === 'ok' ? 'onder' : 'boven'; updateTeethMap(); }
@@ -2678,7 +2678,7 @@ if (new URLSearchParams(location.search).has('handoff')) takeHandoff().then(item
     const auto = await autoSimplify(soup);
     setScan(auto.soup, item.name);
     if (auto.original) S.history = [{ soup: auto.original, aux: snapshotAux() }];
-    showStep('scan'); if (!item.jaw) recognizeJaw(item.name); simple?.onScan();
+    showStep('scan'); if (item.jaw) S.jawGuess = { jaw: item.jaw === 'ok' ? 'lower' : 'upper', sure: 1 }; else recognizeJaw(item.name); simple?.onScan();
   }).then(() => { if (item.extract && S.scan) $('intaglioBtn').click(); });
 }).catch(e => status('Overdracht mislukt: ' + e.message, true));
 
@@ -2742,6 +2742,13 @@ async function prepareScan({ forKind = null } = {}) {
   const { soup: rep, report: r } = repairScan(S.scan);
   setScan(rep, name, { reset: false, designedFrom: r.designedFrom < rep.length / 9 ? r.designedFrom : null, keepWax: true });
   lines.push(`<b>Reparatie</b>: ${r.duplicate + r.flat + r.invalid} kapotte/dubbele facetten · ${r.islands} losse delen (${int(r.islandFaces)} facetten) · ${r.spikes} spikes · ${r.nonManifold} niet-manifold · ${r.holesFilled} gaten gedicht`);
+  // v92: grotere gaten (tot 25 mm) dicht vóór het bijsnijden. Sneed de snijlijn eerst door zo'n gat, dan werd het een inham in
+  // de rand en liep de omtrek erin vast (scans van een telefoon-app of van de lijnscan hebben vaker gaten)
+  if (r.holesLeft > 0) {
+    await tick('Gaten dichten…');
+    const t = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, fringe: 0, notchWidth: 0, protect: partProtect() });
+    if (t.report.holes) { setScan(t.soup, name, { reset: false, designedFrom: t.designedFrom, keepWax: true }); lines.push(`<b>Gaten</b>: ${t.report.holes} ga${t.report.holes === 1 ? 't' : 'ten'} gedicht met een glad vlak`); }
+  }
   await tick('Referentiepunten en anatomie…');
   S.frame = null; S.landmarks = {}; ensureFrame(); let a = runAnatomy();
   if ($('prepTrim').checked) {

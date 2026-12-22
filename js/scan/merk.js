@@ -16,12 +16,12 @@ function quadMap(q) {
   const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den, e = [b[0] - a[0] + g * b[0], d[0] - a[0] + h * d[0], a[0], b[1] - a[1] + g * b[1], d[1] - a[1] + h * d[1], a[1]];
   return (u, v) => { const w = g * u + h * v + 1; return [(e[0] * u + e[1] * v + e[2]) / w, (e[3] * u + e[4] * v + e[5]) / w]; };
 }
-export function findMarkers(gray, w, h, { scale = w > 1100 ? 2 : 1, minSide = 9 } = {}) {
+export function findMarkers(gray, w, h, { scale = Math.max(w, h) > 1100 ? 2 : 1, minSide = 9 } = {}) {
   const sw = Math.floor(w / scale), sh = Math.floor(h / scale), n = sw * sh, { half, sum, lab, stack } = work(n); let G = gray;
   if (scale === 2) { G = half; for (let y = 0, o = 0; y < sh; y++) { let p = y * 2 * w; for (let x = 0; x < sw; x++, p += 2, o++) G[o] = (gray[p] + gray[p + 1] + gray[p + w] + gray[p + w + 1] + 2) >> 2; } }
   // plaatselijke drempel: donkerder dan het gemiddelde van de omgeving (integraalbeeld)
   const W1 = sw + 1; sum.fill(0, 0, W1); for (let y = 0; y < sh; y++) { let r = 0; sum[(y + 1) * W1] = 0; for (let x = 0; x < sw; x++) { r += G[y * sw + x]; sum[(y + 1) * W1 + x + 1] = sum[y * W1 + x + 1] + r; } }
-  const R = Math.max(8, Math.round(sw / 28)); lab.fill(0, 0, n);
+  const R = Math.max(8, Math.round(Math.max(sw, sh) / 28)); lab.fill(0, 0, n);
   for (let y = 0; y < sh; y++) { const y0 = Math.max(0, y - R), y1 = Math.min(sh, y + R + 1); for (let x = 0; x < sw; x++) { const x0 = Math.max(0, x - R), x1 = Math.min(sw, x + R + 1), area = (x1 - x0) * (y1 - y0), m = sum[y1 * W1 + x1] - sum[y0 * W1 + x1] - sum[y1 * W1 + x0] + sum[y0 * W1 + x0]; if (G[y * sw + x] * area < m * 0.8 - area * 4) lab[y * sw + x] = -1; } }
   const out = [], maxA = n / 40;
   for (let i0 = 0; i0 < n; i0++) {

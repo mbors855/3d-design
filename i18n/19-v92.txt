@@ -153,9 +153,9 @@ Scanblad (PDF) ⟫ Scan sheet (PDF) ⟫ Scanblatt (PDF)
 Lijnlaser ⟫ Line laser ⟫ Linienlaser
 Een waterpas- of kruislijnlaser is goed, rood of groen. ⟫ A levelling or cross-line laser is fine, red or green. ⟫ Ein Nivellier- oder Kreuzlinienlaser ist gut, rot oder grün.
 Telefoon op een standaard ⟫ Phone on a stand ⟫ Handy auf einem Stativ
-Ongeveer 30 cm van het model, schuin van boven. ⟫ About 30 cm from the model, looking down at an angle. ⟫ Etwa 30 cm vom Modell, schräg von oben.
+Rechtop, ± 30 cm van het model, vrij steil van boven. ⟫ Upright, about 30 cm from the model, looking down steeply. ⟫ Hochkant, etwa 30 cm vom Modell, recht steil von oben.
 Droog, mat model ⟫ Dry, matt model ⟫ Trockenes, mattes Modell
-Gips of geprint. Glimt het, poeder het dan dun. ⟫ Plaster or printed. If it shines, powder it lightly. ⟫ Gips oder gedruckt. Glänzt es, dünn pudern.
+Gips of geprint. Glimt het, poeder het dan dun. Geen fel licht erop. ⟫ Plaster or printed. If it shines, powder it lightly. No bright light on it. ⟫ Gips oder gedruckt. Glänzt es, dünn pudern. Kein helles Licht darauf.
 Testlijn op je print ⟫ Test line on your print ⟫ Testlinie auf deinem Druck
 Meet de lijn van 100 mm na. Zo klopt de maat van de scan. ⟫ Measure the 100 mm line. That keeps the size of the scan right. ⟫ Miss die 100-mm-Linie nach. So stimmt die Größe des Scans.
 Kijk nooit in de laser en richt hem niet op iemand. ⟫ Never look into the laser and do not point it at anyone. ⟫ Nie in den Laser schauen und ihn nicht auf Personen richten.
@@ -175,7 +175,11 @@ Schijf in beeld ⟫ Disc in view ⟫ Scheibe im Bild
 Wandkaart in beeld ⟫ Wall card in view ⟫ Wandkarte im Bild
 Laserlijn over schijf, model en wandkaart ⟫ Laser line across disc, model and wall card ⟫ Laserlinie über Scheibe, Modell und Wandkarte
 Laser schuin van opzij ⟫ Laser at an angle from the side ⟫ Laser schräg von der Seite
-Niet al te fel licht helpt: de lijn is dan beter te zien. ⟫ Not too much light helps: the line is easier to see. ⟫ Nicht zu helles Licht hilft: die Linie ist dann besser zu sehen.
+Telefoon hoog en dichtbij ⟫ Phone high and close ⟫ Handy hoch und nah
+Zet de telefoon hoger: dan is de plooi te zien ⟫ Put the phone higher so the fold can be seen ⟫ Handy höher stellen, damit die Umschlagfalte zu sehen ist
+Zet de telefoon dichterbij ⟫ Move the phone closer ⟫ Handy näher stellen
+Lijn door het midden ⟫ Line through the centre ⟫ Linie durch die Mitte
+Laat de lijn door het midden van de schijf lopen ⟫ Let the line run through the centre of the disc ⟫ Linie durch die Mitte der Scheibe laufen lassen
 Start de scan ⟫ Start the scan ⟫ Scan starten
 Zet de hele schijf met merktekens in beeld ⟫ Get the whole disc with markers in view ⟫ Die ganze Scheibe mit Markierungen ins Bild bringen
 Zet de wandkaart achter de schijf, in beeld ⟫ Put the wall card behind the disc, in view ⟫ Wandkarte hinter die Scheibe stellen, im Bild
@@ -206,10 +210,11 @@ Verder scannen ⟫ Keep scanning ⟫ Weiter scannen
 Terug naar het begin ⟫ Back to the start ⟫ Zurück zum Anfang
 De scan heeft gaten ⟫ The scan has holes ⟫ Der Scan hat Lücken
 De scan is klaar ⟫ The scan is ready ⟫ Der Scan ist fertig
-Draai nog een ronde, met de laser aan de andere kant. ⟫ Turn once more, with the laser on the other side. ⟫ Noch eine Runde drehen, mit dem Laser auf der anderen Seite.
+Draai nog een ronde, met de laser aan de andere kant en de telefoon wat hoger. ⟫ Turn once more, with the laser on the other side and the phone a little higher. ⟫ Noch eine Runde drehen, mit dem Laser auf der anderen Seite und dem Handy etwas höher.
 Bekijk hem rondom en kies de kaak. ⟫ Check it all round and choose the jaw. ⟫ Sieh ihn dir rundum an und wähle den Kiefer.
 Meetruis {0} mm ⟫ Noise {0} mm ⟫ Messrauschen {0} mm
-{0} beelden ⟫ {0} images ⟫ {0} Bilder
+{0}% gemeten ⟫ {0}% measured ⟫ {0} % gemessen
+{0}% aangevuld ⟫ {0}% filled in ⟫ {0} % ergänzt
 Bedoeld voor een individuele lepel. Gebruik voor een beetplaat of prothese een labscanner, tot je zelf hebt gemeten hoe nauwkeurig jouw opstelling is. ⟫ Meant for a custom tray. For a baseplate or denture use a lab scanner until you have measured yourself how accurate your setup is. ⟫ Gedacht für einen individuellen Löffel. Für Basisplatte oder Prothese einen Laborscanner verwenden, bis du selbst gemessen hast, wie genau dein Aufbau ist.
 Nog een ronde ⟫ One more turn ⟫ Noch eine Runde
 STL bewaren ⟫ Save STL ⟫ STL speichern
@@ -232,3 +237,8 @@ Knip de cirkel uit en plak hem op karton. Zet het model in het midden. ⟫ Cut o
 Plak de kaart vlak op een doos en zet hem rechtop achter de schijf. ⟫ Glue the card flat onto a box and stand it upright behind the disc. ⟫ Karte flach auf eine Schachtel kleben und aufrecht hinter die Scheibe stellen.
 Meet na: deze lijn moet precies 100 mm zijn ⟫ Check: this line must be exactly 100 mm long ⟫ Nachmessen: diese Linie muss genau 100 mm lang sein
 Print op 100%, zonder aanpassen aan de pagina. ⟫ Print at 100%, without fitting to the page. ⟫ Mit 100 % drucken, ohne Anpassen an die Seite.
+# v92: gaten dicht vóór het bijsnijden
+Gaten dichten… ⟫ Closing holes… ⟫ Löcher werden geschlossen…
+Gaten ⟫ Holes ⟫ Löcher
+: 1 gat gedicht met een glad vlak ⟫ : 1 hole closed with a smooth surface ⟫ : 1 Loch mit einer glatten Fläche geschlossen
+: {0} gaten gedicht met een glad vlak ⟫ : {0} holes closed with a smooth surface ⟫ : {0} Löcher mit einer glatten Fläche geschlossen
