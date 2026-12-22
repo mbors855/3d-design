@@ -8,6 +8,7 @@ import { writeSTL, soupBounds } from '../stl.js';
 import { putHandoff } from '../handoff.js';
 import { guessJaw } from '../jawguess.js';
 import { VERSION } from '../version.js';
+import { saveFile, PREVIEW } from '../bewaren.js';
 
 const $ = id => document.getElementById(id), host = $('simple'), cam = $('cam'), over = $('over'), hint = $('camHint');
 const fmt = (v, d = 1) => Number(v).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -101,6 +102,7 @@ function dim(white) {
 }
 async function openCamera() {
   boot(); worker.postMessage({ type: 'reset' }); Object.assign(A, { info: null, cover: null, ready: 0, frames: 0, film: null, recording: false, jaw: null }); job++;
+  if (PREVIEW) { A.error = 'In deze voorbeeldweergave kan de camera niet aan. Neem een film op met de camera-app en kies daarna Film gebruiken.'; return show('fout'); }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { A.error = 'De camera werkt hier niet. Open deze pagina in Safari of Chrome via https, of kies Film gebruiken.'; return show('fout'); }
   try {
     const want = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
@@ -133,15 +135,15 @@ function finish(m) {
   viewer ??= new Viewer($('viewport')); viewer.resize(); viewer.setScan(m.soup); viewer.fit();
 }
 const fileName = () => `scan_${A.jaw === 'lower' ? 'onderkaak' : 'bovenkaak'}.stl`;
-function save(data, name, type) { const u = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); }
+const save = (data, name, type) => saveFile(data, name, type).catch(e => { toast(`Downloaden lukt hier niet (${e?.code ?? e}).`, true); return null; });
 
 const DO = {
-  blad: () => { save(sheetPDF(t => tr(t, getLang())), 'scanblad.pdf', 'application/pdf'); toast('Print beide bladzijden op 100%.'); },
+  blad: () => save(sheetPDF(t => tr(t, getLang())), 'scanblad.pdf', 'application/pdf').then(ok => { if (ok) toast('Print beide bladzijden op 100%.'); }),
   anders: () => show('anders'), start: () => { stopCamera(); show('start'); }, camera: openCamera,
   scan: () => { A.recording = true; show('scannen'); }, pauze: () => { A.recording = !A.recording; show(); }, klaar: build,
   verder: () => { A.recording = true; show('scannen'); },
   opnieuw: () => { job++; A.film = null; A.result = null; A.jaw = null; if (A.stream) { worker.postMessage({ type: 'reset' }); Object.assign(A, { cover: null, frames: 0, ready: 0, recording: false, info: null }); show('klaarzetten'); } else show('start'); },
-  stl: async () => { const buf = writeSTL(A.result.soup, 'Lijnscan'), f = new File([buf], fileName(), { type: 'model/stl' }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: fileName() }); return; } catch (e) { if (e.name === 'AbortError') return; } } save(buf, fileName(), 'model/stl'); },
+  stl: async () => { const buf = writeSTL(A.result.soup, 'Lijnscan'), f = new File([buf], fileName(), { type: 'model/stl' }); if (!PREVIEW && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: fileName() }); return; } catch (e) { if (e.name === 'AbortError') return; } } save(buf, fileName(), 'model/stl'); },
   ontwerp: async () => { await putHandoff({ name: fileName(), buffer: writeSTL(A.result.soup, 'Lijnscan'), jaw: A.jaw === 'lower' ? 'ok' : 'bk', product: 'lepel' }); stopCamera(); location.href = 'index.html?handoff&eenvoudig'; },
 };
 host.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.dataset.do) DO[b.dataset.do]?.(); else if (b.dataset.jaw) { A.jaw = b.dataset.jaw; show(); } });

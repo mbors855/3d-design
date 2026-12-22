@@ -22,6 +22,7 @@ import { flattenChannels } from './channel.js';
 import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync, removeFinsAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
 import { makeZip } from './zip.js';
+import { saveFile, PREVIEW } from './bewaren.js'; // v92: bewaren op één plek, ook in een voorbeeldpagina
 import { takeHandoff } from './handoff.js';
 import { Sculpt, TOOLS } from './sculpt.js';
 import { analyzeScan, repairScan, extendBorder, keepComponentNear } from './prep.js';
@@ -114,26 +115,9 @@ function tick(text) {
   return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(() => { tickT = performance.now(); r(); }, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
 }
 const WHERE = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Bestanden → Downloads' : /Android/.test(navigator.userAgent) ? 'Mijn bestanden → Downloads' : 'je map Downloads';
-// Als de app als claude.ai-artifact draait, gaan downloads via de downloads-capability (alleen toegestane
-// extensies: STL wordt dan in een ZIP verpakt). Anders de gewone browserdownload.
-let artifactDownloads = null;
-if (window.claude?.use) window.claude.use('downloads').then(d => { artifactDownloads = d; }).catch(() => {});
-const ARTIFACT_EXT = /\.(zip|json|txt|csv|md|png|jpg|jpeg|svg|pdf|html)$/i;
-function download(blobOrBuffer, name, type = 'application/octet-stream') {
-  if (artifactDownloads) {
-    let data = blobOrBuffer instanceof Blob ? blobOrBuffer : new Blob([blobOrBuffer], { type }), file = name;
-    const go = async () => {
-      if (!ARTIFACT_EXT.test(file)) { const bytes = new Uint8Array(await data.arrayBuffer()); data = new Blob([makeZip([{ name, data: bytes }])]); file = name.replace(/\.[^.]+$/, '') + '.zip'; }
-      try { await artifactDownloads.save({ filename: file, data }); toast(`Opgeslagen: ${file}`); }
-      catch (e) { if (e?.code !== 'declined') toast(`Downloaden lukt hier niet (${e?.code ?? e}).`, true); }
-    };
-    go(); return;
-  }
-  const blob = blobOrBuffer instanceof Blob ? blobOrBuffer : new Blob([blobOrBuffer], { type });
-  const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  toast(`Opgeslagen: ${name} (${fmt(blob.size / 1048576, 1)} MB) → ${WHERE}`);
+function download(data, name, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: type ?? 'application/octet-stream' });
+  saveFile(blob, name).then(ok => { if (ok) toast(PREVIEW ? `Opgeslagen: ${ok}` : `Opgeslagen: ${name} (${fmt(blob.size / 1048576, 1)} MB) → ${WHERE}`); }, e => toast(`Downloaden lukt hier niet (${e?.code ?? e}).`, true));
 }
 const safe = s => String(s || 'project').replace(/[^a-z0-9_-]+/gi, '_').slice(0, 48);
 const jaw = () => $('jaw').value === 'onder' ? 'lower' : 'upper';
@@ -2094,14 +2078,15 @@ async function shareOutputs(outs) {
   } catch (err) { return status(err.message, true); }
   const project = $('caseName').value || 'project', title = `${project} · ${files.length} STL-bestand${files.length > 1 ? 'en' : ''}`;
   const text = `Digital Denture CAD ${VERSION} · ${project} · ${jaw() === 'upper' ? 'bovenkaak' : 'onderkaak'}\n${files.map(f => `• ${f.name} (${fmt(f.size / 1048576, 1)} MB)`).join('\n')}`;
-  const tryShare = async list => { if (!navigator.share || !navigator.canShare?.({ files: list })) return false; await navigator.share({ files: list, title, text }); return true; };
+  const tryShare = async list => { if (PREVIEW || !navigator.share || !navigator.canShare?.({ files: list })) return false; await navigator.share({ files: list, title, text }); return true; };
   try {
     let ok = await tryShare(files);
     if (!ok) ok = await tryShare(files.map(f => new File([f], f.name, { type: 'application/octet-stream' })));
     if (ok) { S.exported = true; updateDone(); result('exportResult', `${files.length} bestanden gedeeld. Kies in het menu <b>Mail</b> om ze te mailen of <b>Bewaar in Bestanden</b> om een map te kiezen.`); return; }
   } catch (err) { if (err?.name === 'AbortError') return; status(`Delen lukte niet (${err?.message ?? err}); de bestanden worden gedownload.`, true); }
   // geen deelmenu (bijv. computer of in een ingesloten weergave): losse downloads
-  for (const f of files) download(f, f.name);
+  if (PREVIEW && files.length > 1) download(makeZip(await Promise.all(files.map(async f => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })))), `${safe(project)}.zip`); // daar één bewaarvraag tegelijk
+  else for (const f of files) download(f, f.name);
   S.exported = true; updateDone();
   result('exportResult', `${files.length} STL-bestanden gedownload naar ${WHERE}.`);
 };

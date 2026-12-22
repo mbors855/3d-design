@@ -1756,4 +1756,5 @@ export default {
   ": {0} gaten gedicht met een glad vlak": [": {0} holes closed with a smooth surface", ": {0} Löcher mit einer glatten Fläche geschlossen"],
   "{0}: 1 stuk zit los van de rest": ["{0}: 1 piece is not attached to the rest", "{0}: 1 Stück hängt nicht am Rest"],
   "{0}: {1} stukken zitten los van de rest": ["{0}: {1} pieces are not attached to the rest", "{0}: {1} Stücke hängen nicht am Rest"],
+  "In deze voorbeeldweergave kan de camera niet aan. Neem een film op met de camera-app en kies daarna Film gebruiken.": ["The camera cannot be used in this preview. Record a video with the camera app and then choose Use a video.", "In dieser Vorschau lässt sich die Kamera nicht nutzen. Nimm mit der Kamera-App ein Video auf und wähle dann Video verwenden."],
 };
