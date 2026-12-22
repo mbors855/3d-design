@@ -28,7 +28,7 @@ function adviseText(i) { if (!i) return ['', '']; if (i.why) return [WHY[i.why] 
 const VIEWS = {
   start: () => `<h2>Model scannen</h2><p class="lead">Met een geprint scanblad, een lijnlaser en je telefoon.</p>
     <ul class="need"><li><span>Scanblad<small>Twee bladzijden. Print op 100%, knip uit en plak op karton.</small></span><button type="button" class="big" data-do="blad">Scanblad (PDF)</button></li>
-    <li><span>Lijnlaser<small>Een waterpas- of kruislijnlaser is goed, rood of groen.</small></span></li>
+    <li><span>Lijnlaser<small>Een waterpas- of kruislijnlaser is goed, rood of groen. Zet alleen de staande lijn aan.</small></span></li>
     <li><span>Telefoon op een standaard<small>Rechtop, ± 30 cm van het model, vrij steil van boven.</small></span></li>
     <li><span>Droog, mat model<small>Gips of geprint. Glimt het, poeder het dan dun. Geen fel licht erop.</small></span></li>
     <li><span>Testlijn op je print<small>Meet de lijn van 100 mm na. Zo klopt de maat van de scan.</small></span><label><input type="number" data-scale min="90" max="110" step="0.1" value="${(A.scale * 100).toFixed(1)}" aria-label="Testlijn op je print"> mm</label></li></ul>

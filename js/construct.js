@@ -25,7 +25,7 @@ function conformRings(rings, N, conform, { minHeight = 1.5, smooth = 3 } = {}) {
   const m = rings[0].length;
   for (let j = 0; j < m; j++) {
     if (!rings[0][j].bottom) continue;
-    const d = rings.map(r => { const p = r[j], hit = conform(p.q, N); return hit ? (hit[0] - p.q[0]) * N[0] + (hit[1] - p.q[1]) * N[1] + (hit[2] - p.q[2]) * N[2] : null; });
+    const lift = q => { const hit = conform(q, N); return hit ? (hit[0] - q[0]) * N[0] + (hit[1] - q[1]) * N[1] + (hit[2] - q[2]) * N[2] : null; }, d = rings.map(r => lift(r[j].q)), raw = d.slice();
     const hits = d.map((v, i) => v === null ? -1 : i).filter(i => i >= 0);
     if (!hits.length) continue;
     for (let i = 0; i < d.length; i++) if (d[i] === null) {
@@ -33,6 +33,10 @@ function conformRings(rings, N, conform, { minHeight = 1.5, smooth = 3 } = {}) {
       d[i] = before === undefined ? d[after] : after === undefined ? d[before] : d[before] + (d[after] - d[before]) * (i - before) / (after - before);
     }
     for (let it = 0; it < smooth; it++) { const c = d.slice(); for (let i = 1; i < d.length - 1; i++) d[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4; }
+    // v92: een smal bandje werd door dat gladstrijken weggemiddeld: de onderkant liep er tot 0,7 mm doorheen. Daarom nergens meer
+    // dan 0,2 mm onder de gemeten hoogte, ook halverwege twee ringen.
+    for (let i = 0; i < d.length; i++) if (raw[i] !== null) d[i] = Math.max(d[i], raw[i] - 0.2);
+    for (let i = 0; i + 1 < d.length; i++) { const m = lift(rings[i][j].q.map((v, k) => (v + rings[i + 1][j].q[k]) / 2)); if (m === null) continue; const e = m - 0.2 - (d[i] + d[i + 1]) / 2; if (e > 0) { d[i] += e; d[i + 1] += e; } }
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i], top = Math.min(...r.filter(p => !p.bottom).map(p => p.n));
       const v = Math.min(d[i], top - r[j].n - minHeight);

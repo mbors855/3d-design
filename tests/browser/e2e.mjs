@@ -4,7 +4,7 @@
 //   per geval: file (scan), copyFile (v82: oude prothese of beetwal als voorbeeld), antFile (v83: antagonist), pre/settings,
 //   evalBefore/evalAfter, snel (hoort bij de korte ronde)
 //   v92: TAKEN=<n> gevallen tegelijk (standaard: aantal kernen), SNEL=1 = korte ronde. Elke uitkomst wordt vergeleken met
-//   tests/browser/ijkpunt.json (facetten, volume, gesloten, snijdend); IJKEN=1 schrijft het ijkpunt opnieuw. Zo hoeft de vorige
+//   tests/browser/ijkpunt.json (facetten, volume, gesloten, snijdend, hoe ver in de kaak); IJKEN=1 schrijft het ijkpunt opnieuw. Zo hoeft de vorige
 //   versie niet meer mee te draaien om te zien of er iets veranderd is.
 // Geen webserver nodig: de testbrowser krijgt de bestanden van de repo rechtstreeks van schijf (http://ddcad.test/).
 // Per geval: gesloten / niet-manifold / losse delen / zelfdoorsnijdingen van elk werkstuk, de meldingen, een schermafdruk
@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { intoTissue } from './weefsel.mjs';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const REPO = process.env.REPO || path.resolve(here, '../..');
 let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire('/opt/npm-tools/node_modules/')('playwright')); }
@@ -102,13 +103,14 @@ async function runCase(browser, c) {
   // ontwerpen als ruwe float32-soup bewaren (voor afbeeldingen en metingen)
   const stls = await page.evaluate(new Function(`${b64of} const S = window.ddcad.S, o = {}; for (const [k, p] of Object.entries(S.plates)) if (p?.soup) o[k] = b64(p.soup); if (S.scan) o.__scan = b64(S.scan); (S.parts || []).forEach((p, i) => { o['__part' + i] = b64(p.soup); }); for (const [k, v] of Object.entries(window.__save || {})) o['x_' + k] = b64(v); return o;`));
   for (const [k, b] of Object.entries(stls)) writeFileSync(`${outdir}/${c.name}__${k}.f32`, Buffer.from(b, 'base64'));
+  { const f32 = b => { const q = Buffer.from(b, 'base64'); return new Float32Array(q.buffer.slice(q.byteOffset, q.byteOffset + q.byteLength)); }, parts = Object.keys(stls).filter(k => k.startsWith('__part')).map(k => f32(stls[k])); if (stls.__scan) for (const k of ['lepel', 'beetplaat', 'basis', 'monoblock']) if (stls[k] && res.plates[k]) { const t = intoTissue(f32(stls.__scan), f32(stls[k]), parts); res.plates[k].weefsel = t.depth; if (t.depth > 0.2) log(`  ${k} steekt tot ${t.depth} mm in de kaak bij (${t.at}), ${t.points} punten`); } }
   const outl = await page.evaluate(() => { const S = window.ddcad.S, o = {}; for (const k of ['lepel', 'beetplaat', 'basis']) { const s = S.contours.get(k); if (s?.points?.length) o[k] = { points: s.points, edge: s.edge ?? null, closed: s.closed }; } o.designedFrom = S.designedFrom ?? null; o.frame = S.frame ?? null; return o; });
   writeFileSync(`${outdir}/${c.name}__outline.json`, JSON.stringify(outl));
   await page.screenshot({ path: `${outdir}/${c.name}.png` });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   summary.push({ name: c.name, secs, errors, ...res });
   log(`\n=== ${c.name} (${secs} s) ===`);
-  for (const [k, p] of Object.entries(res.plates)) log(`  ${k}: ${p.faces} f · open ${p.open} · niet-manifold ${p.nonManifold} · delen ${p.components} · overlap ${p.selfPairs} · vol ${p.volume} · ${p.file}`);
+  for (const [k, p] of Object.entries(res.plates)) log(`  ${k}: ${p.faces} f · open ${p.open} · niet-manifold ${p.nonManifold} · delen ${p.components} · overlap ${p.selfPairs} · vol ${p.volume}${p.weefsel != null ? ` · in de kaak ${p.weefsel}` : ''} · ${p.file}`);
   log('  log:', res.autoLog.replace(/\n/g, ' | ').slice(0, 400));
   const longs = appLongs;
   if (longs.length) log(`  blokkades: langste ${longs.slice(0, 5).join(', ')} ms · ${longs.filter(v => v > 1000).length} langer dan 1 s`);
@@ -138,7 +140,7 @@ const order = new Map(cases.map((c, i) => [c.name, i])); summary.sort((a, b) => 
 writeFileSync(`${outdir}/summary.json`, JSON.stringify(summary, null, 1));
 
 // v92: vergelijken met het ijkpunt (de uitkomst van de vorige goedgekeurde versie)
-const IJK = path.join(here, 'ijkpunt.json'), short = p => ({ faces: p.faces, volume: p.volume, open: p.open, nonManifold: p.nonManifold, components: p.components, selfPairs: p.selfPairs });
+const IJK = path.join(here, 'ijkpunt.json'), short = p => ({ faces: p.faces, volume: p.volume, open: p.open, nonManifold: p.nonManifold, components: p.components, selfPairs: p.selfPairs, weefsel: p.weefsel });
 let ref = {}; try { ref = JSON.parse(readFileSync(IJK, 'utf8')); } catch { /* nog geen ijkpunt */ }
 let bad = 0, changed = 0;
 console.log('\nVergelijking met het ijkpunt' + (ref.versie ? ` (v${ref.versie})` : '') + ':');
@@ -150,6 +152,7 @@ for (const c of summary) {
     const r = R?.platen?.[k];
     // slechter dan het ijkpunt (of, bij een nieuw geval, niet gesloten) = fout; een andere vorm is alleen een melding
     for (const q of ['open', 'nonManifold', 'selfPairs']) if (p[q] > (r?.[q] ?? 0)) { wrong = true; notes.push(`${k}: ${q} ${r?.[q] ?? 0} → ${p[q]}`); }
+    if (p.weefsel > (r?.weefsel ?? 0.2) + 0.1) { wrong = true; notes.push(`${k}: steekt ${p.weefsel} mm in de kaak (was ${r?.weefsel ?? '≤ 0,2'})`); }
     if (r && (p.faces !== r.faces || Math.abs(p.volume - r.volume) > 0.15)) notes.push(`${k}: ${r.faces} → ${p.faces} f, ${r.volume} → ${p.volume} mm³`);
   }
   for (const k of Object.keys(R?.platen ?? {})) if (!c.plates[k]) { wrong = true; notes.push(`${k} ontbreekt`); }

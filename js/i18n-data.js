@@ -1666,7 +1666,7 @@ export default {
   "Twee bladzijden. Print op 100%, knip uit en plak op karton.": ["Two pages. Print at 100%, cut out and glue to cardboard.", "Zwei Seiten. Mit 100 % drucken, ausschneiden und auf Karton kleben."],
   "Scanblad (PDF)": ["Scan sheet (PDF)", "Scanblatt (PDF)"],
   "Lijnlaser": ["Line laser", "Linienlaser"],
-  "Een waterpas- of kruislijnlaser is goed, rood of groen.": ["A levelling or cross-line laser is fine, red or green.", "Ein Nivellier- oder Kreuzlinienlaser ist gut, rot oder grün."],
+  "Een waterpas- of kruislijnlaser is goed, rood of groen. Zet alleen de staande lijn aan.": ["A levelling or cross-line laser is fine, red or green. Use the vertical line only.", "Ein Nivellier- oder Kreuzlinienlaser ist gut, rot oder grün. Nur die senkrechte Linie einschalten."],
   "Telefoon op een standaard": ["Phone on a stand", "Handy auf einem Stativ"],
   "Rechtop, ± 30 cm van het model, vrij steil van boven.": ["Upright, about 30 cm from the model, looking down steeply.", "Hochkant, etwa 30 cm vom Modell, recht steil von oben."],
   "Droog, mat model": ["Dry, matt model", "Trockenes, mattes Modell"],
