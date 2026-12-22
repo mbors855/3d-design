@@ -9,7 +9,7 @@ Scannen en ontwerpen in de browser: individuele lepels, beetplaten en protheses 
 | Pagina | Wat |
 |---|---|
 | `index.html` | Ontwerpen. **Eenvoudig**: scan kiezen, werkstuk kiezen, klaar. **Alle instellingen**: elke stap apart (opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → bewerken → controle → productie) |
-| `scanner.html` | Scannen met de telefoon: met alleen een film rond het model (v95), of met een geprint scanblad en een lijnlaser. De scan gaat meteen door naar het ontwerpen |
+| `scanner.html` | Scannen met de telefoon: met alleen een film rond het model (v95; de film wordt eerst gekeurd, v96), of met een geprint scanblad en een lijnlaser. De scan gaat meteen door naar het ontwerpen |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 | `scan-lab/` | Scanlab V0.114 (ChatGPT): losse proef met film zonder laser, voor droge testmodellen. Geeft geen maat en geen export; staat onder *Alle instellingen → Scan*. Vanaf v95 doet `scanner.html` dit wél, met maat |
 

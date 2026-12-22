@@ -3,6 +3,7 @@
 import { Film, roiFrom } from './film.js';
 import { Diepte } from './diepte.js';
 import { finish, gaps } from './meting.js';
+import { keur } from './keuring.js';
 let film = null, help = null, last = null, gray = null;
 const tell = (step, v) => postMessage({ type: 'progress', step, v });
 onmessage = e => {
@@ -10,6 +11,7 @@ onmessage = e => {
   try {
     if (m.type === 'frame') { film ??= new Film(); const t = performance.now(), n = m.w * m.h, c = new Uint8Array(m.buf); gray = new Uint8Array(n); for (let i = 0, o = 0; i < n; i++, o += 4) gray[i] = (c[o] * 77 + c[o + 1] * 150 + c[o + 2] * 29) >> 8; const r = film.add(gray, m.w, m.h, m.t); postMessage({ type: 'info', ...r, ms: performance.now() - t }); }
     else if (m.type === 'reset') { film = new Film(); help = null; }
+    else if (m.type === 'keur') { let k = null; try { k = keur(film ?? new Film()); } catch (err) { console.error(err); } postMessage({ type: 'gekeurd', keur: k }); } // lukt het keuren niet, dan gewoon rekenen
     else if (m.type === 'solve') {
       const r = film.solve({ scale: m.scale, tell: v => tell('standen', v) }), { seeds, jobs } = film.plan(), frames = film.keys.map(k => k.L[1]);
       help = { K: film.K, cams: film.cams, size: film.size, seeds, area: film.area, step: film.raster, frames: frames.map(L => ({ L: [null, L] })) };

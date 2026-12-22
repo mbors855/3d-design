@@ -218,6 +218,26 @@
   }
  },
  {
+  "name": "L_waslijnen_boven",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_wal_lijnen.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "L_waslijnen_onder",
+  "jaw": "onder",
+  "copyFile": "out/cases/ok_wal_lijnen.stl",
+  "work": "prothese"
+ },
+ {
+  "name": "L_oude_prothese",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_oud_92.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
   "name": "L_voorbeeld_los",
   "file": "out/cases/t_bk_lang.stl",
   "copyFile": "out/cases/t_plaat_los.stl",

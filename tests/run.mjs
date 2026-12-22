@@ -2283,7 +2283,7 @@ await blok(async () => {
 
 // ---------- v95: scannen met alleen een film (zonder laser) ----------
 await blok(async () => {
-  const { pyramid, klt, Mal } = await import(J + 'scan/volgen.js'); const { bundle, rms, similar, centre } = await import(J + 'scan/standen.js'); const { Film, roiFrom } = await import(J + 'scan/film.js'); const { Diepte } = await import(J + 'scan/diepte.js');
+  const { pyramid, klt, Mal } = await import(J + 'scan/volgen.js'); const { bundle, rms, similar, centre } = await import(J + 'scan/standen.js'); const { Film, roiFrom } = await import(J + 'scan/film.js'), { keur } = await import(J + 'scan/keuring.js'); const { Diepte } = await import(J + 'scan/diepte.js');
   const { FilmSim } = await import('./filmsim.mjs'); const { TriBVH } = await import(J + 'bvh.js'); const { rodrigues, mul } = await import(J + 'scan/camera.js');
   const rnd = (s => () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; })(77);
   const mids = s => { const o = []; for (let i = 0; i < s.length; i += 9) o.push([0, 1, 2].map(k => (s[i + k] + s[i + 3 + k] + s[i + 6 + k]) / 3)); return o; };
@@ -2314,6 +2314,15 @@ await blok(async () => {
     const S = new FilmSim({ w: 540, h: 960, frames: 40, ss: 1, blur: 0.6, sheet: false }), { r, m, F } = run(S); assert.ok(!r.sheet && !m.metric && m.table, JSON.stringify({ ...r, table: m.table }));
     const s = m.soup; let lo = Infinity, hi = -Infinity, flat = 0, n = s.length / 9; for (let i = 2; i < s.length; i += 3) { lo = Math.min(lo, s[i]); hi = Math.max(hi, s[i]); } for (let i = 0; i < s.length; i += 9) { if (Math.max(s[i + 2], s[i + 5], s[i + 8]) < lo + 1) flat++; } assert.ok(hi - lo > 12 && hi - lo < 40, `hoogte ${(hi - lo).toFixed(1)}`); assert.ok(flat < 0.12 * n, `onderste mm: ${(100 * flat / n).toFixed(0)} % (tafel?)`);
     assert.ok(roiFrom({ blad: 56 })([0, 0, 5]) && !roiFrom({ blad: 56 })([0, 0, 0.2]) && roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 4]) && !roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 0.5]));
+  });
+  await test('v96 film keuren: goed gaat door; te glad, te kort, te licht, te donker, bewogen en een halve ronde krijgen elk hun eigen melding', () => {
+    const O = { w: 540, h: 960, frames: 40, ss: 1 }, read = (S, change = g => g) => { const F = new Film(); for (let i = 0; i < S.n; i++) F.add(change(S.frame(i), i), S.w, S.h, i / 10); return keur(F); }, good = new FilmSim(O), all = Array.from({ length: O.frames }, (_, i) => good.frame(i)), from = change => read({ ...O, n: O.frames, frame: i => all[i] }, change);
+    const a = from(); assert.ok(a.oordeel !== 'slecht' && !a.punten.some(p => p !== 'klein'), JSON.stringify(a)); assert.equal(a.maten.rond, 360); assert.ok(a.maten.mm > 3.4 && a.maten.mm < 4.6 && a.punten.includes('klein'), `op dit kleine formaat hoort ‘klein in beeld’ erbij: ${JSON.stringify(a)}`);
+    const b = read(new FilmSim({ ...O, surf: 'glad', bump: 0, noise: 5 })); assert.ok(b.oordeel === 'slecht' && b.punten[0] === 'glad', 'glad: ' + JSON.stringify(b));
+    assert.equal(from(g => g.map(v => Math.min(255, v * 1.45))).punten.includes('wit'), true, 'te licht'); assert.ok(from(g => g.map(v => v * 0.2)).punten.includes('donker'), 'te donker');
+    const smear = (g, i) => { if (i % 2) return g; const o = new Uint8Array(g.length), n = 19; for (let y = 0; y < O.h; y++) { let s = 0; for (let x = 0; x < O.w; x++) { s += g[y * O.w + x] - (x >= n ? g[y * O.w + x - n] : 0); o[y * O.w + x] = s / Math.min(n, x + 1); } } return o; }; assert.ok(from(smear).punten.includes('wazig'), 'bewogen');
+    const h = read(new FilmSim({ ...O, turns: 0.45, frames: 24 })); assert.ok(h.oordeel !== 'slecht' && h.punten.includes('rond') && Math.abs(h.maten.rond - 162) < 12, 'halve ronde: ' + JSON.stringify(h));
+    const still = new Film(); for (let i = 0; i < 20; i++) still.add(all[0], O.w, O.h, i / 10); assert.deepEqual(keur(still).punten, ['kort'], 'stilstaand'); assert.deepEqual(keur(new Film()).punten, ['kort'], 'niets gelezen');
   });
   await test('v95 stilstaande film of een te glad model: een duidelijke melding en niets verzonnen', () => {
     const S = new FilmSim({ w: 540, h: 960, frames: 20, ss: 1 }), one = S.frame(3), F = new Film(); for (let i = 0; i < 20; i++) F.add(one, S.w, S.h, i / 10); assert.throws(() => F.solve({}), /^Error: Te weinig/);

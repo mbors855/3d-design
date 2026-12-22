@@ -8,6 +8,7 @@ import { BY_ID, DISC } from './blad.js';
 import { partners, merge } from './diepte.js';
 import { Cloud, orient, surface, peel } from './vlak.js';
 import { finish, gaps, largest } from './meting.js';
+import { lightOf, modelArea } from './keuring.js';
 
 const med = a => { if (!a.length) return NaN; const s = Float64Array.from(a).sort(); return s[s.length >> 1]; };
 
@@ -33,7 +34,7 @@ export class Film {
     if (far > 0.75 || part < 0.6) this.pool.push(F); if (this.pool.length && (far > 1.2 || part < 0.5 || this.pool.length > 4)) this.commit();
     return { ...info, keys: this.keys.length, sheet: this.marked ?? 0 };
   }
-  commit() { const b = this.pool.reduce((a, c) => c.sharp > a.sharp ? c : a, this.pool[0]); this.pool = []; this.seed = null; if (!b) return; b.marks = findMarkers(b.raw.d, b.w, b.h).filter(m => m.on === 'disc'); b.raw = null; this.keys.push(b); if (b.marks.length >= 4) this.marked = (this.marked ?? 0) + 1; if (this.keys.length > this.most) { this.keys = this.keys.filter((k, i, all) => { if (i % 2) return false; if (i) k.way = join(all[i - 1].way, k.way); return true; }); this.step *= 1.6; } }
+  commit() { const b = this.pool.reduce((a, c) => c.sharp > a.sharp ? c : a, this.pool[0]); this.pool = []; this.seed = null; if (!b) return; b.marks = findMarkers(b.raw.d, b.w, b.h).filter(m => m.on === 'disc'); b.light = lightOf(b.raw.d, b.w, b.h, modelArea(b.marks, b.w, b.h)); b.raw = null; this.keys.push(b); if (b.marks.length >= 4) this.marked = (this.marked ?? 0) + 1; if (this.keys.length > this.most) { this.keys = this.keys.filter((k, i, all) => { if (i % 2) return false; if (i) k.way = join(all[i - 1].way, k.way); return true; }); this.step *= 1.6; } }
   end() { if (this.pool.length) this.commit(); const m = med(this.keys.map(k => k.sharp)), out = []; let way = null; for (const k of this.keys) { way = out.length ? (way ? join(way, k.way) : k.way) : null; if (k.sharp > 0.55 * m) { k.way = way; way = null; out.push(k); } } this.keys = out; this.prev = this.seed = null; return out.length; } // wazige beelden (scherpstellen, snelle beweging) tellen niet mee
 
   // Punten volgen van sleutelbeeld naar sleutelbeeld. Elk spoor: { f: [beeld], u: [], v: [] }

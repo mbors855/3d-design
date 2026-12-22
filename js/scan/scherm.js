@@ -25,6 +25,17 @@ const WHY = {
   'laser-wand': 'Laat de laserlijn ook over de wandkaart lopen', 'laser-schijf': 'Laat de laserlijn over de schijf lopen', vlak: 'Houd de laser stil en recht', snel: 'Draai iets langzamer',
 };
 const angleOk = i => i?.ready && (i.angle === 0 || i.angle >= 14);
+// v96: de film wordt gekeurd vóór het rekenen (keuring.js): [wat er mis is, wat je eraan doet]
+const KEUR = {
+  kort: ['Er staan te weinig verschillende beelden in de film.', 'Film 15 tot 30 seconden en loop rustig helemaal om het model heen.'],
+  glad: ['Er is te weinig tekening op het model.', 'Spuit van ± 40 cm afstand een wolkje occlusiespray op het model, of zet met een potlood veel kleine stippen.'],
+  wit: ['Het model is te licht: delen zijn helemaal wit.', 'Zet de lamp verder weg. Of houd in de camera-app je vinger op het model en schuif de helderheid omlaag.'],
+  donker: ['Het model is te donker.', 'Zet het model bij het raam of onder een lamp die stilstaat.'],
+  wazig: ['Veel beelden zijn bewogen.', 'Loop langzamer en houd de telefoon met twee handen vast.'],
+  klein: ['Het model is klein in beeld.', 'Ga dichterbij, tot ± 20 cm.'],
+  rond: ['Je bent niet helemaal om het model heen gegaan.', 'Loop een hele ronde, dan komt elke kant in beeld.'],
+};
+const keurTips = k => k.punten.map(p => KEUR[p]).filter(Boolean).map(([a, b]) => `<li><b>${a}</b><br>${b}</li>`).join('');
 const WIDE = 2; // mm: is de laserlijn breder, dan worden de kam en de plooi minder scherp
 function adviseText(i) { if (!i) return ['', '']; if (i.white > 236 || (i.white > 200 && /^laser|vlak/.test(i.why ?? ''))) return ['Te veel licht: doe een lamp uit of ga uit de zon', 'let']; if (i.why) return [WHY[i.why] ?? '', 'let']; if (!angleOk(i)) return ['Zet de laser verder opzij van de telefoon', 'let']; if (!i.points) return ['Laat de laserlijn over het model lopen', 'let']; if (A.view === 'klaarzetten' && i.off > 3) return ['Laat de lijn door het midden van de schijf lopen', 'let']; if (A.view === 'klaarzetten' && i.high < 45) return ['Zet de telefoon hoger: dan is de plooi te zien', 'let']; if (A.view === 'klaarzetten' && i.dist > 430) return ['Zet de telefoon dichterbij', 'let']; if (A.view === 'klaarzetten' && i.wide > WIDE) return ['Brede laserlijn: plak het venster van de laser af tot een staande spleet van 1 mm', 'let']; return [A.film ? '' : A.view === 'scannen' ? (A.recording ? 'Goed zo, draai rustig door' : 'Gepauzeerd') : 'Alles staat goed', 'ok']; }
 
@@ -53,6 +64,9 @@ const VIEWS = {
     <div class="foot two"><label class="big btn" data-file>Film kiezen<input type="file" data-film2 accept="video/*" hidden></label><label class="big btn primary" data-file>Film maken<input type="file" data-film2 accept="video/*" capture="environment" hidden></label></div>`,
   lezen: () => { const f = A.fs ?? {}; return `<h2>De film wordt gelezen</h2><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(100 * (f.part ?? 0))}"><i style="width:${Math.round(4 + 96 * (f.part ?? 0))}%"></i></div>
     <ul class="facts"><li>${f.keys ?? 0} scherpe beelden bewaard</li>${f.sheet ? '<li>Scanblad in beeld</li>' : ''}</ul><p class="hint">Het programma kiest zelf de scherpe beelden. Daarna rekent het ± een minuut.</p><div class="links"><button type="button" data-do="film">Stoppen</button></div>`; },
+  keuring: () => { const k = A.fs.keur; return `<div class="verdict let"><h2>Deze film wordt geen goede scan</h2><p>Film liever nog een keer. Dat scheelt je het rekenen.</p></div>
+    <ul class="tips">${keurTips(k)}</ul>
+    ${k.punten.includes('kort') ? '' : '<div class="links"><button type="button" data-do="toch">Toch uitrekenen</button></div>'}<div class="foot two"><label class="big btn" data-file>Film kiezen<input type="file" data-film2 accept="video/*" hidden></label><label class="big btn primary" data-file>Film maken<input type="file" data-film2 accept="video/*" capture="environment" hidden></label></div>`; },
   anders: () => `<h2>Andere manieren</h2>
     <ul class="need"><li><span>Een scan-app op je telefoon<small>Scan het model met de app en bewaar het als PLY, OBJ of STL. Open dat bestand daarna in het ontwerpprogramma; de maat wordt vanzelf omgerekend naar millimeters.</small></span></li>
     <li><span>Silhouet uit een film<small>Geeft alleen de buitenvorm. Het verhemelte en de plooi ontbreken: niet bruikbaar voor een lepel, plaat of prothese.</small></span><a class="big btn" href="legacy/scanner-silhouet.html">Openen</a></li></ul>
@@ -66,8 +80,8 @@ const VIEWS = {
     ${A.film ? '' : `<div class="two"><button type="button" class="big" data-do="pauze">${A.recording ? 'Pauze' : 'Verder'}</button><button type="button" class="big" data-do="opnieuw">Opnieuw</button></div>`}<div class="foot"><button type="button" class="big primary" data-do="klaar" ${A.frames >= 20 ? '' : 'disabled'}>Klaar</button></div>`; },
   rekenen: () => { if (A.mode !== 'film') return `<h2>De scan wordt uitgerekend</h2><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(A.done * 100)}"><i style="width:${Math.round(4 + A.done * 96)}%"></i></div><p class="hint">Dit duurt meestal minder dan een minuut.</p>`;
     const f = A.fs, at = ['standen', 'diepte', 'net'].indexOf(f.stage), done = at < 0 ? 0 : [0.05, 0.35, 0.9][at] + [0.3, 0.55, 0.1][at] * (f.v ?? 0), row = (k, t, out) => `<li class="${at > k ? 'ok' : ''}">${t}<output>${out}</output></li>`;
-    return `<h2>De scan wordt uitgerekend</h2><ul class="live">${row(-1, 'Scherpe beelden gekozen', f.keys)}${row(0, 'Camerastanden', at > 0 ? (f.r?.sheet ? 'met scanblad' : 'zonder scanblad') : '')}${row(1, 'Diepte per beeld', at === 1 ? `${f.maps ?? 0} / ${f.jobs ?? 0}` : '')}${row(2, 'Oppervlak', '')}</ul>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(done * 100)}"><i style="width:${Math.round(4 + done * 96)}%"></i></div><p class="hint">Dit duurt ± een minuut. Laat het scherm aan.</p>`; },
+    return `<h2>De scan wordt uitgerekend</h2><ul class="live">${row(-1, 'Scherpe beelden gekozen', f.keys)}${f.keur ? row(-1, 'Film gekeurd', f.keur.oordeel === 'goed' ? 'goed' : 'kan beter') : ''}${row(0, 'Camerastanden', at > 0 ? (f.r?.sheet ? 'met scanblad' : 'zonder scanblad') : '')}${row(1, 'Diepte per beeld', at === 1 ? `${f.maps ?? 0} / ${f.jobs ?? 0}` : '')}${row(2, 'Oppervlak', '')}</ul>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(done * 100)}"><i style="width:${Math.round(4 + done * 96)}%"></i></div><p class="hint">Dit duurt ± een minuut. Laat het scherm aan.</p>${f.keur?.punten.length && f.stage !== 'net' ? `<p class="hint">Voor een volgende film:</p><ul class="tips">${keurTips(f.keur)}</ul>` : ''}`; },
   fout: () => A.mode === 'film' ? `<h2>Dat lukte niet</h2><p class="say let">${A.error}</p><ul class="tips"><li>Meer tekening op het model: occlusiespray van ± 40 cm, of veel potloodstippen.</li><li>Stil licht, de lamp van de telefoon uit.</li><li>Langzaam bewegen, 15 tot 30 seconden, het hele model in beeld.</li></ul><button type="button" class="big primary" data-do="film">Nog een film</button>` : `<h2>Dat lukte niet</h2><p class="say let">${A.error}</p><button type="button" class="big primary" data-do="${A.stream ? 'verder' : 'start'}">${A.stream ? 'Verder scannen' : 'Terug naar het begin'}</button>`,
   filmklaar: () => { const R = A.result, M = A.maat;
     if (!R.metric) return `<div class="verdict let"><h2>Klaar, nog zonder maat</h2><p>Er stond geen scanblad in beeld. Tik in de scan twee punten aan waarvan je de afstand weet, en vul die afstand in.</p></div>
@@ -89,7 +103,7 @@ const VIEWS = {
 };
 function show(v = A.view) {
   const same = v === A.view; A.view = v; const top = same ? host.scrollTop : 0; host.innerHTML = VIEWS[v](); host.dataset.view = v; document.body.dataset.simple = v; host.scrollTop = top;
-  const film = A.mode === 'film' || v === 'start', live = ['klaarzetten', 'scannen', 'lezen'].includes(v) || (v === 'rekenen' && (A.stream || (film && cam.src))), done = v === 'klaar' || v === 'filmklaar'; $('camBox').classList.toggle('hide', !live); $('viewport').classList.toggle('hide', !done); $('setup').classList.toggle('hide', live || done || film); $('setupFilm').classList.toggle('hide', live || done || !film); // v95: de film blijft staan terwijl er gerekend wordt if (v === 'scannen') drawMap();
+  const film = A.mode === 'film' || v === 'start', live = ['klaarzetten', 'scannen', 'lezen', 'keuring'].includes(v) || (v === 'rekenen' && (A.stream || (film && cam.src))), done = v === 'klaar' || v === 'filmklaar'; $('camBox').classList.toggle('hide', !live); $('viewport').classList.toggle('hide', !done); $('setup').classList.toggle('hide', live || done || film); $('setupFilm').classList.toggle('hide', live || done || !film); // v95: de film blijft staan terwijl er gerekend wordt if (v === 'scannen') drawMap();
 }
 
 // ---------- worker ----------
@@ -186,7 +200,7 @@ async function readFilm(file) {
     const played = await new Promise(ok => { if (!cam.requestVideoFrameCallback) return ok(false); const id = ++loop, stop = v => { cam.onended = null; cam.pause(); ok(v); }, next = (_, meta) => { if (id !== loop || run !== FW.run) return stop(true); send(meta.mediaTime); cam.playbackRate = Math.max(0.2, Math.min(2, 100 / FW.ms * FW.pace)); cam.requestVideoFrameCallback(next); }; cam.currentTime = 0; cam.onended = () => stop(true); cam.requestVideoFrameCallback(next); cam.play().catch(() => stop(false)); });
     if (!played) { const st = Math.max(1 / 12, D / 400); for (let t = 0; t < D && run === FW.run; t += st) { await seekTo(t); while (busy && run === FW.run) await sleep(10); send(t); } } // afspelen mag niet (energiebesparing): beeld voor beeld
     while (busy && run === FW.run) await sleep(20); if (run !== FW.run) return;
-    A.fs.stage = 'standen'; A.fs.v = 0; show('rekenen'); W.postMessage({ type: 'solve', scale: A.scale });
+    A.fs.part = 1; if (A.view === 'lezen') patch(); W.postMessage({ type: 'keur' }); // daarna filmMsg → 'gekeurd'
   } catch (e) { if (run === FW.run) filmFail(e.message); } // de film blijft in beeld tot er een nieuwe komt (stopFilm ruimt hem op)
 }
 const give = w => { const j = FW.jobs.shift(); if (j) { FW.cur.set(w, j); w.postMessage({ type: 'job', ...j }); } else FW.cur.delete(w); };
@@ -195,10 +209,12 @@ function spread(jobs, share, run) {
   for (let i = 0; i < n; i++) { let w; try { w = filmWorker(); } catch { break; } w.onmessage = e => filmMsg(e.data, w, run); w.onerror = () => { const j = FW.cur.get(w); if (j) FW.jobs.unshift(j); FW.cur.delete(w); FW.help = FW.help.filter(x => x !== w); w.terminate(); if (!FW.cur.has(FW.main)) give(FW.main); }; w.postMessage({ type: 'help', ...share }); FW.help.push(w); }
   for (const w of [FW.main, ...FW.help]) give(w);
 }
+const solveFilm = () => { A.fs.stage = 'standen'; A.fs.v = 0; show('rekenen'); FW.main.postMessage({ type: 'solve', scale: A.scale }); };
 // (grote stappen tussen twee gelezen beelden: de film loopt langzamer, FW.pace)
 function filmMsg(m, W, run) {
   if (run !== FW.run) return; const f = A.fs;
   if (m.type === 'info') { FW.free(); FW.ms = 0.8 * FW.ms + 0.2 * m.ms; if (m.far != null) FW.pace = Math.max(0.15, Math.min(1.5, FW.pace * Math.max(0.6, Math.min(1.25, 0.45 / Math.max(0.05, m.far))))); f.keys = m.keys; f.sheet ||= m.sheet >= 3; if (A.view === 'lezen') patch(); }
+  else if (m.type === 'gekeurd') { f.keur = m.keur; if (m.keur?.oordeel === 'slecht') show('keuring'); else solveFilm(); }
   else if (m.type === 'progress') { f.stage = m.step === 'net' ? 'net' : 'standen'; f.v = m.v; if (A.view === 'rekenen') patch(); }
   else if (m.type === 'solved') { f.r = m.r; f.keys = m.r.keys; f.stage = 'diepte'; f.v = 0; f.jobs = m.jobs.length; f.maps = 0; show(); spread(m.jobs, m.share, run); }
   else if (m.type === 'map' || (m.type === 'error' && m.during === 'job')) {
@@ -229,6 +245,7 @@ const DO = {
   blad: () => save(sheetPDF(t => tr(t, getLang())), 'scanblad.pdf', 'application/pdf').then(ok => { if (ok) toast('Print beide bladzijden op 100%.'); }),
   anders: () => show('anders'), start: () => { stopCamera(); stopFilm(); A.mode = 'laser'; show('start'); }, camera: openCamera, laser: () => { A.mode = 'laser'; show('laser'); }, film: () => { stopCamera(); stopFilm(); A.mode = 'film'; A.result = null; show('film'); },
   maat: () => { const M = A.maat; if (!(M.pts.length === 2 && M.mm > 0 && M.d > 0)) return; A.fs.stage = 'net'; A.fs.v = 0; show('rekenen'); FW.main.postMessage({ type: 'maat', k: M.mm / M.d }); },
+  toch: () => { if (FW.main && A.view === 'keuring') solveFilm(); },
   scan: () => { A.recording = true; show('scannen'); }, pauze: () => { A.recording = !A.recording; show(); }, klaar: build,
   verder: () => { A.recording = true; show('scannen'); },
   opnieuw: () => { job++; A.film = null; A.result = null; A.jaw = null; if (A.stream) { worker.postMessage({ type: 'reset' }); Object.assign(A, { cover: null, frames: 0, ready: 0, recording: false, info: null }); show('klaarzetten'); } else show('start'); },

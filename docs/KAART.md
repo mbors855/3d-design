@@ -67,7 +67,7 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/gingiva.js** (25 kB) v74: anatomisch tandvlees voor een prothese, gemodelleerd zoals in was en als één gesloten lichaam berekend. `GINGIVA_TYPES`, `signedDistanceTo`, `signedDistanceToSheet`, `footprintFields`, `footprintDistance`, `gingivaSteps`
 - **js/grind.js** (7 kB) Inslijpen: automatisch (penetraties met de antagonist wegnemen, centrisch en in de bewegingsbanen) en handmatig met een slijpkop (vinger of muis). `finishGeometry`, `grindStep`, `brush`, `geometrySnapshot`, `restoreGeometry`
 - **js/handoff.js** (1 kB) Bestand doorgeven tussen pagina's (orderoverzicht → CAD) via IndexedDB; werkt ook voor grote STL's. `putHandoff`, `takeHandoff`
-- **js/i18n-data.js** (245 kB) v71: woordenboek Nederlands → [English, Deutsch]
+- **js/i18n-data.js** (256 kB) v71: woordenboek Nederlands → [English, Deutsch]
 - **js/i18n.js** (14 kB) v71: taalkeuze Nederlands / English / Deutsch. `LANGS`, `getLang`, `locale`, `tr`, `t`, `setLang`
 - **js/intaglio.js** (6 kB) Weefselzijde (binnenkant) uit een afgewerkt, gesloten product halen. `extractIntaglio`
 - **js/isofield.js** (11 kB) v74: iso-oppervlak van een willekeurig veld (surface nets op een verspreid raster), zoals isosheet.js, maar met een functie in plaats van 'afstand tot de scan'. `isoField`, `isoFieldSync`, `taubin`
@@ -115,27 +115,35 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 ## Scanprogramma
 
 - **js/scan/blad.js** (6 kB) v92: het scanblad van de lijnscan. `CODES`, `DISC`, `WALL`, `MARKERS`, `BY_ID`, `inkAt`, `sheetPDF`
-- **js/scan/camera.js** (8 kB) v92: camerameetkunde voor de lijnscan. `rodrigues`, `mul`, `apply`, `unapply`, `project`, `ray`, `solve`, `homography`, `planarPose`, `refinePose`, `calibrate`
+- **js/scan/camera.js** (9 kB) v92: camerameetkunde voor de lijnscan. `rodrigues`, `mul`, `apply`, `unapply`, `project`, `ray`, `solve`, `chol`, `cholSolve`, `homography`, `planarPose`, `refinePose`, `calibrate`
+- **js/scan/diepte.js** (18 kB) v95: dieptebeeld bij één filmbeeld. `partners`, `Diepte`, `merge`
+- **js/scan/film.js** (36 kB) v95: scannen met alleen een film (zonder laser), los van de pagina. `Film`, `normals`, `roiFrom`, `affine`
+- **js/scan/filmwerker.js** (3 kB) v95: scannen met een film, in eigen threads, zodat de pagina blijft reageren
+- **js/scan/keuring.js** (8 kB) v96: de film keuren vóór het rekenen. `modelArea`, `lightOf`, `gripOf`, `wentAround`, `GRENS`, `keur`
 - **js/scan/laser.js** (16 kB) v92: de laserlijn in beeld vinden en omrekenen naar punten in 3D. `laserPeaks`, `keepChains`, `triangulate`
 - **js/scan/merk.js** (10 kB) v92: merktekens van het scanblad vinden in een beeld. `findMarkers`
 - **js/scan/meting.js** (13 kB) v92: het verloop van een lijnscan, los van de pagina. `MAX_SPEED`, `Scan`, `finish`, `gaps`, `largest`
-- **js/scan/scherm.js** (21 kB) v92: scannen met de telefoon (bediening)
+- **js/scan/scherm.js** (39 kB) v92: scannen met de telefoon (bediening)
+- **js/scan/standen.js** (20 kB) v95: camerastanden uit gevolgde punten, zonder scanblad. `bundle`, `rms`, `centre`, `spot`, `twoView`, `turn`, `similar`
 - **js/scan/vlak.js** (15 kB) v92: van losse gemeten punten naar een scanoppervlak. `Cloud`, `orient`, `surface`, `peel`
+- **js/scan/volgen.js** (13 kB) v95: punten volgen in een gewone film (zonder laser). `detail`, `pyramid`, `corners`, `klt`, `Mal`
 - **js/scan/werker.js** (1 kB) v92: de lijnscan rekent in een eigen thread, zodat het camerabeeld vloeiend blijft lopen
 
 ## Tests en hulpmiddelen
 
 - **tests/blade.mjs** (7 kB) Testhulp (v89): een dun flapje van een product in een open oppervlak zetten, zoals dat bij het halen van de weefselzijde meekomt (intaglio.js neemt dan beide kanten mee). `insertBlade`, `gridSheet`
-- **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `LijnSim`
-- **tests/run.mjs** (226 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
+- **tests/filmsim.mjs** (10 kB) v95: nagebootste film voor het scannen zonder laser. `FilmSim`
+- **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `RES`, `LijnSim`
+- **tests/run.mjs** (235 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
 - **tests/setup.mjs** (1 kB) v92: de tests gebruiken three uit vendor/
 - **tests/vendor-hook.mjs** (0 kB) 
 - **tests/verdeel.mjs** (4 kB) v92: tests verdelen over de rekenkernen. `isChild`, `claim`, `report`, `finish`, `runParallel`
 - **tests/browser/bediening.mjs** (23 kB) v92: de eenvoudige bediening doorlopen zoals iemand met een telefoon of pc dat doet
 - **tests/browser/e2e.mjs** (19 kB) v73: end-to-end in Chrome (Playwright)
+- **tests/browser/filmscan.mjs** (2 kB) v95: nagebootste films voor het scannen zonder laser (gipsmodel op het scanblad, of op tafel zonder blad), als WebM voor Chrome. `filmScan`
 - **tests/browser/make-cases.mjs** (14 kB) v73: synthetische testscans: demo-onderkaak en -bovenkaak met een gefreesde steg op implantaten, ook met een scan die vlak naast de steg ophoudt, een inham onder de steg, of een scan die onder én naast de steg ontbreekt
 - **tests/browser/scanfilm.mjs** (3 kB) v92: een nagebootste scanfilm (één ronde, 3° per beeld, telefoon rechtop) als camerabeeld voor Chrome. `scanFilm`
-- **tests/browser/scanner.mjs** (7 kB) v92: het scanprogramma van begin tot eind in Chrome, met een nagebootste camera (draaischijf, wandkaart, gipsmodel, lijnlaser)
+- **tests/browser/scanner.mjs** (12 kB) v92: het scanprogramma van begin tot eind in Chrome, met een nagebootste camera (draaischijf, wandkaart, gipsmodel, lijnlaser)
 - **tests/browser/venster.mjs** (4 kB) v92: een pagina van het programma openen in Chrome, rechtstreeks van schijf (geen webserver), als telefoon of als pc. `here`, `openPage`, `runParts`
 - **tests/browser/weefsel.mjs** (5 kB) v92: hoe ver steekt een werkstuk in de kaak? Punten van het werkstuk onder het scanoppervlak, de diepste afstand in mm. `intoTissue`, `ledges`
 - **scripts/controle.mjs** (4 kB) v92: alles nalopen vóór oplevering, in één opdracht

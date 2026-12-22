@@ -49,6 +49,13 @@ await runParts('Scanprogramma', [
       await P.tap('[data-do="ontwerp"]'); await P.page.waitForURL(/index\.html/); await P.page.waitForFunction(() => window.ddcad?.S.scan?.length > 9000 && document.body.dataset.simple === 'klaarzetten', null, { timeout: 60000 }); clean(P);
     } finally { await P.browser.close(); }
   }],
+  ['telefoon, Duits: te gladde film wordt tegengehouden, toch uitrekenen kan', async () => {
+    const f = await filmScan({ surf: 'glad', bump: 0, noise: 4 }), P = await open({ lang: 'de' }); try {
+      await P.tap('[data-do="film"]'); await P.page.setInputFiles('input[data-film2]', f.file); await P.view(['keuring', 'rekenen', 'fout'], 200000); await P.page.waitForTimeout(400); await shot(P, 'scan16_keuring');
+      const K = await P.page.evaluate(() => ({ view: document.body.dataset.simple, keur: window.ddscan.fs?.keur, retry: document.querySelectorAll('input[data-film2]').length })); ok(K.view === 'keuring' && K.keur.punten[0] === 'glad' && K.retry === 2, 'niet tegengehouden: ' + JSON.stringify(K)); ok(!(await layout(P)).length, 'keuring: ' + (await layout(P)).join(', ')); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | '));
+      await P.tap('[data-do="toch"]'); await P.view('rekenen'); await P.page.waitForTimeout(500); await shot(P, 'scan17_toch'); ok(!(await layout(P)).length, 'toch uitrekenen: ' + (await layout(P)).join(', ')); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | ')); clean(P);
+    } finally { await P.browser.close(); }
+  }],
   ['pc, Engels: film zonder scanblad, tafel weg, maat invullen', async () => {
     const f = await filmScan({ sheet: false }), P = await open({ mobile: false, lang: 'en' }); try {
       await P.tap('[data-do="film"]'); await P.page.setInputFiles('input[data-film2]', f.file); await P.view(['filmklaar', 'fout'], 400000); await P.page.waitForTimeout(800); await shot(P, 'scan14_zonder_maat');

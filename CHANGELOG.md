@@ -2,6 +2,51 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 96: de film wordt gekeurd voordat het rekenen begint
+
+### Voor de gebruiker
+
+- **Je weet binnen een paar seconden of je film goed is.** Vroeger bleek pas na 1 à 2 minuten rekenen dat een film te weinig houvast gaf. Nu zegt het programma het meteen na het lezen, met wat eraan mis is en wat je eraan doet.
+- **Slechte film:** het programma stopt en vraagt om een nieuwe film. *Toch uitrekenen* kan altijd.
+- **Film die beter kan:** het rekenen gaat gewoon door. Onder de voortgang staan tips voor een volgende film.
+- Er wordt gekeken naar: tekening op het model, te licht of te donker, bewogen beelden, te ver weg, en of je helemaal rond bent gegaan. In het Nederlands, Engels en Duits.
+
+### Hoe het werkt (`js/scan/keuring.js`)
+
+- Alleen het model telt mee: op het scanblad het stuk binnen de ring, anders het midden van het beeld.
+- Houvast: ± 130 plekken op het model worden teruggezocht in het volgende bewaarde beeld, bij 14 beeldparen. Het getal is het deel dat duidelijk teruggevonden wordt.
+- Rondgang: met scanblad uit de stand van de camera; zonder blad uit de draaiing van het beeld, en alleen als die goed te volgen is.
+- Mislukt het keuren zelf, dan gaat het rekenen gewoon door.
+
+### Gemeten
+
+Tien nagebootste films (1080 × 1920, samengedrukt als H.264), eerst gekeurd en daarna helemaal uitgerekend:
+
+| Film | Houvast | Oordeel | Scan binnen 0,2 mm |
+|---|---|---|---|
+| Gips met spetters | 0,96 | goed | 78 % |
+| Gips met spetters, halve ronde | 0,88 | kan beter: niet rond | 64 % |
+| Onderkaak, fijne korrel | 0,79 | kan beter: tekening | 48 % |
+| Onderkaak, zwakke korrel | 0,78 | kan beter: tekening | 34 % |
+| Gips met fijne korrel | 0,60 | slecht | 29 % |
+| Glad gips | 0,59 | slecht | 16 % |
+| Gips met zwakke korrel | 0,56 | slecht | 13 % |
+| Spetters, zonder scanblad | 0,98 | goed | 54 van 55 beelden geplaatst (geen maat) |
+| Glad gips, zonder scanblad | 0,57 | slecht | 32 van 52 beelden geplaatst |
+| Fijne korrel, zonder scanblad | 0,54 | slecht | 39 van 55 beelden geplaatst |
+
+- Keuren duurt 0,4–2,2 seconden op een rekenserver.
+- Deze films zijn sterker samengedrukt dan die van v95 en hebben minder beelden; daardoor liggen de percentages lager dan in de tabel van v95. Gips met alleen een fijne korrel, zonder spray of stippen, haalt het dan niet.
+
+### Ook
+
+- v89 tot en met v95 stonden alleen in een eerdere werksessie en zijn teruggehaald. Alle programmabestanden (`js/`, `css/`) zijn gelijk aan de voorbeeldpagina van v95. De drie vaste gevallen met waslijnen en een oude prothese ontbraken eerst en staan weer in `tests/browser/cases.json`; het ijkpunt is opnieuw gemaakt met de code van v95.
+
+### Wat nog niet bewezen is
+
+- De grenzen komen van nagebootste films. Een echte film van een gipsmodel moet laten zien of ze goed staan.
+- Hoe lang het keuren op een telefoon duurt is niet gemeten.
+
 ## Nieuw in 95: scannen met alleen een film, zonder laser
 
 ### Voor de gebruiker
