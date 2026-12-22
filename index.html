@@ -104,6 +104,11 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
       <div id="emptyHint"><span>Open een scan (STL, PLY, OBJ) of kies <b>Demo-kaak</b>, kies het werkstuk (Lepel, Beetplaat of Opstelling voor de prothese) en tik op <b>⚡ Alles automatisch</b>.</span></div>
       <div class="drop-hint">Sleep de scan hierheen</div>
       <div id="simpleView" class="viewchips hide" role="toolbar" aria-label="Beeld"><button type="button" data-look="occlusal">Boven</button><button type="button" data-look="front">Voor</button><button type="button" data-look="scan" aria-pressed="true">Scan</button></div>
+      <div id="fileView" class="fileview hide" role="toolbar" aria-label="STL-bestand in 3D">
+        <div class="fv-what"><button type="button" data-fv="bestand" aria-pressed="true">STL-bestand</button><button type="button" data-fv="kaak" aria-pressed="false">Op de kaak</button></div>
+        <div class="fv-dirs"><button type="button" data-dir="front">Voor</button><button type="button" data-dir="side">Zij</button><button type="button" data-dir="occlusal">Boven</button><button type="button" data-dir="under">Pasvlak</button></div>
+      </div>
+      <div id="fileName" class="filename hide" translate="no"></div>
       <div id="busy" class="hide"><div class="spinner"></div><span id="busyText">Bezig…</span></div>
     </div>
     <div id="status" role="status" aria-live="polite">Open een STL-scan of gebruik de demo-kaak.</div>
@@ -227,7 +232,7 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
       <p class="sub">Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Klopt een punt niet? Sleep het in beeld.</p>
       <div id="canineInfo" class="note-inline">Nog niet bepaald: tik op Analyseer kaak.</div>
       <label class="check"><input type="checkbox" id="canineRule" checked data-persist> Voortanden opstellen op deze hoektandpunten</label>
-      <div class="actions"><button id="canineAuto">Punten weer automatisch</button></div>
+      <div class="actions"><button id="canineAuto">Punten weer automatisch</button><button id="caninePapil">Papil aanwijzen</button></div>
       <h4>🧭 Anatomie &amp; weefsel</h4>
       <p class="sub">Zoekt de plooi (vestibulum), frenula, A-lijn/hamulus of retromolaire pad en deelt het weefsel in volgens de prothetiekliteratuur.</p>
       <div class="actions"><button id="anaRun" class="primary">🧭 Analyseer kaak</button><label class="check inline"><input type="checkbox" id="anaShow" checked> Toon weefselkaart</label></div>

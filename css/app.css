@@ -407,3 +407,12 @@ header .brand { flex: none; }
 @media (max-width: 1640px) { .badge { display: none; } }
 @media (min-width: 851px) and (max-width: 1500px) { .brand .long { display: none; } .stepnav .hdrstep { max-width: 130px; } }
 #simple a.big { color: inherit; text-decoration: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+
+/* v93: het STL-bestand in 3D aan het einde */
+.fileview { position: absolute; inset: 0; z-index: 5; pointer-events: none; } .fileview.hide { display: none !important; }
+.fileview button { pointer-events: auto; min-height: 40px; padding: 0 14px; background: #13283ad9; border: 1px solid #3a6580; font-size: 14px; white-space: nowrap; touch-action: manipulation; }
+.fv-what { position: absolute; left: 10px; top: 10px; display: flex; } .fv-what button { border-radius: 0; } .fv-what button:first-child { border-radius: 20px 0 0 20px; border-right: 0; } .fv-what button:last-child { border-radius: 0 20px 20px 0; } .fv-what button[aria-pressed="true"] { background: var(--accent-strong); color: #fff; font-weight: 600; }
+.fv-dirs { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; } .fv-dirs button { border-radius: 20px; min-width: 84px; }
+.filename { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 5px 13px; border-radius: 14px; background: #0b2230e0; color: #d5e6ee; font-size: 13px; line-height: 1.35; text-align: center; z-index: 4; pointer-events: none; }
+body.endview #simpleView, body.endview .vundo { display: none !important; }
+@media (max-width: 850px) { body.simple .filename { bottom: 22px; } .fileview button { min-height: 38px; padding: 0 12px; font-size: 13.5px; } .fv-dirs button { min-width: 76px; } }

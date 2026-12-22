@@ -49,10 +49,11 @@ export class Viewer extends EventTarget {
     this.gizmoHelper = this.gizmo.getHelper();
     this.scene.add(this.gizmoHelper);
     this.groups = {};
-    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'copySource', 'plates', 'teeth', 'overlay']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
+    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'copySource', 'plates', 'teeth', 'overlay', 'file']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
     this.scanMesh = null;
     this.antagonistMesh = null;
     this.bounds = null;
+    this.solo = null; // v93: alleen deze groep tekenen (het STL-bestand aan het einde); de rest houdt zijn eigen zichtbaarheid
     this.raycaster = new THREE.Raycaster();
     this.raycaster.firstHitOnly = true;
     this._queued = false;
@@ -89,6 +90,8 @@ export class Viewer extends EventTarget {
   // de omtreklijn zichtbaar óp een gegenereerde plaat, maar verdwijnt hij nog wel achter de kam.
   _draw() {
     const r = this.renderer, ov = this.groups.overlay, scan = this.scanMesh;
+    if (this.solo) { const was = [...Object.values(this.groups), this.gizmoHelper].map(g => [g, g.visible]); for (const [g] of was) g.visible = g === this.solo; r.render(this.scene, this.camera); for (const [g, v] of was) g.visible = v; return; }
+    this.groups.file.visible = false;
     let depthTested = false;
     if (ov.children.length && scan && this.groups.scan.visible && scan.visible) ov.traverse(o => { if (o.material?.depthTest) depthTested = true; });
     if (!depthTested) { r.render(this.scene, this.camera); return; } // alles altijd zichtbaar: één pass is genoeg
@@ -243,11 +246,12 @@ export class Viewer extends EventTarget {
 
   // v92: scan en zichtbaar werkstuk samen passend in beeld
   fitAll() {
+    if (this.solo) return this.fit(new THREE.Box3().setFromObject(this.solo));
     const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
     for (const g of [this.groups.plates, this.groups.teeth]) if (g?.visible) for (const c of g.children) if (c.visible) box.expandByObject(c);
     this.fit(box.isEmpty() ? undefined : box);
   }
-  fit(box = this.bounds) {
+  fit(box = this.solo ? new THREE.Box3().setFromObject(this.solo) : this.bounds) {
     if (!box) { this.render(); return; }
     const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 50;
     const dir = this.camera.position.clone().sub(this.controls.target);
@@ -272,6 +276,7 @@ export class Viewer extends EventTarget {
   }
 
   sceneBox() {
+    if (this.solo) return new THREE.Box3().setFromObject(this.solo);
     const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
     for (const g of [this.groups.teeth, this.groups.plates]) if (g.visible && g.children.length) box.union(new THREE.Box3().setFromObject(g));
     return box.isEmpty() ? null : box;

@@ -16,8 +16,8 @@ const WORK = {
 };
 // stappen van ⚡ in gewone woorden (op het begin van het label)
 const PLAIN = [[/^Scan voorbereiden/, 'Scan schoonmaken'], [/^Referentiepunten/, 'Kaak herkennen'], [/^Anatomie/, 'Plooi en lipbandjes zoeken'], [/^Omtrek/, 'Rand bepalen'], [/^Tanden opstellen/, 'Tanden opstellen'], [/^Opstelling overnemen/, 'Oude opstelling overnemen'], [/^In occlusie/, 'Op de tegenkaak zetten'], [/genereren$/, 'Werkstuk maken']];
-const plain = label => PLAIN.find(([re]) => re.test(label))?.[1] ?? label;
-const PLAN = { plaat: ['Scan schoonmaken', 'Kaak herkennen', 'Plooi en lipbandjes zoeken', 'Rand bepalen', 'Werkstuk maken'], prothese: ['Scan schoonmaken', 'Kaak herkennen', 'Plooi en lipbandjes zoeken', 'Tanden opstellen', 'Rand bepalen', 'Werkstuk maken'] };
+const plain = (label, work) => work === 'prothese' && /^Anatomie/.test(label) ? 'Papil en hoektanden zoeken' : PLAIN.find(([re]) => re.test(label))?.[1] ?? label;
+const PLAN = { plaat: ['Scan schoonmaken', 'Kaak herkennen', 'Plooi en lipbandjes zoeken', 'Rand bepalen', 'Werkstuk maken'], prothese: ['Scan schoonmaken', 'Kaak herkennen', 'Papil en hoektanden zoeken', 'Tanden opstellen', 'Rand bepalen', 'Werkstuk maken'] };
 
 // Wat je in 'Aanpassen' per werkstuk kunt wijzigen. step: + en −, aan: schakelaar, keuze: knoppen naast elkaar.
 // teeth = ook de tanden opnieuw opstellen. when = alleen tonen als dat zo is.
@@ -48,7 +48,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 export function initSimple(ctx) {
   const { S, $, viewer, fmt, toast } = ctx, host = $('simple'), body = document.body;
-  let view = 'start', active = false, steps = [], resume = null, error = '', dirty = null, timer = 0, running = false, armed = 0, jawOk = false;
+  let view = 'start', active = false, steps = [], resume = null, error = '', dirty = null, timer = 0, running = false, armed = 0, jawOk = false, back = null; // back = vanwaar het hoektandscherm geopend is, en hoe de punten toen stonden
   const work = () => { const w = $('work').value; return w === 'partieel' ? 'prothese' : w; };
   const W = () => WORK[work()];
   const set = (id, v) => { const e = $(id); if (e.type === 'checkbox') e.checked = !!v; else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -78,7 +78,7 @@ export function initSimple(ctx) {
       <div class="rows">${w === 'lepel' ? row('lepelHandle', $('lepelHandle').checked, 'Handvat') : w === 'beetplaat' ? row('rimOn', $('rimOn').checked, 'Beetwal') + row('beetHandle', $('beetHandle').checked, 'Handvat') : ''}
       <label class="row"><span>Projectcode<small>Mag leeg blijven. Wordt in het werkstuk gegraveerd.</small></span><input type="text" data-code value="${esc($('caseName').value)}" placeholder="Bijv. LAB-2026-001" autocomplete="off"></label></div>
       ${w === 'prothese' ? `<details class="extra"><summary>Voorbeeld of tegenkaak toevoegen</summary><div class="links left"><label data-file>${S.copySource ? 'Voorbeeld geladen, ander kiezen' : 'Oude prothese of beetwal'}<input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label><label data-file>${S.antagonist ? 'Tegenkaak geladen, andere kiezen' : 'Scan van de tegenkaak'}<input type="file" data-ant accept="${ctx.ACCEPT}" hidden></label></div><p class="hint">In dezelfde stand gescand als deze kaak.</p></details>` : ''}
-      <div class="links"><label data-file>Andere scan kiezen<input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label></div>
+      <div class="links">${w === 'prothese' && jawOk ? '<button type="button" data-do="kaak">Hoektanden en middellijn bekijken</button>' : ''}<label data-file>Andere scan kiezen<input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label></div>
       <div class="foot"><button type="button" class="big primary" data-do="maak" ${jawOk ? '' : 'disabled'}>${W().make}</button></div>`;
     },
     bezig: () => {
@@ -97,11 +97,20 @@ export function initSimple(ctx) {
       ${v.warn.length ? `<ul class="warns">${v.warn.slice(0, 3).map(t => `<li>${t}</li>`).join('')}</ul>${v.warn.length > 3 ? `<details class="extra"><summary>Nog ${v.warn.length - 3} punten</summary><ul class="warns">${v.warn.slice(3).map(t => `<li>${t}</li>`).join('')}</ul></details>` : ''}` : ''}
       <label class="row seen"><span>${W().seen}</span><input type="checkbox" class="toggle" data-seen ${seen ? 'checked' : ''}></label>
       <button type="button" class="big primary" data-do="delen">Bewaren of mailen</button>
-      <div class="two"><button type="button" class="big" data-do="aanpassen">Aanpassen</button><button type="button" class="big" data-do="bekijk">Bestand bekijken</button></div>
+      <div class="two"><button type="button" class="big" data-do="aanpassen">Aanpassen</button><button type="button" class="big" data-do="bekijk">Groot bekijken</button></div>
       <div class="links"><button type="button" data-do="project">Project bewaren</button><button type="button" data-do="nieuw">${armed ? 'Zeker? Tik nog een keer' : 'Nieuw werkstuk'}</button></div>`;
     },
+    kaak: () => {
+      const c = ctx.canines.text(), up = ctx.jaw() === 'upper', pick = S.mode === 'papil';
+      return `<h2>Hoektanden en middellijn</h2>
+      ${pick ? '<p class="say let">Tik nu in beeld op de papil: het bultje achter de kam, op de middellijn.</p>' : c ? `<p class="say ${c.sure ? 'ok' : 'let'}">${c.how}</p>` : '<p class="say let">De kaak is niet goed te herkennen. Kies Alle instellingen en zet de punten zelf.</p>'}
+      ${c ? `<ul class="facts">${c.facts.map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
+      <p class="lead">Klopt een punt niet? Pak het met je vinger en sleep het.</p>
+      <div class="two"><button type="button" class="big" data-do="k-auto">Automatisch</button>${up ? `<button type="button" class="big" data-do="k-papil" aria-pressed="${pick}">Papil aanwijzen</button>` : ''}</div>
+      <button type="button" class="big primary" data-do="k-klaar">Klaar</button>`;
+    },
     aanpassen: () => `<h2>Aanpassen</h2><div class="rows">${ADJUST[work()].filter(a => !a.when || a.when($)).map(control).join('')}</div>
-      <div class="two">${work() === 'prothese' ? '<button type="button" class="big" data-do="tanden">Tanden verslepen</button>' : $(work() === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? '<button type="button" class="big" data-do="handvat">Handvat vormen</button>' : ''}<button type="button" class="big" data-do="rand">Rand verslepen</button></div>
+      <div class="two">${work() === 'prothese' ? '<button type="button" class="big" data-do="kaak">Hoektanden</button><button type="button" class="big" data-do="tanden">Tanden verslepen</button>' : $(work() === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? '<button type="button" class="big" data-do="handvat">Handvat vormen</button>' : ''}<button type="button" class="big" data-do="rand">Rand verslepen</button></div>
       <p class="hint" data-live>${running || dirty ? 'Wordt opnieuw gemaakt…' : 'Elke wijziging wordt meteen verwerkt.'}</p>
       <div class="foot"><button type="button" class="big primary" data-do="klaar" ${running || dirty ? 'disabled' : ''}>Klaar</button></div>`,
     rand: () => `<h2>Rand verslepen</h2><p class="lead">Pak de lijn met je vinger en sleep. De rest van de rand gaat vloeiend mee.</p>
@@ -129,7 +138,7 @@ export function initSimple(ctx) {
     const f = S.fit?.[w === 'prothese' ? 'basis' : w];
     if (w === 'lepel') facts.push(`Dikte ${fmt(ctx.num('lepelWall'))} mm`, `Afdrukruimte ${fmt(ctx.num('lepelGap'))} mm`);
     else if (w === 'beetplaat') facts.push(`Dikte ${fmt(ctx.num('beetWall'))} mm`);
-    else if (S.teeth.length) facts.push(`${S.teeth.length} tanden`);
+    else if (S.teeth.length) { facts.push(`${S.teeth.length} tanden`); const c = S.canineFit && ctx.canines.text(); if (c) facts.push(c.facts[0]); }
     if (f && !f.gap) facts.push(`Pasvlak op ${fmt(Math.max(0.01, f.p99), 2)} mm`);
     if (p?.label?.ok) facts.push(`Code gegraveerd: <span translate="no">${esc(p.label.lines.join(' '))}</span>`);
     return { level: !p || warn.length ? 'let' : 'ok', warn, facts, text: S.checkPending ? 'Laatste controle loopt nog…' : warn.length ? 'Bekijk deze punten voordat je gaat printen.' : 'Het model is gesloten en klaar voor de printer.' };
@@ -140,10 +149,12 @@ export function initSimple(ctx) {
     const same = next === view; view = next; if (!active) return;
     const top = same ? host.scrollTop : 0;
     host.innerHTML = VIEWS[view](); host.dataset.view = view; body.dataset.simple = view; host.scrollTop = top;
-    $('simpleView').classList.toggle('hide', !S.scan || view === 'start');
+    $('simpleView').classList.toggle('hide', !S.scan || view === 'start'); ctx.endView();
     if (!same) requestAnimationFrame(() => { viewer.resize(); if (S.scan) viewer.fitAll(); }); // ander scherm = andere hoogte van het beeld
   }
   const go = (v, step = null) => { if (step && S.step !== step) ctx.showStep(step); render(v); };
+  // v93: punten van de modelanalyse: bekijken en verslepen; daarna zo nodig de tanden opnieuw opstellen
+  const points = () => JSON.stringify(S.canines.hand);
 
   // ---------- maken ----------
   async function make() {
@@ -187,6 +198,10 @@ export function initSimple(ctx) {
       if (!S.contours.get(k)?.closed || (k === 'basis' && !S.teeth.length)) { go('klaarzetten'); return make(); }
       steps = [{ label: 'Werkstuk maken', state: 'bezig' }]; render('bezig'); dirty = { teeth: false }; return rebuild();
     },
+    kaak: async () => { const from = view; if (!await ctx.canines.ready()) return; back = { from, was: points() }; go('kaak', 'analyse'); ctx.viewDir('occlusal'); viewer.fitAll(); ctx.refresh(); },
+    'k-auto': async () => { ctx.setMode('orbit'); await ctx.canines.auto(); render(); },
+    'k-papil': () => { ctx.canines.pick(); render(); },
+    'k-klaar': () => { ctx.setMode('orbit'); const b = back ?? { from: 'klaarzetten', was: points() }; back = null; if (b.from !== 'aanpassen') return go('klaarzetten', 'scan'); if (b.was !== points()) { ctx.showStep('controle'); view = 'aanpassen'; render('aanpassen'); return change(true); } go('aanpassen', 'controle'); },
     rand: () => go('rand', work() === 'prothese' ? 'basis' : work()),
     'r-teken': () => { $('contourToggle').click(); render(); }, 'r-glad': () => $('contourSmooth').click(), 'r-auto': () => $('contourAuto').click(),
     'r-klaar': () => { ctx.setMode('orbit'); if (product()) return go('klaar', 'controle'); dirty = { teeth: false }; view = 'aanpassen'; rebuild(); },
@@ -243,12 +258,13 @@ export function initSimple(ctx) {
   return {
     get active() { return active; }, get view() { return view; }, setMode, make, openScan,
     onStep(label, state) {
-      if (!active) return; const l = plain(label); let s = steps.find(x => x.label === l);
+      if (!active) return; const l = plain(label, work()); let s = steps.find(x => x.label === l);
       if (!s) { s = { label: l, state: '' }; const i = steps.findIndex(x => !x.state); steps.splice(i < 0 ? steps.length : i, 0, s); }
       s.state = state; if (view === 'bezig') render();
     },
     onAutoDone(ok) { if (active && !running) { if (ok) render('klaar'); } },
     onChecks() { if (active && view === 'klaar') render(); },
+    onPoints() { if (active && view === 'kaak') render(); }, // v93: een hoektandpunt is versleept of de papil aangewezen
     onScan() { if (active && view === 'start') { jawOk = !!S.jawGuess?.jaw; render('klaarzetten'); } },
     onProject() { if (active && S.scan) { jawOk = true; render('klaarzetten'); } },
   };

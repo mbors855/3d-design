@@ -46,6 +46,7 @@ import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
 import { canineAnalysis, fitToCanines, canineReach, toothWidths } from './canines.js'; // v93: hoektanden in de modelanalyse
 import { initCanineTools } from './steps/hoektanden.js';
+import { initEndView } from './eindbeeld.js'; // v93: het STL-bestand in 3D aan het einde
 import { smoothOutline, cleanRim } from './scan-edit.js';
 import { bowIdeal, libraryTooth } from './library.js';
 import { analyseRim, rimPlan, rimToothFit, rimSummary, splitJaws, analyseOppRim, rimDentitionFit, rimSymmetryAxis } from './biterim.js';
@@ -69,8 +70,8 @@ const workSteps = () => WORK_STEPS[$('work').value === 'partieel' ? 'prothese' :
 const isDenture = () => ['prothese', 'partieel'].includes($('work').value);
 const LM_COLORS = { R: 0xff6b6b, M: 0xffd166, L: 0x4dabf7 };
 const MARK_COLORS = { boundary: 0x55d8f5, bar: 0xff6877, reference: 0xffce72 };
-const MODE_SHORT = { handle: '✋ Handvat · sleep de oranje bol', contour: '✏️ Tekenen · twee vingers = draaien/zoomen', scanedit: 'Scan bewerken · Esc = stoppen', sculpt: 'Bewerken · buiten het werkstuk draaien', wax: 'Was · buiten de scan draaien', grind: 'Inslijpen · buiten de elementen draaien' };
-const MODE_TEXT = { handle: 'Handvat vormen: sleep de oranje bol · twee vingers op het handvat = breedte/zijwaarts · buiten het handvat draaien', scanedit: 'Scan bewerken: zie de aanwijzing onderaan · Esc = stoppen', grind: 'Inslijpen: sleep over een element (kleur = contact met de tegenkaak) · buiten de elementen draaien', wax: 'Was bewerken: sleep over scan of was · buiten de scan draaien · Shift keert toevoegen/wegnemen om', contourHint: ' · slepen = draaien, knijpen/scrollen = zoomen', sculpt: 'Bewerken: sleep over het werkstuk · buiten het werkstuk draaien · Shift keert toevoegen/wegnemen om', contour: 'Tekenen: trek de lijn met vinger of muis · begin óp de lijn = dat stuk overtekenen · tik = punt · twee vingers of rechtermuisknop = draaien · knijpen/scrollen = zoomen', landmark: 'Tik op de kam voor punt ', mark: 'Markeren: sleep over de scan', reference: 'Tik om een referentiepunt te zetten' };
+const MODE_SHORT = { papil: 'Tik op de papil', handle: '✋ Handvat · sleep de oranje bol', contour: '✏️ Tekenen · twee vingers = draaien/zoomen', scanedit: 'Scan bewerken · Esc = stoppen', sculpt: 'Bewerken · buiten het werkstuk draaien', wax: 'Was · buiten de scan draaien', grind: 'Inslijpen · buiten de elementen draaien' };
+const MODE_TEXT = { papil: 'Tik op de papil: het bultje achter de kam, op de middellijn', handle: 'Handvat vormen: sleep de oranje bol · twee vingers op het handvat = breedte/zijwaarts · buiten het handvat draaien', scanedit: 'Scan bewerken: zie de aanwijzing onderaan · Esc = stoppen', grind: 'Inslijpen: sleep over een element (kleur = contact met de tegenkaak) · buiten de elementen draaien', wax: 'Was bewerken: sleep over scan of was · buiten de scan draaien · Shift keert toevoegen/wegnemen om', contourHint: ' · slepen = draaien, knijpen/scrollen = zoomen', sculpt: 'Bewerken: sleep over het werkstuk · buiten het werkstuk draaien · Shift keert toevoegen/wegnemen om', contour: 'Tekenen: trek de lijn met vinger of muis · begin óp de lijn = dat stuk overtekenen · tik = punt · twee vingers of rechtermuisknop = draaien · knijpen/scrollen = zoomen', landmark: 'Tik op de kam voor punt ', mark: 'Markeren: sleep over de scan', reference: 'Tik om een referentiepunt te zetten' };
 
 const S = {
   scan: null, scanName: 'scan.stl', history: [], future: [], parts: [], // v72: parts = losse onderdelen (steg)
@@ -88,6 +89,7 @@ let tools = null; // opstelgereedschap (v65), wordt onderaan gestart
 let scanTools = null; // scanbewerking (v65.3)
 let contourTools = null, handleTools = null; // omtrek tekenen/slepen (v67)
 let canineTools = null; // v93: hoektanden en middellijn (steps/hoektanden.js)
+let endView = null; // v93: STL-bestand in beeld aan het einde (eindbeeld.js)
 let simple = null; // v92: eenvoudige bediening (ui/eenvoudig.js)
 window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
 
@@ -164,7 +166,7 @@ function showStep(id) {
   if (id === 'productie') renderOutputs();
   if (id === 'controle') runChecks();
   updateContourUI(); refreshScanColors(); refreshOverlay(); syncPlateVisibility(); updateDone();
-  syncHeaderNav();
+  syncHeaderNav(); endView?.sync();
   { const bar = $('mobileSteps'), b = bar.querySelector('.active'); if (b) bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; } // v92: actieve stap in beeld op de telefoon
   autoStep(id);
 }
@@ -712,6 +714,7 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 
 function handleTap(e, type) {
+  if (viewer.solo) return; // v93: het STL-bestand staat in beeld: alleen draaien en zoomen
   if (S.mode === 'contour') return; // tekenen en tikken op de omtrek: steps/contour-tools.js
   if (S.mode === 'landmark') {
     const hit = viewer.pick(e.clientX, e.clientY);
@@ -726,6 +729,7 @@ function handleTap(e, type) {
     if (hit) { S.marks.push({ kind: 'reference', points: [hit.point.toArray()] }); S.marksRedo = []; noteAction('mark'); updateMarkInfo(); refreshOverlay(); }
     return;
   }
+  if (S.mode === 'papil') { const hit = viewer.pick(e.clientX, e.clientY); if (!hit) return status('Tik op het scanoppervlak.', true); S.canines.hand.P = hit.point.toArray(); delete S.canines.hand.R; delete S.canines.hand.L; setMode('orbit'); canineChanged('P'); return; } // v93
   if (tools?.handleTap(e)) return;
   if (S.teeth.length && viewer.groups.teeth.visible) {
     const hit = viewer.pick(e.clientX, e.clientY, S.teeth);
@@ -740,7 +744,7 @@ function refreshOverlay() {
   const g = viewer.groups.overlay;
   const lmPts = ['R', 'M', 'L'].filter(k => S.landmarks[k]);
   if (!simple?.active) for (const k of lmPts) { const d = makeRoundDots([S.landmarks[k]], LM_COLORS[k], S.coarsePointer ? 16 : 13); if (d) g.add(d); }
-  if (S.step === 'analyse' && S.scan) {
+  if (S.step === 'analyse' && S.scan && !simple?.active) {
     const ax = S.axis || occlusalAxisCached().axis, b = viewer.bounds, c = b.getCenter(new THREE.Vector3()), len = b.getSize(new THREE.Vector3()).length() * 0.35;
     const arrow = new THREE.ArrowHelper(new THREE.Vector3(...ax), c, len, 0x46c8d5, len * 0.15, len * 0.07);
     arrow.traverse(o => { if (o.material) { o.material.depthTest = false; o.material.transparent = true; } o.renderOrder = 12; });
@@ -785,7 +789,7 @@ function refreshScanColors() {
     try { S.contours.surface(kind, S.scan); } catch { continue; }
     marks ??= new Uint8Array(n); for (const f of s.facets) marks[f] = i + 1;
   }
-  if (S.anatomy?.zones && S.step === 'analyse' && $('anaShow').checked && S.anatomy.soup === S.scan) { marks ??= new Uint8Array(n); for (let f = 0; f < n; f++) if (S.anatomy.zones[f]) marks[f] = 4 + S.anatomy.zones[f]; }
+  if (S.anatomy?.zones && S.step === 'analyse' && !simple?.active && $('anaShow').checked && S.anatomy.soup === S.scan) { marks ??= new Uint8Array(n); for (let f = 0; f < n; f++) if (S.anatomy.zones[f]) marks[f] = 4 + S.anatomy.zones[f]; }
   if (S.undercut && S.step === 'analyse') { marks ??= new Uint8Array(n); for (let f = 0; f < n; f++) if (S.undercut[f]) marks[f] = 4; }
   // aangevuld (niet gescand, ontworpen) deel altijd zichtbaar in paars
   if (S.designedFrom != null && S.designedFrom < n) { marks ??= new Uint8Array(n); for (let f = S.designedFrom; f < n; f++) marks[f] = marks[f] && marks[f] <= 3 ? 11 : 10; }
@@ -1955,6 +1959,12 @@ function runChecks() {
         add(bad.length ? 'warn' : 'ok', bad.length ? `Statiek: ${bad.map(r => `${r.fdi} ${r.msg}`).join(' · ')}` : `Statiek: zijdelingse elementen boven de kam${S.frame.jaw === 'lower' ? ' (binnen de Pound-lijn)' : ''}, geen elementen voorbij het einde van de kam`);
       }
     }
+    // v93: hoektanden ten opzichte van de modelanalyse (langs de boog; + = te ver naar achteren)
+    const co = canineOffsets(); if (co?.can.sure && $('canineRule').checked) {
+      const P = co.can.points, off = ['R', 'L'].filter(k => Math.abs(co[k] ?? 0) > 2);
+      if (!off.length) add('ok', `Hoektanden op de punten van de modelanalyse (${P.R.fdi}: ${fmt(Math.abs(co.R ?? 0))} mm, ${P.L.fdi}: ${fmt(Math.abs(co.L ?? 0))} mm ernaast)`);
+      for (const k of off) add('warn', co[k] > 0 ? `De ${P[k].fdi} staat ${fmt(co[k])} mm verder naar achteren dan de modelanalyse aangeeft` : `De ${P[k].fdi} staat ${fmt(-co[k])} mm verder naar voren dan de modelanalyse aangeeft`);
+    } else if (co && !co.can.sure) add('info', S.frame?.jaw === 'upper' ? 'Hoektanden niet getoetst: de papil is niet herkend. Wijs hem aan bij Analyse.' : 'Hoektanden niet getoetst: de wangbandjes geven geen houvast. Sleep de punten bij Analyse.');
     add(S.antagonist ? 'ok' : 'info', S.antagonist ? 'Antagonist aanwezig: occlusie controleerbaar' : 'Geen antagonist: occlusie niet te controleren');
     add($('splitReviewed').checked ? 'ok' : 'warn', $('splitReviewed').checked ? 'Scheidingslijn beoordeeld' : 'Scheidingslijn niet beoordeeld', 'bevestig');
   }
@@ -2366,7 +2376,7 @@ function updateCanineInfo() {
 // een punt is verzet (key), of alles weer automatisch (null): middellijn en hoektanden bijwerken
 function canineChanged(key = null) {
   if (key === 'P' || key === 'M') runAnatomy();
-  updateCanineInfo(); refreshOverlay(); autosaveSoon();
+  updateCanineInfo(); refreshOverlay(); autosaveSoon(); simple?.onPoints();
 }
 // hoe ver staan de hoektanden nu (langs de boog) van hun punt? + = te ver naar achteren; null zonder punten of tanden
 function canineOffsets() {
@@ -2374,7 +2384,11 @@ function canineOffsets() {
   for (const k of ['R', 'L']) r[k] = at[k] == null ? null : at[k] - can.points[k].s;
   return r.R == null && r.L == null ? null : { ...r, can, max: Math.max(Math.abs(r.R ?? 0), Math.abs(r.L ?? 0)) };
 }
-$('canineAuto').onclick = () => { if (!S.scan) return status('Laad eerst een scan.', true); S.canines = { hand: {} }; if (!S.landmarks.dir) { S.landmarks = {}; S.frame = null; } busy('Kaak analyseren…', async () => { runAnatomy(); refreshOverlay(); status('Hoektanden en middellijn weer automatisch bepaald.'); }); };
+const canineAuto = () => { if (!S.scan) return status('Laad eerst een scan.', true); setMode('orbit'); S.canines = { hand: {} }; S.landmarks = {}; S.frame = null; return busy('Kaak analyseren…', async () => { runAnatomy(); status('Hoektanden en middellijn weer automatisch bepaald.'); return true; }); };
+$('canineAuto').onclick = canineAuto;
+$('caninePapil').onclick = () => { if (!S.scan) return status('Laad eerst een scan.', true); setMode(S.mode === 'papil' ? 'orbit' : 'papil'); };
+// de kaak klaarmaken om de punten te bekijken (nog vóór het werkstuk gemaakt is: eerst de scan schoonmaken, zoals ⚡ dat doet)
+const canineReady = () => busy('Kaak herkennen…', async () => { if (S.prepared !== S.scan) { await prepareScan({ forKind: $('work').value }); S.prepared = S.scan; } ensureFrame(); if (!canineNow()) runAnatomy(); return true; });
 $('anaRun').onclick = () => busy('Kaak analyseren…', async () => { runAnatomy(); status('Anatomie geanalyseerd. Gebruik bij Lepel/Beetplaat "🧭 Automatisch" voor de omtrek.'); });
 $('anaShow').addEventListener('change', refreshScanColors);
 $('anaIdeal').onclick = () => busy('Scan aanpassen…', async () => {
@@ -2658,6 +2672,11 @@ function cutFrame() {
   for (let i = 0; i < S.scan.length; i += 3) { const d = S.scan[i] * axis[0] + S.scan[i + 1] * axis[1] + S.scan[i + 2] * axis[2]; if (d > best) { best = d; O = [S.scan[i], S.scan[i + 1], S.scan[i + 2]]; } }
   return { O, N: axis };
 }
+endView = initEndView({
+  S, $, viewer, fmt, outputs: outputList,
+  wanted: () => !!S.scan && !S.autoRunning && (simple?.active ? simple.view === 'klaar' : S.step === 'productie'),
+  axes: () => { const N = S.frame?.N ?? S.axis ?? [0, 0, 1], Y = S.frame?.Y ?? (Math.abs(N[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]); return { N, Y }; },
+});
 canineTools = initCanineTools({
   S, viewer, refreshOverlay, can: canineNow,
   // slepen kan bij Analyse en in het eenvoudige scherm 'Hoektanden en middellijn'; bij het opstellen alleen kijken
@@ -2718,7 +2737,8 @@ syncWorkSteps(); showStep('opdracht');
 initPanels({ $ });
 simple = initSimple({
   S, $, viewer, num, fmt, toast, busy, jaw, showStep, setMode, viewDir, setPartMode, runChecks, autoAll, buildLepel, buildBeet, buildBasis, loadScanFile, autosaveInfo, autosaveSoon,
-  ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(),
+  ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(), endView: () => endView?.sync(),
+  canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, // v93
   size: () => { if (!S.scan) return null; const b = soupBounds(S.scan); return b.size ?? b.max.map((v, i) => v - b.min[i]); },
   idle: () => new Promise(r => { const t = setInterval(() => { if ($('busy').classList.contains('hide')) { clearInterval(t); r(); } }, 60); }),
   openDemo: () => $('demoBtn').onclick(),
