@@ -18,6 +18,29 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 90: ook op een beetwal of met een kopieprothese geen 7 op het tuber of de pad
+
+- **Wat er mis was.** Sinds v86 laat de plooiregel een 7 weg die geen ruimte heeft boven het tuber (BK) of de pad (OK). Met een beetwal of een kopieprothese gebeurde dat niet: die bepalen de hoogte zelf, dus *Controle* meldde het alleen. Op de echte bovenkaak stond de 27 daardoor op het tuber, met de kroon 2,8 mm in het slijmvlies (zie *Nog niet goed* bij 86).
+- **Nu** geldt dezelfde regel als bij de plooiregel (`roomPlan`: een 7 die ≥ 1 mm te laag staat én ≥ 1 mm meer dan de 6 ernaast, dus op een eigen bult):
+  - **Op een beetwal** (`roomForTeeth` met `omitOnly`): de wal bepaalt de hoogte, dus er gaat niets omhoog; alleen de 7 valt weg en de rest wordt opnieuw op de wal opgesteld.
+  - **Met een kopieprothese** (`buriedSevens` in `copySetupFromSource`): na het overnemen. De 7 valt weg en de rest wordt opnieuw overgenomen met dezelfde tandmaat (`buildTeeth({ exclude, keepScale })`; zonder vaste maat werden de kronen 105 % in plaats van 103 % en paste de rest minder goed op de oude kronen).
+  - Niet als de elementen in de opdrachtbon gekozen zijn, en niet bij handmatig opstellen of een ideale opstelling uit een bibliotheek.
+- Het verslag van de opstelling, het verslag van het overnemen en *Controle* zeggen het: *17, 27 weggelaten: geen ruimte boven het tuber* (bestaande vertalingen, ook in het Engels en Duits).
+- **Testkaak** (`js/demo.js`): `anatomicJaw` kreeg `xEnd` (een langere kam; op de demokaken passen geen 7-en) en `tuber` (een bult op het einde van de kam, onder het distale deel van de 7: midden 1 mm vóór het kameinde, σ 3,5 mm langs en 4,5 mm dwars op de kam). Zonder die twee blijft de demokaak precies gelijk. Nieuwe testscans in `make-cases.mjs`: *t_bk_tuber* (kam tot 29 mm opzij, tuber 3,5 mm), *t_wal_tuber* (één bovenwal, vlak als bij W) en *t_bk_lang* (dezelfde kaak zonder tuber). Drie nieuwe Chrome-gevallen.
+
+Getoetst:
+
+| Geval | v89 | v90 |
+|---|---|---|
+| Beetwal op de kaak met tuber (*T_bk_wal_tuber*) | 14 elementen; kroon in het slijmvlies bij 27 (3,6 mm) en 17 (2,3 mm) | 12 elementen, 17 en 27 weggelaten; geen kroon in het slijmvlies; monoblock gesloten, 1 deel, 0 snijdende paren |
+| Kopieprothese op de kaak met tuber (extra geval, niet in de repo: de oude prothese is de monoblock van *T_bk_lang*) | 14 elementen; kroon in het slijmvlies bij 27 (2,7 mm) | 12 elementen, 17 en 27 weggelaten (bij het overnemen 2,7 en 3,1 mm te laag); tandmaat 103 % zoals eerst; de rest gemiddeld 0,10 mm van de oude kronen (v89: 0,09); monoblock gesloten, 0 paren |
+| Plooiregel op de kaak met tuber (*T_bk_regel_tuber*) | 17 en 27 weggelaten (v86) | precies gelijk |
+| Zelfde kaak zonder tuber (*T_bk_lang*) | 14 elementen, occlusievlak achter 0,4 mm hoger | precies gelijk |
+| De 25 vaste gevallen | — | precies gelijk aan v89 (facetten, volume, meldingen) |
+
+- **Nog niet goed:** op de kaak met tuber moet de monoblock op de beetwal 26 snijdende driehoekparen herstellen (lap tot 0,35 mm van het ontwerp), in v89 en in v90 hetzelfde. Hij is daarna gesloten met 0 paren, maar het is een plek om naar te kijken.
+- **Nog niet getoetst op de echte bovenkaak** met beetwal en kopieprothese: die scans staan niet in de repo.
+
 ### Nieuw in 89: dunne vinnen uit een weefselzijde (flapjes van het product)
 
 - **Wat er mis was.** Haal je de weefselzijde uit een gescande beetplaat of prothese (*Scan & mesh*), dan komt een dun flapje van dat product (pers- of slijprest, een uitlopende flensrand) met beide kanten mee: twee lagen rug aan rug, 0,2–0,4 mm uit elkaar, die van de weefselzijde naar het weefsel steken. Bij de echte beetplaat (*V_binnenkant_wal*) gaf dat 456 snijdende driehoekparen in de monoblock, labiaal van de voorkam. Een werkstuk erop krijgt zo'n vin als dun mesje hars in het pasvlak (tot 1,5 mm het slijmvlies in), en is het flapje tegen het oppervlak gedrukt (de scan snijdt zichzelf), dan snijdende driehoeken.

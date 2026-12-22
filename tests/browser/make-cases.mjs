@@ -60,11 +60,11 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const toWorld = s => { const o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { o[i] = -s[i]; o[i + 1] = s[i + 1]; o[i + 2] = H - s[i + 2]; } return o; };
   // wal langs y = y0 − k x² (eigen assen van de kaak): voor `front` mm labiaal van de kam, 6 mm breed voor, 9 mm achter;
   // onderkant 2 mm onder de kam, bovenkant top(x, y) per hoekpunt (vlak, met afgeronde randen)
-  function rim({ y0, k, x0, x1, top, front, wF = 6, wB = 9, step = 1 }) {
+  function rim({ y0, k, x0, x1, top, front, wF = 6, wB = 9, step = 1, bottom = null }) {
     const ring = x => {
       const cy = y0 - k * x * x, tx = 1, ty = -2 * k * x, l = Math.hypot(tx, ty), bx = -ty / l, by = tx / l;
       const u = Math.min(1, Math.abs(x) / 16), f = 1 - u * u * (3 - 2 * u), off = front * f, wd = wF + (wB - wF) * (1 - f), r = 1, hw = wd / 2; // glad (een wal heeft geen knik)
-      const P = (b, dz, fromTop) => { const px = x + bx * (off + b), py = cy + by * (off + b); return [px, py, fromTop ? top(px, py) - dz : dz]; };
+      const P = (b, dz, fromTop) => { const px = x + bx * (off + b), py = cy + by * (off + b); return [px, py, fromTop ? top(px, py) - dz : bottom ? bottom(px, py, dz) : dz]; };
       return [P(-hw, -2, false), P(hw, -2, false), P(hw, r, true), P(hw - 0.3 * r, 0.3 * r, true), P(hw - r, 0, true), P(-hw + r, 0, true), P(-hw + 0.3 * r, 0.3 * r, true), P(-hw, r, true)];
     };
     const segs = [];
@@ -76,6 +76,13 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const rL = toWorld(rim({ y0: lo.truth.archY.y0, k: lo.truth.archY.k, x0: -24, x1: 24, top: (x, y) => H - plane(-x, y), front: 2 }));
   for (const [n, s] of [['BK-wal', rU], ['OK-wal', rL]]) { const q = quality(weld(s, 1e-5)); console.log(n, 'gesloten', q.watertight, 'delen', q.components); }
   save('w_bk', up.soup); save('w_ok', toWorld(lo.soup)); save('w_wallen', cat(rU, rL));
+  // T (v90): een langere bovenkaak (kam tot 29 mm opzij: ruimte voor de 7-en; de demokaken zijn daarvoor te kort) met een
+  // hangend tuber: 3,5 mm bult op het einde van de kam, onder het distale deel van de 7 (demo.js). Met één bovenwal
+  // (vlak als bij W, onderkant 2 mm onder de kam en op het tuber mee omhoog), en dezelfde kaak zonder tuber.
+  const upT = anatomicJaw({ jaw: 'upper', xEnd: 29, tuber: 3.5 }), upL = anatomicJaw({ jaw: 'upper', xEnd: 29 });
+  const rUT = rim({ y0: upT.truth.archY.y0, k: upT.truth.archY.k, x0: -27, x1: 27, top: (x, y) => plane(x, y), front: 4, bottom: (x, y, dz) => Math.max(dz, upT.truth.heightAt(x, y) + dz) });
+  { const q = quality(weld(rUT, 1e-5)); console.log('BK-wal tuber gesloten', q.watertight, 'delen', q.components); }
+  save('t_bk_tuber', upT.soup); save('t_wal_tuber', rUT); save('t_bk_lang', upL.soup);
 }
 // F (v89): weefselzijde van een product met dunne vinnen: flapjes van 0,2–0,4 mm dik (beide kanten meegenomen), zoals
 // bij de echte gescande beetplaat (V_binnenkant_wal, labiaal van de voorkam). Demo-bovenkaak als weefselzijde met twee

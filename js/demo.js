@@ -46,9 +46,12 @@ export function demoAntagonist(z = 19) {
 // optioneel torus) of onderkaak (buccal shelf, linguale plooi, tongriem, retromolaire pads).
 // Geeft { soup, truth } met de bekende ligging van de structuren (voor tests en uitleg).
 // asym: scheve (asymmetrische) boog, ±4·asym mm kubische afwijking aan de uiteinden — een parabool door R/M/L past dan niet.
-export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = true, asym = 0 } = {}) {
+// v90: tuber (mm) = een bult op het einde van de kam, onder het distale deel van de 7: een hangend tuber (BK) of een
+// hoge pad (OK). Midden 1 mm vóór het kameinde (langs de boog), σ 3,5 mm langs en 4,5 mm dwars op de kam. 0 = zoals altijd.
+export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = true, asym = 0, tuber = 0, xEnd: xE = null } = {}) {
   const upper = jaw === 'upper';
-  const y0 = upper ? 32 : 30, k = upper ? 0.05 : 0.04, xEnd = upper ? 24 : 27;   // kamlijn y = y0 - k x², |x| ≤ xEnd
+  // v90: xEnd (optioneel) = langere of kortere kam; standaard 24 (BK) / 27 (OK) mm opzij van het midden
+  const y0 = upper ? 32 : 30, k = upper ? 0.05 : 0.04, xEnd = xE ?? (upper ? 24 : 27);   // kamlijn y = y0 - k x², |x| ≤ xEnd
   const archY = x => y0 - k * x * x + asym * 4 * (x / xEnd) ** 3;
   const endY = x => archY(Math.sign(x || 1) * xEnd);
   const sulcusD = upper ? 9 : 8, sulcusDepth = upper ? 9 : 8;                    // afstand en diepte van de buccale plooi
@@ -80,6 +83,11 @@ export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = 
       h = Math.min(h + 6 * Math.exp(-sq(x / 1.8)) * smooth(1, 8, ld) * (y > y0 - 20 ? 1 : 0), Math.max(h, -3)); // tongriem
     }
     // achter de kamuiteinden: BK tuber + hamulus-insnoering, OK retromolaire pad
+    if (tuber) { // v90: boogafstand tot het kameinde (vóór +, erachter −): ∫ √(1 + (2kx)²) dx van |bx| tot xEnd
+      const { d: dd, t: tt, beyond } = nearest(x, y), a = 2 * k, F = u => (u / 2) * Math.sqrt(1 + a * a * u * u) + Math.asinh(a * u) / (2 * a);
+      const sEnd = F(xEnd) - F(Math.abs(tt) * xEnd) - beyond;
+      h += tuber * Math.exp(-sq((sEnd - 1) / 3.5)) * Math.exp(-sq(dd / 4.5));
+    }
     const dx = Math.abs(x) - xEnd;
     if (dx > -3) {
       const behind = Math.max(0, endY(x) - y);
@@ -103,6 +111,6 @@ export function anatomicJaw({ jaw = 'upper', step = 0.5, torus = false, frena = 
     const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1];
     if (a && b && c && d) out.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
-  const truth = { jaw, archY: { y0, k, xEnd, asym }, crestY: archY, sulcusD, sulcusDepth, frenaT, R: [-xEnd, archY(-xEnd), 0], M: [0, y0, 0], L: [xEnd, archY(xEnd), 0], papilla: upper ? [0, y0 - 7] : null };
+  const truth = { jaw, heightAt: height, archY: { y0, k, xEnd, asym }, crestY: archY, sulcusD, sulcusDepth, frenaT, R: [-xEnd, archY(-xEnd), 0], M: [0, y0, 0], L: [xEnd, archY(xEnd), 0], papilla: upper ? [0, y0 - 7] : null };
   return { soup: Float32Array.from(out), truth };
 }

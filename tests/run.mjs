@@ -1959,4 +1959,17 @@ await test('v89 vinnen: de vulling volgt de kromming van de kaak (plooi, buccaal
     const d = deviation(fill, jaw); assert.ok(d < 0.05, `${name}: vulling tot ${d.toFixed(3)} mm van de kaak`);
   }
 });
+await test('v90 demokaak: langere kam en hangend tuber (bult onder het distale deel van de 7); standaard precies gelijk', async () => {
+  const a = anatomicJaw({ jaw: 'upper' }), b = anatomicJaw({ jaw: 'upper', tuber: 0, xEnd: 24 });
+  assert.equal(a.soup.length, b.soup.length); assert.ok(a.soup.every((v, i) => v === b.soup[i]), 'zonder tuber en met de standaardlengte precies gelijk');
+  const L = anatomicJaw({ jaw: 'upper', xEnd: 29 }), T = anatomicJaw({ jaw: 'upper', xEnd: 29, tuber: 3.5 });
+  assert.equal(L.truth.archY.xEnd, 29); assert.equal(L.soup.length, T.soup.length);
+  const { y0, k } = T.truth.archY, H = T.truth.heightAt, H0 = L.truth.heightAt, crest = x => [x, y0 - k * x * x];
+  // op de kam: niets in het front en bij de 6 (≥ 15 mm langs de boog voor het einde), de bult op het einde
+  for (const x of [0, 10, 20]) assert.ok(Math.abs(H(...crest(x)) - H0(...crest(x))) < 0.01, `kam bij x = ${x}`);
+  const top = H(...crest(28.6)) - H0(...crest(28.6)); assert.ok(top > 3 && top < 3.5, `bult op het kameinde ${top.toFixed(2)} mm`);
+  // dwars op de kam (σ 4,5 mm): 9 mm palatinaal nog geen 0,1 × de top
+  const [cx, cy] = crest(28.6), dx = 2 * k * 28.6, l = Math.hypot(1, dx), p = [cx - dx / l * -9, cy - 1 / l * 9];
+  assert.ok(H(...p) - H0(...p) < 0.1 * top + 0.01, 'smal: alleen onder de kam');
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);

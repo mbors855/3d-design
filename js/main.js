@@ -545,7 +545,7 @@ $('copySetup').onclick = () => busy('Opstelling overnemen…', async () => {
 
 // v81: de nieuwe elementen op de plek van de oude zetten (eerst de hele opstelling, dan elk element apart; zie
 // copysetup.js). Een element zonder tegenhanger in de oude prothese (bv. een 7 die er niet in zat) valt weg.
-async function copySetupFromSource() {
+async function copySetupFromSource({ exclude = [] } = {}) {
   if (!S.copySource) throw Error('Geen oude prothese als voorbeeld.');
   if (!S.teeth.length) throw Error('Stel eerst de tanden op.');
   const { fitSteps } = await import('./copysetup.js');
@@ -562,15 +562,22 @@ async function copySetupFromSource() {
   // weinig houvast in de oude prothese (versleten kronen, of alleen basis waar wij een 7 zetten): die elementen blijven
   // op de stand van de opstelling als geheel; niet automatisch weglaten (de opstelling is zelf al op de kaak getoetst)
   const weak = rep.teeth.filter(r => !r.ok).map(r => r.fdi);
+  // v90: staat een 7 nu op het tuber of de pad (kroon in het slijmvlies: de kaak is sinds de oude prothese veranderd),
+  // dan valt die weg en wordt de rest opnieuw overgenomen. Niet als de elementen gekozen zijn of bij handmatig opstellen.
+  if (!exclude.length && !S.selectedTeeth.size && $('setupMode').value !== 'manual') {
+    const omit = await buriedSevens();
+    if (omit.length) { await buildTeeth({ exclude: omit, keepScale: S.libScale }); return copySetupFromSource({ exclude: omit }); }
+  }
   if (window.__keepParts) window.__copyDbg = { fit: window.__teethDump() };
   if (S.teeth.length > 1) { await tick('Contactpunten aansluiten…'); window.__contacts = await tools.contactMain($('coupling').value === 'socket' ? -0.02 : 0.05, S.anatomy?.an ? crestArch(S.anatomy.an)?.points ?? null : null); }
   if (window.__keepParts) window.__copyDbg.contacts = window.__teethDump();
   if ($('bothJaws').checked && S.teeth.length) await tools.buildOpp({ silent: true });
   tools.renderLists(); S.teethInitial = teethSnapshot(); invalidateTeethDependents(); renderToothList(); refreshOverlay();
   const ok = rep.teeth.filter(r => r.ok), mean = ok.reduce((a, r) => a + r.rms, 0) / Math.max(1, ok.length), worst = ok.reduce((a, r) => r.rms > a.rms ? r : a, { rms: 0 });
-  const txt = `Opstelling overgenomen van de oude prothese: ${ok.length} elementen gepast, gemiddeld ${fmt(mean, 2)} mm van de oude kronen (grootst ${fmt(worst.rms, 2)} mm bij ${worst.fdi})${weak.length ? ` · ${weak.join(', ')}: weinig houvast in de oude prothese, staat zoals de opstelling als geheel` : ''}. Hoogte, boog en stand komen van de oude prothese, de contacten van de nieuwe kronen.`;
+  const txt = `Opstelling overgenomen van de oude prothese: ${ok.length} elementen gepast, gemiddeld ${fmt(mean, 2)} mm van de oude kronen (grootst ${fmt(worst.rms, 2)} mm bij ${worst.fdi})${weak.length ? ` · ${weak.join(', ')}: weinig houvast in de oude prothese, staat zoals de opstelling als geheel` : ''}${exclude.length ? ` · ${exclude.join(', ')} weggelaten: geen ruimte boven ${S.frame?.jaw === 'lower' ? 'de pad' : 'het tuber'}` : ''}. Hoogte, boog en stand komen van de oude prothese, de contacten van de nieuwe kronen.`;
   $('copyInfo').textContent = txt; $('teethInfo').textContent += ' ' + txt;
   S.copyReport = rep;
+  if (exclude.length) S.roomAdj = { raise: null, omit: exclude }; // v90: Controle meldt het (Ruimte boven de kam)
   return rep;
 }
 
@@ -1340,23 +1347,39 @@ function bearingSurface() {
     S.bearing = { src, an: S.anatomy.an, soup }; return soup;
   } catch (e) { console.warn('draagvlak', e); return null; }
 }
-// v86: ruimte boven de kam bij het opstellen (alleen bij de plooiregel: een beetwal, een kopieprothese of een vast
-// occlusievlak bepalen de hoogte zelf; daar meldt Controle het alleen). Elke kroon hoort tot de tandvleesrand boven
+// v86/v90: per element hoeveel mm de kroon te laag staat: boven de tandvleesrand minder dan de bodem boven het draagvlak
+// (Map fdi → mm). + 0,15 mm: bij sockets komt de socketspeling (0,08) en 0,05 marge bij het inkorten erbij; zo hebben
+// beide koppelingen dezelfde opstelling en meldt Controle daarna niets meer.
+async function crownNeed(frame = S.frame) {
+  const surf = bearingSurface(); if (!surf || !frame) return null;
+  const floor = Math.max(0.3, num('socketFloor') || 1), over = num('gingivaOver') || 0;
+  const cut = await crownClearance(withCervix(teethWorldSoups()), surf, frame, { floor: floor + 0.15, pause: () => tick() });
+  return new Map(cut.map(c => [c.fdi, c.d - over]));
+}
+// v90: welke 7-en staan na het overnemen van een oude prothese op het tuber of de pad (zelfde regel als roomPlan: ≥ 1 mm
+// te laag en ≥ 1 mm meer dan de 6 ernaast)? De kaak is sinds de oude prothese veranderd; de opstelling verhogen kan niet
+// (die komt uit de oude prothese), dus de 7 valt weg, zoals bij de plooiregel en op een beetwal.
+async function buriedSevens() {
+  await tick('Ruimte boven de kam…');
+  const need = await crownNeed(); if (!need) return [];
+  return roomPlan(need, new Map(), { explicit: false }).omit;
+}
+// v86: ruimte boven de kam bij het opstellen (bij de plooiregel; een beetwal, een kopieprothese of een vast occlusievlak
+// bepalen de hoogte zelf; v90: op een beetwal en na een kopieprothese valt een 7 op het tuber/de pad wel weg, zie
+// omitOnly en buriedSevens; bij een vast occlusievlak meldt Controle het alleen). Elke kroon hoort tot de tandvleesrand boven
 // de bodem te blijven (Bodem onder de elementen, ook bij een monoblock: zo hebben beide koppelingen dezelfde
 // opstelling). Een 7 die alleen zelf geen ruimte heeft (tuber, pad) valt weg; voor de rest komt het occlusievlak
 // zoveel hoger als nodig (voor en achter apart, het vlak blijft recht; hooguit 2,5 mm). Eerst stond op de demo-onderkaak
 // de hals van de molaren 0,5 mm en die van de hoektanden 1,9 mm ín de kam (achter 4 mm lager dan voor, omdat de pad
 // niet te vinden was), en op de echte bovenkaak de 27 op het tuber (kroon tot 3,3 mm boven de hals in het slijmvlies).
-async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame } = {}) {
-  const surf = bearingSurface(); if (!surf || !rule || !frame) return null;
+// v90: omitOnly (beetwal): de wal bepaalt de hoogte, dus alleen een 7 op het tuber/de pad weglaten, niets verhogen.
+async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame, omitOnly = false } = {}) {
+  if (!rule || !frame) return null;
   await tick('Ruimte boven de kam…');
-  const floor = Math.max(0.3, num('socketFloor') || 1), over = num('gingivaOver') || 0;
-  // + 0,15 mm: bij sockets komt de socketspeling (0,08) en 0,05 marge bij het inkorten erbij; zo hebben beide koppelingen
-  // dezelfde opstelling en meldt Controle daarna niets meer
-  const cut = await crownClearance(withCervix(teethWorldSoups()), surf, frame, { floor: floor + 0.15, pause: () => tick() });
-  const need = new Map(cut.map(c => [c.fdi, c.d - over]));
+  const need = await crownNeed(frame); if (!need) return null;
+  const floor = Math.max(0.3, num('socketFloor') || 1);
   const maxD = Math.max(1, ...placed.map(t => t.distance ?? 0)), tOf = new Map(placed.map(t => [t.fdi, Math.max(0, Math.min(1, (t.distance ?? 0) / maxD))]));
-  const { omit, raise } = roomPlan(need, tOf, { explicit });
+  const plan = roomPlan(need, tOf, { explicit }), omit = plan.omit, raise = omitOnly ? null : plan.raise;
   if (!raise && !omit.length) return null;
   let r2 = null;
   if (raise) {
@@ -1368,10 +1391,13 @@ async function roomForTeeth(placed, rule, { explicit = false, frame = S.frame } 
   if (omit.length) parts.push(`${omit.sort((a, b) => a - b).join(', ')} weggelaten: geen ruimte boven ${frame.jaw === 'upper' ? 'het tuber' : 'de pad'}`);
   return { rule: r2, omit, text: parts.join(' · ') };
 }
-async function buildTeeth() {
+async function buildTeeth({ exclude = [], keepScale = null } = {}) {
   // zonder keuze in de opdrachtbon: 7–7 (14 elementen, geen verstandskiezen), daarna wat niet op de kam past weglaten
   const explicit = S.selectedTeeth.size > 0;
   let ids = explicit ? [...S.selectedTeeth] : (jaw() === 'upper' ? FDI_UPPER : FDI_LOWER).filter(id => id % 10 !== 8);
+  // v90: exclude = elementen die al weggelaten zijn (een 7 op het tuber na het overnemen van een oude prothese); keepScale =
+  // tandmaat vasthouden (de kronen moeten op die van de oude prothese passen; zonder de 7 ging de maat van 103 naar 105 %)
+  if (exclude.length) ids = ids.filter(id => !exclude.includes(id));
   let frame = computeFrame();
   // geen referentiepunten: zelf zetten en de kaak analyseren (zoals ⚡ Alles automatisch), niet om punten vragen
   if (!frame && S.scan) { frame = ensureFrame(); if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); }
@@ -1401,6 +1427,7 @@ async function buildTeeth() {
     }
     if (fit) { factor = fit.scale; if (fit.omit7 && !explicit) ids = ids.filter(id => id % 10 !== 7); }
   }
+  if (keepScale) factor = keepScale;
   // v78: twee rondes. De kronen sluiten op een gebogen boog dichter aan dan hun mesiodistale breedte: na het aansluiten
   // bleef 1,5–2,7 mm per kant over tot het tuber/de pad. Tweede ronde met de maat die precies tot daar reikt.
   let scale, placed, dropped, contactRep = null, roomTxt = '';
@@ -1408,6 +1435,8 @@ async function buildTeeth() {
   // v86: ruimte boven de kam bij de plooiregel (zie roomForTeeth): zo nodig een tweede opstelling met een hoger
   // occlusievlak en/of zonder een 7 op het tuber of de pad
   const roomWanted = useRule && !rs?.rim && !S.copySource && mode !== 'manual' && !ideal;
+  // v90: op een beetwal bepaalt de wal de hoogte; een 7 op het tuber of de pad valt wel weg (kroon in het slijmvlies)
+  const omitWanted = !roomWanted && !!rs?.rim && !!rs?.rule && mode !== 'manual' && !ideal && !explicit;
   S.roomAdj = null;
   for (let room = 0; room < 2; room++) {
   for (let pass = 0; pass < 2; pass++) {
@@ -1459,14 +1488,14 @@ async function buildTeeth() {
     }
     // v86: in de tweede opstelling (ruimte boven de kam) de maat houden: zonder de 7 op het tuber kwam er aan die kant
     // ruimte vrij, en de maat ging van 99 naar 105 % (langere kronen, minder ruimte)
-    if (pass || room || !fit || explicit || !S.teeth.length) break;
+    if (pass || room || !fit || explicit || keepScale || !S.teeth.length) break;
     const ends = tools.dentitionEnds(), k = Math.min(fit.avail[0] / ends[0], fit.avail[1] / ends[1]);
     const next = Math.min(fit.omit7 ? 1 : 1.05, (scale / baseScale) * k);
     if (!(k > 1.01) || !(next > scale / baseScale * 1.005)) break;
     factor = next;
   }
-  if (room || !roomWanted || !S.teeth.length) break;
-  const adj = await roomForTeeth(placed, rs.rule, { explicit, frame });
+  if (room || !(roomWanted || omitWanted) || !S.teeth.length) break;
+  const adj = await roomForTeeth(placed, rs.rule, { explicit, frame, omitOnly: omitWanted });
   S.roomAdj = adj ? { raise: adj.rule?.raised ?? null, omit: adj.omit } : null;
   if (!adj) break;
   if (adj.omit.length) ids = ids.filter(id => !adj.omit.includes(id));

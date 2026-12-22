@@ -183,5 +183,24 @@
   "file": "out/cases/bk_glad_weefselzijde.stl",
   "jaw": "boven",
   "work": "prothese"
+ },
+ {
+  "name": "T_bk_wal_tuber",
+  "file": "out/cases/t_bk_tuber.stl",
+  "copyFile": "out/cases/t_wal_tuber.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "T_bk_regel_tuber",
+  "file": "out/cases/t_bk_tuber.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "T_bk_lang",
+  "file": "out/cases/t_bk_lang.stl",
+  "jaw": "boven",
+  "work": "prothese"
  }
 ]
