@@ -1,0 +1,75 @@
+// v92: de laserlijn in beeld vinden en omrekenen naar punten in 3D. De lijn op de wandkaart en op de schijf (bekende vlakken)
+// geeft samen het laservlak; elk ander punt van de lijn ligt op het model, waar zijn kijkstraal dat vlak snijdt.
+import { ray, apply, unapply } from './camera.js';
+import { DISC, WALL } from './blad.js';
+
+const M = { n: 0 };
+// Laserscore per pixel: de laserkleur boven de andere twee, min dezelfde waarde aan weerszijden (gips, huidkleurige kunststof
+// en geel licht geven overal een beetje rood: dat valt zo weg). red = rode laser, anders groen.
+// Geeft pieken als Float32Array van [u, v, sterkte, breedte] in beeldpunten.
+export function laserPeaks(rgba, w, h, { box = [0, 0, w, h], d = 8, thr = 24, red = true } = {}) {
+  const n = w * h; if (M.n < n) { M.n = n; M.s = new Int16Array(n); } const S = M.s, [x0, y0, x1, y1] = [Math.max(0, box[0] | 0), Math.max(0, box[1] | 0), Math.min(w, box[2] | 0), Math.min(h, box[3] | 0)], a = red ? 0 : 1, b = red ? 1 : 0;
+  for (let y = y0; y < y1; y++) { let o = (y * w + x0) * 4; for (let i = y * w + x0, e = y * w + x1; i < e; i++, o += 4) { const p = rgba[o + a], q = rgba[o + b], r = rgba[o + 2]; S[i] = (p << 1) - q - r; } }
+  // drempel: ruim boven de ruis van dit beeld (mediaan van de verschillen, op een steekproef)
+  const dev = []; for (let y = y0 + 1; y < y1 - d; y += 7) for (let x = x0 + d; x < x1 - d; x += 13) { const i = y * w + x; dev.push(Math.abs(S[i] - (S[i - d] + S[i + d]) / 2)); }
+  if (dev.length) { dev.sort((p, q) => p - q); thr = Math.max(thr, 5.5 * 1.48 * dev[dev.length >> 1]); }
+  const out = [], half = Math.min(d - 1, 9);
+  const scan = (along, across, A0, A1, B0, B1) => { // across: richting dwars op de lijn
+    for (let B = B0 + d; B < B1 - d; B++) {
+      const base = B * along;
+      for (let k = A0 + d; k < A1 - d; k++) {
+        const i = base + k * across, v = S[i]; if (v < thr || v < S[i - across] || v < S[i + across] || (v === S[i - across])) continue;
+        const bg = (S[i - d * across] + S[i + d * across]) / 2, peak = v - bg; if (peak < thr) continue;
+        // dwars op de lijn valt de score sneller weg dan erlangs; anders telt de andere richting
+        const e = 3, fall = S[i - e * across] + S[i + e * across], keep = S[i - e * along] + S[i + e * along]; if (fall > keep || (fall === keep && across === 1)) continue;
+        let m = 0, s = 0, wd = 0; for (let j = -half; j <= half; j++) { const q = S[i + j * across] - bg; if (q > peak * 0.25) { const g = q - peak * 0.25; m += g; s += g * j; wd++; } }
+        if (wd >= 2 * half || m <= 0) continue; // even breed als het venster: geen lijn
+        const c = k + s / m; out.push(across === 1 ? c : B, across === 1 ? B : c, peak, wd);
+      }
+    }
+  };
+  scan(w, 1, x0, x1, y0, y1); scan(1, w, y0, y1, x0, x1); return Float32Array.from(out);
+}
+// losse spikkels weg: alleen pieken die met hun buren een doorlopend lijntje van minstens `min` pixels vormen
+export function keepChains(pk, min = 9) {
+  const n = pk.length / 4, grid = new Map(), key = (x, y) => (y | 0) * 8192 + (x | 0); for (let i = 0; i < n; i++) { const k = key(pk[i * 4], pk[i * 4 + 1]); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
+  const id = new Int32Array(n).fill(-1), size = [], st = [];
+  for (let i = 0; i < n; i++) { if (id[i] >= 0) continue; const c = size.length; size.push(0); id[i] = c; st.push(i); while (st.length) { const a = st.pop(), x = pk[a * 4], y = pk[a * 4 + 1]; size[c]++; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (const b of grid.get(key(x + dx, y + dy)) ?? []) if (id[b] < 0 && Math.abs(pk[b * 4] - x) < 2.3 && Math.abs(pk[b * 4 + 1] - y) < 2.3) { id[b] = c; st.push(b); } } }
+  const out = []; for (let i = 0; i < n; i++) if (size[id[i]] >= min) out.push(pk[i * 4], pk[i * 4 + 1], pk[i * 4 + 2], pk[i * 4 + 3]); return Float32Array.from(out);
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const hitSheet = (p, r) => { const n = [p.R[2], p.R[5], p.R[8]], q = dot(n, r); if (Math.abs(q) < 1e-6) return null; const s = dot(n, p.t) / q; return s > 0 ? unapply(p, [r[0] * s, r[1] * s, r[2] * s]) : null; };
+// rechte lijn door punten in een vlak die er grotendeels op liggen (RANSAC), tol in mm
+function ransacLine(pts, tol, minLen) {
+  if (pts.length < 12) return null; let best = null, seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 160; k++) {
+    const a = pts[Math.floor(rnd() * pts.length)], b = pts[Math.floor(rnd() * pts.length)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < minLen) continue; const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, c = nx * a[0] + ny * a[1]; let n = 0; for (const p of pts) if (Math.abs(nx * p[0] + ny * p[1] - c) < tol) n++; if (!best || n > best.n) best = { n, nx, ny, c };
+  }
+  if (!best) return null; let inl = []; for (let r = 0; r < 4; r++) { const t = r ? tol * 0.7 : tol; inl = pts.filter(p => Math.abs(best.nx * p[0] + best.ny * p[1] - best.c) < t); if (inl.length < 10) return null; let x = 0, y = 0; for (const p of inl) { x += p[0]; y += p[1]; } x /= inl.length; y /= inl.length; let A = 0, B = 0, C = 0; for (const p of inl) { const u = p[0] - x, v = p[1] - y; A += u * u; B += u * v; C += v * v; } const th = 0.5 * Math.atan2(2 * B, A - C); best = { n: inl.length, nx: -Math.sin(th), ny: Math.cos(th), c: -Math.sin(th) * x + Math.cos(th) * y }; }
+  const along = inl.map(p => -best.ny * p[0] + best.nx * p[1]), len = Math.max(...along) - Math.min(...along); return len >= minLen ? { ...best, inl, len } : null;
+}
+// vlak door twee lijnen (op wand en schijf): elke lijn telt even zwaar, per lijn de uiteinden van zijn rechte
+function planeFrom(lines) {
+  const P = []; for (const { p, line } of lines) { const a = line.inl.map(q => -line.ny * q[0] + line.nx * q[1]), lo = Math.min(...a), hi = Math.max(...a); for (const s of [lo, (lo + hi) / 2, hi]) P.push(apply(p, [line.nx * line.c - line.ny * s, line.ny * line.c + line.nx * s, 0])); }
+  const c = [0, 1, 2].map(k => P.reduce((s, q) => s + q[k], 0) / P.length), A = [0, 0, 0, 0, 0, 0]; for (const q of P) { const d = q.map((v, k) => v - c[k]); A[0] += d[0] * d[0]; A[1] += d[0] * d[1]; A[2] += d[0] * d[2]; A[3] += d[1] * d[1]; A[4] += d[1] * d[2]; A[5] += d[2] * d[2]; }
+  // kleinste eigenvector: omgekeerde iteratie met een kleine verschuiving
+  let n = [0.577, 0.577, 0.577]; const e = 1e-7 * (A[0] + A[3] + A[5]), a = A[0] + e, b = A[1], d = A[2], f = A[3] + e, g = A[4], h = A[5] + e; for (let k = 0; k < 40; k++) { const c00 = f * h - g * g, c01 = d * g - b * h, c02 = b * g - d * f, c11 = a * h - d * d, c12 = b * d - a * g, c22 = a * f - b * b; const m = [c00 * n[0] + c01 * n[1] + c02 * n[2], c01 * n[0] + c11 * n[1] + c12 * n[2], c02 * n[0] + c12 * n[1] + c22 * n[2]], l = Math.hypot(...m) || 1; n = m.map(v => v / l); }
+  const k = dot(n, c); return { n, d: k, err: Math.max(...P.map(q => Math.abs(dot(n, q) - k))) };
+}
+// Eén beeld: pieken + standen → punten op het model, in schijfcoördinaten (mm). Geeft ook waarom een beeld niet meetelt.
+export function triangulate(K, disc, wall, peaks, { maxErr = 0.6, minAngle = 12, top = 75 } = {}) {
+  const n = peaks.length / 4, rays = new Array(n), onWall = [], onDisc = [];
+  for (let i = 0; i < n; i++) {
+    const r = ray(K, peaks[i * 4], peaks[i * 4 + 1]); rays[i] = r;
+    const a = hitSheet(wall, r); if (a && Math.abs(a[0]) < WALL.width / 2 - 1 && a[1] > 2 && a[1] < WALL.height - 1) onWall.push([a[0], a[1], i]);
+    const b = hitSheet(disc, r); if (b && Math.hypot(b[0], b[1]) < DISC.radius - 1) onDisc.push([b[0], b[1], i]);
+  }
+  const lw = ransacLine(onWall, 0.35, 18); if (!lw) return { why: 'wand', points: [] }; const ld = ransacLine(onDisc, 0.35, 12); if (!ld) return { why: 'schijf', points: [] };
+  const pl = planeFrom([{ p: wall, line: lw }, { p: disc, line: ld }]); if (pl.err > maxErr) return { why: 'vlak', err: pl.err, points: [] };
+  const used = new Set([...lw.inl, ...ld.inl].map(p => p[2])), cam = unapply(disc, [0, 0, 0]), nd = [0, 1, 2].map(k => disc.R[k] * pl.n[0] + disc.R[3 + k] * pl.n[1] + disc.R[6 + k] * pl.n[2]), s0 = Math.sin(minAngle * Math.PI / 180), points = []; let ang = 0;
+  for (let i = 0; i < n; i++) {
+    if (used.has(i)) continue; const r = rays[i], q = dot(pl.n, r), s = Math.abs(q) / Math.hypot(...r); if (s < s0) continue; const t = pl.d / q; if (!(t > 0)) continue;
+    const X = unapply(disc, [r[0] * t, r[1] * t, r[2] * t]); if (X[2] < 0.6 || X[2] > top || Math.hypot(X[0], X[1]) > DISC.free + 4) continue; points.push([X[0], X[1], X[2], s, peaks[i * 4 + 2]]); ang += s;
+  }
+  return { points, cam, normal: nd, err: pl.err, angle: points.length ? Math.asin(Math.min(1, ang / points.length)) * 180 / Math.PI : 0 };
+}
