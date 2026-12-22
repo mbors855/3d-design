@@ -91,7 +91,7 @@ let contourTools = null, handleTools = null; // omtrek tekenen/slepen (v67)
 let canineTools = null; // v93: hoektanden en middellijn (steps/hoektanden.js)
 let endView = null; // v93: STL-bestand in beeld aan het einde (eindbeeld.js)
 let simple = null; // v92: eenvoudige bediening (ui/eenvoudig.js)
-window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get endView() { return endView; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
+window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get endView() { return endView; }, canines: () => { const c = canineNow(), o = canineOffsets(); return c && { bron: c.source, breedte: c.width, R: o?.R ?? null, L: o?.L ?? null, voor: S.frontScale, achter: S.libScale }; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
 
 // ---------- algemene hulpmiddelen ----------
 let toastTimer;
@@ -226,6 +226,8 @@ function updateTeethMap() {
   updateDone();
 }
 $('jaw').addEventListener('change', updateTeethMap);
+// v93: andere kaak: het boogframe (links en rechts), de analyse en zelf gezette hoektandpunten gelden niet meer
+$('jaw').addEventListener('change', () => { if (!S.scan || !S.frame) return; S.canines = { hand: {} }; S.anatomy = null; S.frame = null; computeFrame(); updateCanineInfo(); refreshOverlay(); });
 $('selectJaw').onclick = () => { for (const id of jaw() === 'upper' ? FDI_UPPER : FDI_LOWER) S.selectedTeeth.add(id); updateTeethMap(); persist(); };
 $('clearTeeth').onclick = () => { S.selectedTeeth.clear(); updateTeethMap(); persist(); };
 
@@ -250,7 +252,7 @@ function setScan(soup, name, { reset = true, designedFrom = null, keepWax = fals
   viewer.setScan(soup, { keepView: !reset });
   $('emptyHint').classList.toggle('hide', !!soup);
   if (reset) {
-    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null; S.libScale = 1; S.frontScale = null; S.sizeFit = null; S.canines = { hand: {} }; S.canineFit = null; setCopySource(null);
+    S.history = []; S.future = []; S.landmarks = {}; S.marks = []; S.marksRedo = []; S.axis = null; S.frame = null; S.libScale = 1; S.frontScale = null; S.sizeFit = null; S.canines = { hand: {} }; S.canineFit = null; S.preparedFrom = null; setCopySource(null);
     S.contours.reset(); clearPlates(); clearTeeth();
     S.parts = parts ?? [];
   } else reopenContours();
@@ -1906,6 +1908,8 @@ async function buildBasis() {
         cutTxt = ` · ${tc.cut === 1 ? '1 element' : `${tc.cut} elementen`} ingekort waar ${partDe(S.parts[0])} zit${th ? (th.d < 1 ? ` · <span class="warn">dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi}): te dun, zet het occlusievlak hoger of kies ${S.parts[0].kind === 'steg' ? 'een lagere steg' : 'een lager onderdeel'}</span>` : ` · dunste plek ${fmt(th.d, 1)} mm (element ${th.fdi})`) : ''}`;
       }
     }
+    // v93: ook de losse tanden nalopen: na het uitsnijden voor een steg kan er een enkel snijdend driehoekpaar overblijven
+    { const out = []; for (const t of teethTrimmed) out.push({ ...t, soup: (await cleanIntersections(t.soup)).soup }); teethTrimmed = out; }
     result('basisResult', `Basis met ${teeth.length} sockets klaar: ${text}${fitTxt}${thinNote(rep)}${reducedNote(rep)} · socketspeling ${fmt(g, 2)} mm${floorTxt}${cutTxt}${notes.length ? ' · ' + notes.join(', ') : ''}${labelNote(lab?.info)}.<br>${plateLink('basis', 'Basis-STL')}`);
   }
   if (teethTrimmed.length) S.plates.elementen = { soup: archSoup ?? concatSoups(teethTrimmed.map(t => t.soup)), arch: !!archSoup, name: archSoup ? 'Elementen (tandboog)' : 'Elementen', file: `ELEMENTEN_${safe($('caseName').value)}.stl`, parts: teethTrimmed };
@@ -2383,7 +2387,12 @@ const canineAuto = () => { if (!S.scan) return status('Laad eerst een scan.', tr
 $('canineAuto').onclick = canineAuto;
 $('caninePapil').onclick = () => { if (!S.scan) return status('Laad eerst een scan.', true); setMode(S.mode === 'papil' ? 'orbit' : 'papil'); };
 // de kaak klaarmaken om de punten te bekijken (nog vóór het werkstuk gemaakt is: eerst de scan schoonmaken, zoals ⚡ dat doet)
-const canineReady = () => busy('Kaak herkennen…', async () => { if (S.prepared !== S.scan) { await prepareScan({ forKind: $('work').value }); S.prepared = S.scan; } ensureFrame(); if (!canineNow()) runAnatomy(); return true; });
+const canineReady = () => busy('Kaak herkennen…', async () => {
+  if (S.prepared !== S.scan) { const from = { soup: S.scan, name: S.scanName, aux: snapshotAux() }; await prepareScan({ forKind: $('work').value }); S.prepared = S.scan; S.preparedFrom = from; }
+  ensureFrame(); if (!canineNow()) runAnatomy(); return true;
+});
+// daarna toch een ander werkstuk of de andere kaak: terug naar de scan zoals geopend (bijsnijden en aanvullen hangt daarvan af)
+function unprepare() { const f = S.preparedFrom; if (!f || S.prepared !== S.scan) return; S.preparedFrom = null; S.prepared = null; S.anatomy = null; S.frame = null; S.history.pop(); restoreAux(f.aux); S.canines = { hand: {} }; setScan(f.soup, f.name, { reset: false }); }
 $('anaRun').onclick = () => busy('Kaak analyseren…', async () => { runAnatomy(); status('Anatomie geanalyseerd. Gebruik bij Lepel/Beetplaat "🧭 Automatisch" voor de omtrek.'); });
 $('anaShow').addEventListener('change', refreshScanColors);
 $('anaIdeal').onclick = () => busy('Scan aanpassen…', async () => {
@@ -2733,7 +2742,7 @@ initPanels({ $ });
 simple = initSimple({
   S, $, viewer, num, fmt, toast, busy, jaw, showStep, setMode, viewDir, setPartMode, runChecks, autoAll, buildLepel, buildBeet, buildBasis, loadScanFile, autosaveInfo, autosaveSoon,
   ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(), endView: () => endView?.sync(), fileText: () => endView?.text() ?? '', picture: savePicture,
-  canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, // v93
+  canines: { text: () => canineText(), auto: canineAuto, pick: () => $('caninePapil').click(), ready: canineReady }, unprepare, // v93
   size: () => { if (!S.scan) return null; const b = soupBounds(S.scan); return b.size ?? b.max.map((v, i) => v - b.min[i]); },
   idle: () => new Promise(r => { const t = setInterval(() => { if ($('busy').classList.contains('hide')) { clearInterval(t); r(); } }, 60); }),
   openDemo: () => $('demoBtn').onclick(),

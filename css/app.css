@@ -416,7 +416,7 @@ header .brand { flex: none; }
 .fv-what { position: absolute; left: 10px; top: 10px; display: flex; } .fv-what button { border-radius: 0; } .fv-what button:first-child { border-radius: 20px 0 0 20px; border-right: 0; } .fv-what button:last-child { border-radius: 0 20px 20px 0; } .fv-what button[aria-pressed="true"] { background: var(--accent-strong); color: #fff; font-weight: 600; }
 .fv-dirs { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; } .fv-dirs button { border-radius: 20px; }
 .filename { position: absolute; left: 14px; top: 56px; z-index: 4; pointer-events: none; color: #b9d0dc; font-size: 13px; line-height: 1.3; max-width: calc(100% - 28px); text-shadow: 0 1px 3px #000a; }
-body.endview #simpleView, body.endview .vundo { display: none !important; } body.simple .filename { display: none; }
+body.endview #simpleView, body.endview .vundo, body.simple[data-simple="kaak"] .vundo { display: none !important; } body.simple .filename { display: none; }
 #simple .fileline { font-size: 14px; color: var(--muted); }
 @media (max-width: 850px) {
   .fv-dirs { gap: 5px; } .fv-dirs button { padding: 0 13px; } body.simple .fv-dirs { bottom: 24px; }

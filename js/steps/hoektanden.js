@@ -20,7 +20,7 @@ export function initCanineTools(ctx) {
   /** de punten die je kunt pakken: [{ key, p, label, own }] */
   function handles() {
     const c = ctx.can(); if (!c) return []; const out = ['R', 'L'].map(k => ({ key: k, p: c.points[k].p, label: String(c.points[k].fdi), own: c.points[k].hand, color: C.tooth }));
-    if (c.papilla?.p) out.push({ key: 'P', p: c.papilla.p, label: tr('papil'), own: !!c.papilla.hand, color: C.mid }); else if (S.landmarks.M) out.push({ key: 'M', p: S.landmarks.M, label: tr('midden'), own: !!S.canines.hand.M, color: C.mid });
+    if (c.papilla?.p) out.push({ key: 'P', p: c.papilla.p, label: tr('papil'), own: !!c.papilla.hand, color: C.mid }); else if (S.landmarks.M) out.push({ key: 'M', p: act?.key === 'M' && S.canines.hand.M || S.landmarks.M, label: tr('midden'), own: !!S.canines.hand.M, color: C.mid });
     return out;
   }
   function near(e) {

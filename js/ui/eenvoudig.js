@@ -110,10 +110,15 @@ export function initSimple(ctx) {
       <div class="two"><button type="button" class="big" data-do="k-auto">Automatisch</button>${up ? `<button type="button" class="big" data-do="k-papil" aria-pressed="${pick}">Papil aanwijzen</button>` : ''}</div>
       <button type="button" class="big primary" data-do="k-klaar">Klaar</button>`;
     },
-    aanpassen: () => `<h2>Aanpassen</h2><div class="rows">${ADJUST[work()].filter(a => !a.when || a.when($)).map(control).join('')}</div>
-      <div class="two">${work() === 'prothese' ? '<button type="button" class="big" data-do="kaak">Hoektanden</button><button type="button" class="big" data-do="tanden">Tanden verslepen</button>' : $(work() === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? '<button type="button" class="big" data-do="handvat">Handvat vormen</button>' : ''}<button type="button" class="big" data-do="rand">Rand verslepen</button></div>
+    aanpassen: () => {
+      // v93: eerst wat je in beeld met de vinger verzet, daarna de maten
+      const w = work(), drag = [...(w === 'prothese' ? [['kaak', 'Hoektanden'], ['tanden', 'Tanden']] : $(w === 'lepel' ? 'lepelHandle' : 'beetHandle').checked ? [['handvat', 'Handvat']] : []), ['rand', 'Rand']];
+      return `<h2>Aanpassen</h2>
+      <h3>Verslepen in beeld</h3><div class="${drag.length > 2 ? 'three' : 'two'}">${drag.map(([d, t]) => `<button type="button" class="big" data-do="${d}">${t}</button>`).join('')}</div>
+      <div class="rows">${ADJUST[w].filter(a => !a.when || a.when($)).map(control).join('')}</div>
       <p class="hint" data-live>${running || dirty ? 'Wordt opnieuw gemaakt…' : 'Elke wijziging wordt meteen verwerkt.'}</p>
-      <div class="foot"><button type="button" class="big primary" data-do="klaar" ${running || dirty ? 'disabled' : ''}>Klaar</button></div>`,
+      <div class="foot"><button type="button" class="big primary" data-do="klaar" ${running || dirty ? 'disabled' : ''}>Klaar</button></div>`;
+    },
     rand: () => `<h2>Rand verslepen</h2><p class="lead">Pak de lijn met je vinger en sleep. De rest van de rand gaat vloeiend mee.</p>
       <div class="three"><button type="button" class="big" data-do="r-teken" aria-pressed="${S.mode === 'contour'}">Overtekenen</button><button type="button" class="big" data-do="r-glad">Gladder</button><button type="button" class="big" data-do="r-auto">Automatisch</button></div>
       <p class="hint">Ernaast slepen draait het beeld. Twee vingers: zoomen.</p>
@@ -215,8 +220,8 @@ export function initSimple(ctx) {
   host.addEventListener('click', e => {
     const b = e.target.closest('button, a'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.do) return DO[d.do]?.();
-    if (d.work) { set('work', d.work); return render(); }
-    if (d.jaw) { set('jaw', d.jaw); jawOk = true; if (S.jawGuess) S.jawGuess.clash = false; return render(); }
+    if (d.work) { if (d.work !== work()) ctx.unprepare(); set('work', d.work); return render(); }
+    if (d.jaw) { if (d.jaw !== $('jaw').value) ctx.unprepare(); set('jaw', d.jaw); jawOk = true; if (S.jawGuess) S.jawGuess.clash = false; return render(); }
     if (d.part) { ctx.setPartMode(0, d.part); return render(); }
     if (d.sel) { document.querySelector(`[data-selmode="${d.sel}"]`)?.click(); return render(); }
     if (d.hp) return document.querySelector(`[data-panel="${work()}"] [data-hpreset="${d.hp}"]`)?.click();

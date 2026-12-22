@@ -31,6 +31,7 @@ Voor Claude, ChatGPT/Codex en iedereen die meebouwt. Lees dit eerst; het kost ee
 ## Valkuilen
 
 - **Elke zichtbare tekst** staat in het Nederlands in de code en met Engels en Duits in `i18n/*.txt` (`NL ⟫ EN ⟫ DE`, getallen als `{0}`). Daarna `node scripts/i18n-build.mjs`. De tests vinden ontbrekende teksten.
+- **Rechts en links** zijn die van de patiënt. In het boogframe (`archFrame` in `js/setup.js`) wijst X naar patiënt-links; occlusaal bekeken met het front boven staat 1x links in beeld (bovenkaak) en 4x rechts (onderkaak). Demokaken zijn symmetrisch: een verwisseling valt daarop niet op. Tot v92 stond het verkeerd om.
 - **Ids in `index.html` blijven bestaan**: instellingen en tests hangen eraan.
 - **Geen versienummers met de hand** in import-maps; `scripts/stamp.mjs` doet dat (zit in `versie.mjs`).
 - Eenvoudige bediening: één vraag per scherm, knoppen minstens 40 px hoog, de hoofdknop altijd in beeld. `tests/browser/bediening.mjs` en `tests/browser/scanner.mjs` lopen dat na op telefoonformaat.

@@ -2,9 +2,51 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
-## Nieuw in 93: 
+## Nieuw in 93: hoektanden in de modelanalyse, het STL-bestand in 3D aan het einde, elementnummers aan de goede kant
 
-- 
+### Voor de gebruiker
+
+- **Hoektanden en middellijn in de modelanalyse** (`js/canines.js`, `js/steps/hoektanden.js`). Bovenkaak: het programma zoekt de papil op de scan en zet beide hoektanden op één lijn daarmee, loodrecht op de middellijn. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand één premolaarbreedte ervoor. In beeld staan de middellijn, de hoektandlijn, de boog ertussen en de punten met hun nummer, met de hoektandafstand en de breedte van het front langs de boog. Elk punt is met de vinger te verslepen (met vergrootglas); de papil is ook aan te wijzen. Bij *Eenvoudig* op het scherm *Klopt dit?* en bij *Aanpassen*, bij *Alle instellingen* in stap Analyse.
+- **De voortanden worden op die punten opgesteld.** De front (1–3) krijgt de maat die van de middellijn tot het hoektandpunt past, de zijtanden de maat die op de rest van de kam past. Ze schelen hooguit 15 %; is achter te weinig kam, dan worden de voortanden iets kleiner. Eerst hadden alle tanden één maat, bepaald door de lengte van de kam. *Controle* zegt hoeveel mm elke hoektand van zijn punt staat en waarschuwt boven 2 mm. Uit te zetten in stap Analyse. Niet bij een beetwal of een oude prothese als voorbeeld: die bepalen de opstelling zelf.
+- **Geen houvast, dan niets verzinnen.** Is de papil (of een wangbandje) niet te herkennen, dan staan de punten op een gemiddelde, zegt het programma dat, en verandert de opstelling niet.
+- **Het STL-bestand in 3D aan het einde** (`js/eindbeeld.js`). Op het scherm *Klaar* en in stap Productie staat het bestand zelf in beeld: geschreven als STL en weer ingelezen. Het draait één keer langzaam rond tot je het aanraakt. Knoppen: *Voor*, *Zij*, *Boven*, *Pasvlak*, en *Op de kaak* voor het ontwerp met de scan eronder. Naam, maat en grootte van het bestand staan erbij. Op de telefoon heeft het beeld op dit scherm meer ruimte gekregen.
+- **Nameten** in het grote venster (*Groot bekijken*): tik twee punten, de afstand staat ertussen.
+- **Plaatje met vier aanzichten** (PNG, op wit, met projectcode en maat) om te bewaren of mee te mailen naar iemand die geen STL kan openen.
+- **Elementnummers stonden aan de verkeerde kant.** In het boogframe heette patiënt-rechts links en andersom: de 13 stond links in de mond, *27 weggelaten* was de 17, en wie losse elementen koos, kreeg ze aan de andere kant. Dat zat er al sinds v61 in; op symmetrische demokaken valt het niet op. Vorm en plaats van de tanden waren wel goed. Hersteld, met een test die de zijde los van het programma narekent. Ook de aanzichten *Rechts* en *Links*, de meldingen en de bestandsnamen per element kloppen nu. Een project van vóór v93 opent met elke tand op dezelfde plek en het juiste nummer.
+- **Middellijn nauwkeuriger.** Het middenpunt was het hoogste scanpunt binnen 0,8 mm van de symmetrie-as; daardoor liep de middellijn op een volmaakt symmetrische bovenkaak 0,5–1 mm naast het midden, en alle tanden met hem mee. Nu ligt het punt op de as zelf (0,1–0,2 mm), en ligt de papil 0,5 mm of meer ernaast, dan loopt de middellijn door de papil.
+- **Kortere kronen in plaats van afgesneden halzen.** Is er boven de kam te weinig hoogte, ook met het occlusievlak zo hoog als het mag, dan kiest het programma kortere kronen. Eerst werden de halzen afgesneden en volgde een waarschuwing.
+- **Scanlab V0.114 (ChatGPT)** stond op `main` en is meegenomen als losse proef, onder *Alle instellingen → Scan*. Op drie nagebootste films (12 beelden, met de exacte cameragegevens) gaf het steeds *Geen betrouwbaar oppervlak*; er komt geen maat en geen bestand uit. Voor scannen blijft de lijnscan de weg.
+
+### Waar de regels vandaan komen
+
+Hoektand–papil–hoektand: in 93 % van 250 betande kaken lopen papil en hoektandpunten op één lijn, bij 79 % door het midden van de papil en bij 14 % door de achterrand (Solomon en Arunachalam 2012). Eerste onderpremolaar bij het wangbandje: modelanalyse volgens P. Lerch. Het blijven gemiddelden: de papil schuift bij het slinken van de kam 1 à 2 mm naar voren. Daarom zijn de punten te verslepen.
+
+### Gemeten
+
+Alles op **nagemaakte** kaken; nog niet op een echte scan van een tandeloze bovenkaak.
+
+| Papil zoeken op 618 nagemaakte bovenkaken (ruis, torus, plooien, smal of scheef verhemelte, papil op de kam, middellijn 2 mm ernaast) | |
+|---|---|
+| Papil aanwezig (393): gevonden | 380 (13 gemist: dan wijs je hem aan) |
+| Afstand tot de echte plek, mediaan / 99 % binnen | 0,15 mm / 0,7 mm |
+| Op een verkeerde plek gevonden (meer dan 2 mm) | 0 |
+| Geen papil op de kaak (225): toch iets aangewezen | 3 |
+| Middellijn naast het midden, symmetrische bovenkaak | 0,5–1,0 mm → 0,2 mm |
+
+| Hoektand ten opzichte van zijn punt, na het opstellen | Afstand | Voortanden / zijtanden |
+|---|---|---|
+| Gewone demokaak, kam te kort voor de maat die de punten vragen | 1,2–1,8 mm | 105 % / 90 % |
+| Langere kam met tuber (*T_bk_regel_tuber*) | 0,1 mm | 110 % / 102 % |
+| Lange kam, met 7-en (*T_bk_lang*) | 0,7–0,8 mm | 110 % / 105 % |
+
+28 volledige werkstukken in Chrome: alle gesloten, geen zelfdoorsnijding, niets in de kaak. Alleen het herstel van links en rechts veranderde aan de vorm niets (volume binnen 0,3 %, 28 van 28 zonder fout).
+
+### Werken aan het programma
+
+- `tests/browser/e2e.mjs` meldt per prothese hoe ver de hoektanden van hun punt staan. `tests/browser/bediening.mjs` loopt het hoektandscherm, het slepen met een vinger, het STL-beeld, het plaatje, het nameten en het openen van een oud project na.
+- `demo.js`: de demokaak kan nu een papil op een andere plek, plooien in het verhemelte en wangbandjes op een gekozen plek krijgen. De voorbeeldkaak in het programma heeft de wangbandjes bij de eerste premolaar, zoals in de mond.
+- `placeTeeth` en `layoutArch` nemen een maat per element (`scale` als functie) en een hoogte per element (`heightOf`).
+- De losse weergave van een uitvoerbestand van vóór v72 stond er nog half in en is weg.
 
 ## Nieuw in 92: eenvoudige bediening, scannen met telefoon en lijnlaser, sneller werken aan het programma
 

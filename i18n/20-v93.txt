@@ -55,3 +55,4 @@ Plaatje maken… ⟫ Making the picture… ⟫ Bild wird erstellt…
 Tik op het eerste punt ⟫ Tap the first point ⟫ Tippe auf den ersten Punkt
 Tik op het tweede punt ⟫ Tap the second point ⟫ Tippe auf den zweiten Punkt
 Tik om opnieuw te meten ⟫ Tap to measure again ⟫ Tippen, um neu zu messen
+Verslepen in beeld ⟫ Drag in the view ⟫ Im Bild verschieben

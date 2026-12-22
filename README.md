@@ -41,6 +41,7 @@ Chrome-tests gebruiken Playwright en openen de pagina's rechtstreeks van schijf.
 ## Wat is gemeten, en waarop
 
 - **Ontwerpen** (v61, echte lab-export, 51 STL-bestanden): weefselzijde + nieuwe plaat 39/39 gesloten; beetplaten mediaan 0,04–0,13 mm afwijking van de 3Shape-buitenvorm.
+- **Hoektanden en papil** (v93): alleen op nagemaakte kaken, nog niet op een echte scan van een tandeloze bovenkaak. De punten zijn in beeld te verslepen.
 - **Scannen** (v92): alleen in nagebootste camerabeelden van een kaak met bekende vorm, nog niet met een echte telefoon en laser. Zie `CHANGELOG.md`. Bedoeld voor individuele lepels; meet eerst zelf een bekend model na.
 
 De kern van Scanlab heeft eigen tests: `node --test scan-lab/*.test.mjs`.

@@ -121,6 +121,7 @@ async function runCase(browser, c) {
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__teethDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__teeth.json`, JSON.stringify(d)); }
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__oppDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__opp.json`, JSON.stringify(d)); }
   { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
+  if (c.work === 'prothese') { const h = await page.evaluate(() => window.ddcad.canines?.() ?? null), n = v => v == null ? '–' : v.toFixed(2); if (h) log(`  hoektanden: ${h.bron} · ${n(h.breedte)} mm uit elkaar · rechts ${n(h.R)} / links ${n(h.L)} mm van het punt · voortanden ${n(h.voor)} zijtanden ${n(h.achter)}`); } // v93
   if (errors.length) log('  FOUTEN:', errors.slice(0, 5).join(' || '));
   if (warns.length && process.env.WARN) log('  WAARSCHUWINGEN:', warns.filter(w => !process.env.WARN_GREP || w.includes(process.env.WARN_GREP)).slice(0, +(process.env.WARN_N ?? 8)).join(' || ').slice(0, +(process.env.WARN_LEN ?? 1500)));
   await ctx.close();
