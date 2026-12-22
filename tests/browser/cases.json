@@ -3,7 +3,8 @@
   "name": "A_lepel",
   "file": "out/cases/ok_steg_volledig.stl",
   "jaw": "onder",
-  "work": "lepel"
+  "work": "lepel",
+  "snel": true
  },
  {
   "name": "B_lepel_scanrand",
@@ -19,7 +20,8 @@
   "pre": {
    "rimOn": true,
    "rimRule": true
-  }
+  },
+  "snel": true
  },
  {
   "name": "A_beet_wal_8mm",
@@ -71,7 +73,8 @@
   "work": "prothese",
   "pre": {
    "coupling": "socket"
-  }
+  },
+  "snel": true
  },
  {
   "name": "C_prothese",
@@ -126,12 +129,14 @@
   "pre": {
    "rimOn": true,
    "beetHandle": true
-  }
+  },
+  "snel": true
  },
  {
   "name": "D_prothese_boven",
   "jaw": "boven",
-  "work": "prothese"
+  "work": "prothese",
+  "snel": true
  },
  {
   "name": "C_prothese_zonder",
@@ -176,7 +181,8 @@
   "name": "F_beet_vinnen",
   "file": "out/cases/bk_vinnen_weefselzijde.stl",
   "jaw": "boven",
-  "work": "beetplaat"
+  "work": "beetplaat",
+  "snel": true
  },
  {
   "name": "F_prothese_glad",

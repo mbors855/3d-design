@@ -2,27 +2,35 @@
 //   node tests/browser/make-cases.mjs            (maakt de testscans met steg in tests/browser/out/cases)
 //   node tests/browser/e2e.mjs [cases.json] [uitvoermap]     ONLY=<regex> om een deel te draaien, WARN=1 voor waarschuwingen
 //   per geval: file (scan), copyFile (v82: oude prothese of beetwal als voorbeeld), antFile (v83: antagonist), pre/settings,
-//   evalBefore/evalAfter
+//   evalBefore/evalAfter, snel (hoort bij de korte ronde)
+//   v92: TAKEN=<n> gevallen tegelijk (standaard: aantal kernen), SNEL=1 = korte ronde. Elke uitkomst wordt vergeleken met
+//   tests/browser/ijkpunt.json (facetten, volume, gesloten, snijdend); IJKEN=1 schrijft het ijkpunt opnieuw. Zo hoeft de vorige
+//   versie niet meer mee te draaien om te zien of er iets veranderd is.
 // Geen webserver nodig: de testbrowser krijgt de bestanden van de repo rechtstreeks van schijf (http://ddcad.test/).
 // Per geval: gesloten / niet-manifold / losse delen / zelfdoorsnijdingen van elk werkstuk, de meldingen, een schermafdruk
 // en de ontwerpen als float32-soup (voor eigen metingen).
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const REPO = process.env.REPO || path.resolve(here, '../..');
 let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire('/opt/npm-tools/node_modules/')('playwright')); }
 const casesFile = process.argv[2] || path.join(here, 'cases.json'), outdir = process.argv[3] || path.join(here, 'out', 'run');
-const cases = JSON.parse(readFileSync(casesFile, 'utf8'));
-const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null, quick = !!process.env.SNEL;
+const cases = JSON.parse(readFileSync(casesFile, 'utf8')).filter(c => (!only || only.test(c.name)) && (!quick || c.snel));
+if (!cases.length) { console.log('Geen testgeval gevonden.'); process.exit(1); }
+// testscans ontbreken (verse kopie)? Dan eerst maken.
+if (cases.some(c => /^out\/cases\//.test(c.file ?? '') && !existsSync(path.resolve(here, c.file)))) { console.log('Testscans maken…'); execFileSync(process.execPath, [path.join(here, 'make-cases.mjs')], { stdio: 'ignore' }); }
+const JOBS = Math.max(1, Math.min(cases.length, +(process.env.TAKEN || (process.env.PROFILE ? 1 : os.cpus().length))));
 mkdirSync(outdir, { recursive: true });
 const args = (process.env.CHROME_ARGS || '--use-angle=swiftshader').split(' ').filter(Boolean);
 const exe = process.env.CHROME || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
-const browser = await chromium.launch({ executablePath: exe, headless: true, args });
-const summary = [];
+const summary = [], tStart = Date.now();
 const b64of = 'const b64 = a => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); };';
-for (const c of cases) {
-  if (only && !only.test(c.name)) continue;
+async function runCase(browser, c) {
+  const lines = [], log = (...a) => lines.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); // uitvoer per geval bij elkaar
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true, locale: 'nl-NL' });
   // geen webserver nodig: de testbrowser krijgt de bestanden van de repo rechtstreeks van schijf
   await ctx.route('http://ddcad.test/**', route => {
@@ -36,6 +44,7 @@ for (const c of cases) {
   if (process.env.UILANG) await page.addInitScript(l => { try { localStorage.setItem('ddcad.lang', l); } catch {} }, process.env.UILANG); // taal van de pagina (controle op vertalingen)
   await page.addInitScript(() => { window.__long = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true }); } catch {} });
   if (process.env.THROTTLE) { const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }); }
+  await page.addInitScript(() => { try { localStorage.setItem('ddcad.bediening', 'alles'); localStorage.setItem('ddcad.open', 'alles'); } catch {} }); // v92: tests bedienen de losse knoppen
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   const warns = [];
@@ -73,7 +82,7 @@ for (const c of cases) {
     const r = await page.evaluate(new Function(`return (async () => { ${c.evalAfter} })();`));
     // r.__files = { naam: base64 van een Float32Array } → naar de uitvoermap (tussenresultaten buiten de app bekijken)
     if (r && typeof r === 'object' && r.__files) { for (const [k, b] of Object.entries(r.__files)) writeFileSync(`${outdir}/${c.name}__${k}.f32`, Buffer.from(b, 'base64')); delete r.__files; }
-    console.log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r));
+    log('  evalAfter:', typeof r === 'string' ? r : JSON.stringify(r));
   }
   const res = await page.evaluate(async () => {
     const { weld, quality } = await import('./js/mesh.js'); const { selfIntersections } = await import('./js/meshcheck.js');
@@ -98,21 +107,60 @@ for (const c of cases) {
   await page.screenshot({ path: `${outdir}/${c.name}.png` });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   summary.push({ name: c.name, secs, errors, ...res });
-  console.log(`\n=== ${c.name} (${secs} s) ===`);
-  for (const [k, p] of Object.entries(res.plates)) console.log(`  ${k}: ${p.faces} f · open ${p.open} · niet-manifold ${p.nonManifold} · delen ${p.components} · overlap ${p.selfPairs} · vol ${p.volume} · ${p.file}`);
-  console.log('  log:', res.autoLog.replace(/\n/g, ' | ').slice(0, 400));
+  log(`\n=== ${c.name} (${secs} s) ===`);
+  for (const [k, p] of Object.entries(res.plates)) log(`  ${k}: ${p.faces} f · open ${p.open} · niet-manifold ${p.nonManifold} · delen ${p.components} · overlap ${p.selfPairs} · vol ${p.volume} · ${p.file}`);
+  log('  log:', res.autoLog.replace(/\n/g, ' | ').slice(0, 400));
   const longs = appLongs;
-  if (longs.length) console.log(`  blokkades: langste ${longs.slice(0, 5).join(', ')} ms · ${longs.filter(v => v > 1000).length} langer dan 1 s`);
-  if (process.env.TICKS) { const tk = await page.evaluate(() => (window.__ticks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10)); console.log('  stappen: ' + tk.map(([l, t]) => `${t} ms na "${l}"`).join(' | ')); }
+  if (longs.length) log(`  blokkades: langste ${longs.slice(0, 5).join(', ')} ms · ${longs.filter(v => v > 1000).length} langer dan 1 s`);
+  if (process.env.TICKS) { const tk = await page.evaluate(() => (window.__ticks || []).slice().sort((a, b) => b[1] - a[1]).slice(0, 10)); log('  stappen: ' + tk.map(([l, t]) => `${t} ms na "${l}"`).join(' | ')); }
   const r = res.result[c.work === 'beetplaat' ? 'beet' : c.work === 'lepel' ? 'lepel' : 'basis'];
-  console.log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
-  if (res.parts.length) console.log('  onderdelen:', JSON.stringify(res.parts));
+  log('  resultaat:', r.replace(/\n/g, ' ').slice(0, 1200));
+  if (res.parts.length) log('  onderdelen:', JSON.stringify(res.parts));
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__teethDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__teeth.json`, JSON.stringify(d)); }
   if (process.env.DUMP) { const d = await page.evaluate(() => window.__oppDump?.() ?? null); if (d?.length) writeFileSync(`${outdir}/${c.name}__opp.json`, JSON.stringify(d)); }
-  { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) console.log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
-  if (errors.length) console.log('  FOUTEN:', errors.slice(0, 5).join(' || '));
-  if (warns.length && process.env.WARN) console.log('  WAARSCHUWINGEN:', warns.filter(w => !process.env.WARN_GREP || w.includes(process.env.WARN_GREP)).slice(0, +(process.env.WARN_N ?? 8)).join(' || ').slice(0, +(process.env.WARN_LEN ?? 1500)));
+  { const c = await page.evaluate(() => window.__contacts?.pairs ?? null); if (c?.length) log('  contacten: ' + c.map(p => `${p.a}/${p.b} ${Number.isFinite(p.after) ? p.after.toFixed(3) : p.after}`).join(' · ')); }
+  if (errors.length) log('  FOUTEN:', errors.slice(0, 5).join(' || '));
+  if (warns.length && process.env.WARN) log('  WAARSCHUWINGEN:', warns.filter(w => !process.env.WARN_GREP || w.includes(process.env.WARN_GREP)).slice(0, +(process.env.WARN_N ?? 8)).join(' || ').slice(0, +(process.env.WARN_LEN ?? 1500)));
   await ctx.close();
+  console.log(lines.join('\n'));
 }
+// werkers pakken om de beurt het volgende geval, elk met een eigen browser
+const queue = cases.slice();
+await Promise.all(Array.from({ length: JOBS }, async () => {
+  const browser = await chromium.launch({ executablePath: exe, headless: true, args });
+  for (let c; (c = queue.shift());) {
+    try { await runCase(browser, c); }
+    catch (e) { console.log(`\n=== ${c.name} MISLUKT: ${e.message.split('\n')[0]}`); summary.push({ name: c.name, secs: '0', errors: ['test: ' + e.message.split('\n')[0]], plates: {}, result: {} }); }
+  }
+  await browser.close();
+}));
+const order = new Map(cases.map((c, i) => [c.name, i])); summary.sort((a, b) => order.get(a.name) - order.get(b.name));
 writeFileSync(`${outdir}/summary.json`, JSON.stringify(summary, null, 1));
-await browser.close();
+
+// v92: vergelijken met het ijkpunt (de uitkomst van de vorige goedgekeurde versie)
+const IJK = path.join(here, 'ijkpunt.json'), short = p => ({ faces: p.faces, volume: p.volume, open: p.open, nonManifold: p.nonManifold, components: p.components, selfPairs: p.selfPairs });
+let ref = {}; try { ref = JSON.parse(readFileSync(IJK, 'utf8')); } catch { /* nog geen ijkpunt */ }
+let bad = 0, changed = 0;
+console.log('\nVergelijking met het ijkpunt' + (ref.versie ? ` (v${ref.versie})` : '') + ':');
+for (const c of summary) {
+  const R = ref.gevallen?.[c.name], notes = []; let wrong = c.errors.length > 0;
+  if (c.errors.length) notes.push(`${c.errors.length} fout(en): ${c.errors[0].slice(0, 120)}`);
+  if (!Object.keys(c.plates).length) { wrong = true; notes.push('geen werkstuk'); }
+  for (const [k, p] of Object.entries(c.plates)) {
+    const r = R?.platen?.[k];
+    // slechter dan het ijkpunt (of, bij een nieuw geval, niet gesloten) = fout; een andere vorm is alleen een melding
+    for (const q of ['open', 'nonManifold', 'selfPairs']) if (p[q] > (r?.[q] ?? 0)) { wrong = true; notes.push(`${k}: ${q} ${r?.[q] ?? 0} → ${p[q]}`); }
+    if (r && (p.faces !== r.faces || Math.abs(p.volume - r.volume) > 0.15)) notes.push(`${k}: ${r.faces} → ${p.faces} f, ${r.volume} → ${p.volume} mm³`);
+  }
+  for (const k of Object.keys(R?.platen ?? {})) if (!c.plates[k]) { wrong = true; notes.push(`${k} ontbreekt`); }
+  if (wrong) bad++; else if (notes.length) changed++;
+  console.log(`  ${wrong ? '✗' : notes.length ? '≠' : R ? '=' : '+'} ${c.name.padEnd(28)} ${String(c.secs).padStart(5)} s  ${notes.join(' · ')}`);
+}
+console.log(`\n${summary.length} gevallen in ${((Date.now() - tStart) / 1000).toFixed(0)} s (${JOBS} tegelijk): ${summary.length - bad - changed} gelijk, ${changed} anders, ${bad} fout`);
+if (process.env.IJKEN) {
+  const versie = /'([^']+)'/.exec(readFileSync(path.join(REPO, 'js/version.js'), 'utf8').split('VERSION =')[1])?.[1];
+  const gevallen = { ...ref.gevallen }; for (const c of summary) if (!c.errors.length) gevallen[c.name] = { platen: Object.fromEntries(Object.entries(c.plates).map(([k, p]) => [k, short(p)])) };
+  writeFileSync(IJK, '{\n "versie": ' + JSON.stringify(versie) + ',\n "gevallen": {\n' + Object.entries(gevallen).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n }\n}\n');
+  console.log(`IJkpunt geschreven: v${versie}, ${summary.length} gevallen.`.replace('IJ', 'IJ'));
+}
+process.exit(bad ? 1 : 0);

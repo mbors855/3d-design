@@ -1,6 +1,9 @@
-// Headless tests (Node 20+):  node tests/run.mjs
+// Headless tests (Node 20+):  node tests/run.mjs      (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs)
 // Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast.
 import assert from 'node:assert/strict';
+import './setup.mjs';
+import { runParallel, claim, report, finish } from './verdeel.mjs';
+await runParallel(new URL(import.meta.url).pathname); // hoofdproces: verdeelt en eindigt hier; een kopie gaat door
 const J = '../js/';
 const { parseName, parse3ox, parseInf, universalToFDI, jawOfTooth, analyseOrders, simulatePrint, classifyGeometry, levenshtein, orderStem } = await import(J + 'orders.js');
 const { listZip, readZipEntry } = await import(J + 'unzip.js');
@@ -34,14 +37,25 @@ function verticalCaster(soup, cell = 1) {
   };
 }
 
-let pass = 0, fail = 0;
-async function test(name, fn) { try { await fn(); pass++; console.log('✓', name); } catch (e) { fail++; console.log('✗', name, '\n   ', e.message); } }
+// blok = tests met gedeelde voorbereiding: één testproces neemt het hele blok (de voorbereiding draait dan één keer)
+let topNo = 0, blokNo = 0, inBlok = null;
+async function blok(fn) {
+  const names = [...fn.toString().matchAll(/await test\((['"`])((?:(?!\1).)*)\1/g)].map(m => m[2]), no = blokNo++;
+  if (!await claim(`b${no}`, names)) return;
+  inBlok = { no, n: 0 }; try { await fn(); } finally { inBlok = null; }
+}
+async function test(name, fn) {
+  if (!await claim(inBlok ? `b${inBlok.no}.${inBlok.n++}` : `t${topNo++}`, name)) return;
+  const t0 = performance.now(); let error = null;
+  try { await fn(); } catch (e) { error = e?.message ?? String(e); }
+  report({ name, ok: error == null, error, ms: performance.now() - t0 });
+}
 
 await test('naam: patiënt eerst', () => { const n = parseName('jansen 1234 beetplaat ok_0.stl'); assert.equal(n.orderNo, '1234'); assert.equal(n.product, 'beetplaat'); assert.equal(n.jaw, 'ok'); assert.equal(n.patient, 'jansen'); });
 await test('naam: product eerst + hoofdletters', () => { const n = parseName('Lepel bk 5678 Pietersen_0_01.stl'); assert.equal(n.base, 'Lepel bk 5678 Pietersen'); assert.equal(n.jaw, 'bk'); assert.equal(n.patient, 'pietersen'); });
 await test('naam: kaak vastgeplakt', () => { const n = parseName('devriesbk 0042.stl'); assert.equal(n.jaw, 'bk'); assert.equal(n.patient, 'devries'); });
 await test('naam: ACTA met datum', () => { const n = parseName('bakker_bk_acta_19_11_2026.stl'); assert.equal(n.date, '2026-11-19'); assert.equal(n.orderNo, null); assert.equal(orderStem('bakker_bk_acta_19_11_2026.stl'), 'bakker_bk_acta_19_11_2026'); });
-await test('naam: vp/vb en kleur', () => { assert.equal(parseName('ten berge vp copydenture 0819_1.stl').jaw, 'ok+bk'); const n = parseName('smit po a3.5 0777_2.stl'); assert.equal(n.shade, 'A3.5'); assert.equal(n.product, 'provisorium'); });
+await test('naam: vp/vb en kleur', () => { assert.equal(parseName('van den linde vp copydenture 0123_1.stl').jaw, 'ok+bk'); const n = parseName('smit po a3.5 0777_2.stl'); assert.equal(n.shade, 'A3.5'); assert.equal(n.product, 'provisorium'); });
 await test('universeel → FDI', () => { assert.equal(universalToFDI(18), 37); assert.equal(universalToFDI(1), 18); assert.equal(universalToFDI(16), 28); assert.equal(universalToFDI(32), 48); assert.equal(jawOfTooth(46), 'ok'); assert.equal(jawOfTooth(16), 'bk'); });
 await test('3ox en inf lezen', () => {
   const ox = parse3ox(`<OrderInfo><ThreeShapeOrderNo>x 1234 lepel ok</ThreeShapeOrderNo><OperatorID>paula</OperatorID><CaseTypeID>Customized impression tray 37</CaseTypeID><DeliveryDate>2026-11-16T10:00:00Z</DeliveryDate><Material>"Denture base"</Material></OrderInfo><ModelElement displayName="Tray"><TypeID uNN="18" typeID="a" typeClass="CustomImpressionTray"/><Material displayName="Denture base" materialFamily="None">m</Material><CAMFile path="\\\\NAS\\x 1234 lepel ok_0.stl"/></ModelElement>`);
@@ -318,7 +332,7 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
 });
 
 // ---------- v65: tandenbibliotheek, opstelling, articulator, inslijpen ----------
-{
+await blok(async () => {
   const THREE = await import('three');
   const BVH = await import('../vendor/three-mesh-bvh.module.js');
   THREE.BufferGeometry.prototype.computeBoundsTree = BVH.computeBoundsTree; THREE.Mesh.prototype.raycast = BVH.acceleratedRaycast;
@@ -442,10 +456,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(r.verts > 10 && after > -0.03, `na slijpen ${after.toFixed(3)}`);
     assert.deepEqual(Array.from(b.geometry.getAttribute('position').array), Array.from(bPos), 'antagonist onveranderd');
   });
-}
+});
 
 // ---------- v65.3: scanbewerking ----------
-{
+await blok(async () => {
   const E = await import(J + 'scan-edit.js');
   const { demoJaw } = await import(J + 'demo.js');
   const { weld, boundaryLoops, edgeMap } = await import(J + 'mesh.js');
@@ -499,10 +513,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     const holed = E.deleteMask(jaw, hole), loops = s => boundaryLoops(weld(s, 1e-5)).loops.length;
     assert.ok(loops(holed) > loops(jaw)); const c = E.closeHoles(holed); assert.ok(c.filled >= 1); assert.equal(loops(c.soup), loops(jaw));
   });
-}
+});
 
 // ---------- v67: grote scans (snel lassen, uitsnijden met cache, vereenvoudigen met foutgrens) ----------
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), TR = await import(J + 'trim.js'), D = await import(J + 'decimate.js');
   const { anatomicJaw: AJ } = await import(J + 'demo.js');
   // referentie: de oude weld met tekstsleutels
@@ -560,10 +574,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(rep.reduced && rep.reduced.after <= 400000 && rep.reduced.maxDeviation <= 0.0101, JSON.stringify(rep.reduced));
     assert.equal(quality(weld(plate, 1e-6)).watertight, true);
   });
-}
+});
 
 // ---------- v67: omtrek tekenen, overtekenen, wegtrekken ----------
-{
+await blok(async () => {
   const CE = await import(J + 'contour-edit.js'), { ContourSet } = await import(J + 'contour.js');
   const circle = (R = 20, n = 120, z = 0) => Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI; return [R * Math.cos(a), R * Math.sin(a), z]; });
   const radius = p => Math.hypot(p[0], p[1]);
@@ -614,10 +628,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     const s = cs.setPoints('beetplaat', pts, [0, 0, 1]);
     assert.equal(s.closed, true); assert.ok(s.points.length <= 61);
   });
-}
+});
 
 // ---------- v68: vastlopen (snelheid) en plaatrand = scanrand ----------
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), B = await import(J + 'bvh.js'), T = await import(J + 'trim.js'), SH = await import(J + 'shell.js');
   const { WaxLayer } = await import(J + 'wax.js'), { ContourSet, editableOutline } = await import(J + 'contour.js'), C = await import(J + 'csg.js');
   const lower = anatomicJaw({ jaw: 'lower' }).soup;
@@ -708,10 +722,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.equal(q.components, 1, 'mini-blokje (0,5 mm³) weggelaten'); assert.ok(Math.abs(Math.abs(q.volume) - 1000) < 1e-3);
     const r2 = await C.unionSoups([box([0, 0, 0], 5), box([20, 0, 0], 3)]); assert.equal(M.quality(M.weld(r2.soup, 1e-5)).components, 2, 'groot los deel blijft');
   });
-}
+});
 
 // ---- v69: buitenkant als iso-oppervlak (geen scherven meer op betande scans) ----
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), SH = await import(J + 'shell.js'), X = await import(J + 'meshcheck.js'), B = await import(J + 'bvh.js');
   const { dentateJaw } = await import(J + 'demo-dentate.js');
   const dent = (await dentateJaw({ missing: [36, 37], noise: 0.02, columns: 40, rows: 24 })).soup;
@@ -751,10 +765,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     let worst = 0; for (const v of rim) worst = Math.max(worst, bvh.closest(m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]));
     assert.ok(worst < 0.4, `scanrand tot plaat ${worst.toFixed(3)} mm (kartels gladgestreken)`);
   });
-}
+});
 
 // ---- v70: lepel langs de scanrand, nauwkeuriger afdrukruimte, dun weefselblok, binnen een omtrek knippen ----
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), SH = await import(J + 'shell.js'), X = await import(J + 'meshcheck.js');
   const TR = await import(J + 'trim.js'), CS = await import(J + 'csg.js');
   const { dentateJaw } = await import(J + 'demo-dentate.js');
@@ -800,10 +814,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(worst > 0.3, `dichtst bij of buiten de omtrek: ${worst.toFixed(3)} mm (moet ± 0,4 mm erbinnen)`);
     const vol = Math.abs(q.volume), expect = (9.2 * 9.2 - 4.8 * 6.4) * 10; assert.ok(Math.abs(vol - expect) / expect < 0.05, `volume ${vol.toFixed(1)} (verwacht ± ${expect.toFixed(1)})`);
   });
-}
+});
 
 // ---- v71: taalkeuze (Nederlands / English / Deutsch) ----
-{
+await blok(async () => {
   const { tr } = await import(J + 'i18n.js');
   const DATA = (await import(J + 'i18n-data.js')).default;
   const { readFileSync } = await import('node:fs');
@@ -847,10 +861,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     }
     assert.ok(!bad.length, 'zonder vertaling:\n' + bad.slice(0, 20).join('\n'));
   });
-}
+});
 
 // ---------- v72 ----------
-{
+await blok(async () => {
   const { splitParts, barBlocks, partZone, keepOutlineClear } = await import(J + 'parts.js');
   const { tidyBorder } = await import(J + 'border.js');
   const { untangle } = await import(J + 'contour.js');
@@ -969,9 +983,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(!/omtrek|verwijder|teruggedraaid/.test(tr(msg, 'de')), tr(msg, 'de'));
     assert.equal(tr('Rand strak: franjes weg (47.325 facetten) · 1 inham dicht (7,0 mm breed) · 2 gaten gedicht. ↶ Terug zet het terug.', 'en'), 'Edge tidied: fringes removed (47,325 faces) · 1 notch closed (7.0 mm wide) · 2 holes closed. ↶ Back restores it.');
   });
-}
+});
 // ---------- v73 ----------
-{
+await blok(async () => {
   const { keepOutlineClear, barBlocks, wallAroundRelief } = await import(J + 'parts.js');
   const { axisBasis, outlinePolygon } = await import(J + 'trim.js');
   const { capUnderRim } = await import(J + 'construct.js');
@@ -1079,9 +1093,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     for (let i = 0; i < cap.length; i += 3) { const x = cap[i], y = cap[i + 1], z = cap[i + 2]; if (Math.abs(x) > 6 || Math.abs(y) < 1.5 || Math.abs(y) > 8) continue; worst = Math.min(worst, z - k * y); }
     assert.ok(worst > inner + 0.3, `onderkant ${worst.toFixed(2)} mm verticaal boven de helling, afdrukruimte ${inner.toFixed(2)}`);
   });
-}
+});
 // ---------- v74: iso-oppervlak van een veld en anatomisch tandvlees ----------
-{
+await blok(async () => {
   const { isoFieldSync } = await import(J + 'isofield.js');
   const { gingivaSteps, signedDistanceToSheet, footprintFields } = await import(J + 'gingiva.js');
   const { anatomicTooth } = await import(J + 'crowns.js');
@@ -1137,9 +1151,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(pap > zen + 1.2, `papil ${(pap - h0).toFixed(2)} mm, zenit ${(zen - h0).toFixed(2)} mm`);
     assert.ok(low > 0.3 * level && low < level, `onderkant ${low.toFixed(2)} mm: in de basiswand`);
   });
-}
+});
 // ---------- v75: gladde kap over de steg ----------
-{
+await blok(async () => {
   const { smoothCapSteps } = await import(J + 'capsmooth.js');
   const { signedDistanceToSheet } = await import(J + 'gingiva.js');
   const { barBlocks } = await import(J + 'parts.js');
@@ -1171,7 +1185,7 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(qa.watertight && qa.nonManifold === 0 && qa.components === 1, JSON.stringify(qa));
     assert.equal(selfIntersections(weld(all, 1e-6)).pairs, 0);
   });
-}
+});
 // ---------- v76: middellijn uit symmetrie, tandmaat in verhouding met de kaak ----------
 for (const jawName of ['upper', 'lower']) {
   await test(`v76 middellijn ${jawName}: gedraaide kaak, één kant 6 mm korter gescand → M op de middellijn`, () => {
@@ -1726,7 +1740,7 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
   }
 });
 // ---------- v85: losse elementen in sockets basaal aangepast aan de kam ----------
-{
+await blok(async () => {
   // kam als open oppervlak (hoogteveld z = h(x, y)), element als gesloten cilinder (hals op z = c, as langs a)
   const ridgeSheet = (h, { x0 = -12, x1 = 12, y0 = -12, y1 = 12, step = 0.4 } = {}) => {
     const out = [], P = (x, y) => [x, y, h(x, y)];
@@ -1777,7 +1791,7 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
     const c = await crownClearance([near, far], surface, F, { floor: 1 });
     assert.ok(c.length === 1 && c[0].fdi === 46 && c[0].d > 0.4 && c[0].d < 0.8, `alleen 46 te laag: ${JSON.stringify(c)}`);
   });
-}
+});
 // ---------- v86: ruimte boven de kam bij het opstellen ----------
 await test('v86 ruimte boven de kam: 7 op het tuber weg, anders het vlak recht omhoog (kleinste som, ≤ 2,5 mm)', async () => {
   const { roomPlan } = await import(J + 'sockets.js');
@@ -2017,4 +2031,4 @@ await test('v91 randringen: een ring die plaatselijk achteruit loopt wordt daar 
   const flat = Float64Array.from(qN), r2 = unfoldRings(makeRings, makeRings(), false, qP, qH, qI, qN, qT, ns);
   assert.equal(r2.points, 0); assert.ok(qN.every((v, i) => v === flat[i]));
 });
-console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
+await finish(); process.exit(0);
