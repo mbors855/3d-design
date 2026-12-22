@@ -2,9 +2,59 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
-## Nieuw in 95: 
+## Nieuw in 95: scannen met alleen een film, zonder laser
 
-- 
+### Voor de gebruiker
+
+- **Scannen met alleen de telefoon.** `scanner.html` begint nu met een keuze: *Alleen met je telefoon* of *Met een lijnlaser*. Bij de film: *Film maken* (opent de camera-app) of *Film kiezen*, 15 tot 30 seconden rustig rond het model. Het programma kiest zelf de scherpe beelden, volgt de tekening op het model van beeld tot beeld, rekent de stand van de camera in elk beeld uit en daarna per beeld de diepte. Daaruit komt het oppervlak, net als bij de lijnscan. Er gaat niets naar een server.
+- **Met het scanblad eronder klopt de maat vanzelf** (alleen bladzijde 1, de schijf). Zonder blad kan ook: het programma laat dan de tafel weg en vraagt om twee punten in de scan aan te tikken en hun echte afstand in te vullen.
+- **Tips op het scherm** voor een goede film: tekening op het model (occlusiespray van ± 40 cm, of potloodstippen), stil licht met de lamp van de telefoon uit, langzaam en het hele model in beeld. Lukt het niet, dan zegt het programma wat er misging, met dezelfde tips.
+- Het rekenen loopt over alle kernen van het toestel (hooguit vier threads); de film blijft in beeld met de stappen eronder.
+
+### Hoe het werkt (`js/scan/`)
+
+- `volgen.js`: beeldpiramide; voor het volgen telt alleen de tekening (elk punt gedeeld door het gemiddelde eromheen), niet het schaduwverloop dat met de lamp meeschuift. Punten volgen met Lucas-Kanade (met de verwachte draaiing) en nameten met een vervormbare mal.
+- `standen.js`: bundle adjustment (camera's, punten, brandpunt en lensvervorming samen), punten uit stralen, begin uit twee beelden, schuiven-draaien-schalen.
+- `film.js`: beelden kiezen op scherpte en verschuiving, sporen, camerastanden (met scanblad direct uit de merktekens, zonder blad uit de sporen), elk punt nameten in alle beelden waar het te zien is (ook als de camera er later langskomt), dieptebeelden plannen, net maken, tafel herkennen.
+- `diepte.js`: per beeld een dieptebeeld dat vanuit de punten groeit (scheve vlakjes, licht en contrast tellen niet mee), gaten vullen met een groter venster, randen bijknippen, en alle dieptebeelden tegen elkaar controleren.
+- `filmwerker.js`: het rekenwerk in threads. Test: `tests/filmsim.mjs` maakt een nagebootste film van een gipskaak (perspectief, lamp, onscherpte, ruis), `tests/browser/filmscan.mjs` maakt daar een WebM van.
+
+### Gemeten
+
+Jouw film (iPhone 16, 4K 60 beelden/s HDR, 11,7 s, een fleecestof, geen scanblad):
+
+- 38 van 38 gekozen beelden geplaatst. De eerste 0,8 s was onscherp (scherpstellen) en is vanzelf overgeslagen.
+- Er zit in 4K niet meer detail dan in de helft: het programma leest op 1080 × 1920. Brandpunt 0,90 × de lange zijde, bijna geen lensvervorming.
+- Met de lamp van de telefoon aan ziet de fleece er na 8–10° al anders uit; het programma meet dat en neemt dan dichter bij elkaar liggende beelden (7° in plaats van 11°).
+- Wat aan het begin en aan het eind van de film gemeten is, valt op elkaar: mediaan 0,1 mm verschil (bij een aangenomen afstand van 200 mm).
+- Ter controle dezelfde beelden door COLMAP (een bekend fotogrammetrieprogramma) gehaald: de camerastanden verschillen mediaan 0,17 mm, hooguit 0,25 mm, op een camerabaan van 240 mm.
+- Een oppervlak van 124 000 driehoeken. In Chrome op een rekenserver met 2 kernen: 2 minuten.
+
+Nagebootste films van een gipskaak (60–75 mm) op het scanblad, één ronde, 1080 × 1920; afwijking van het weefsel tot de scan:
+
+| Film | Binnen 0,2 mm | Binnen 0,5 mm | Mediaan |
+|---|---|---|---|
+| Gips met fijne korrel | 92 % | 99,7 % | 0,04 mm |
+| Gips met spetters (occlusiespray) | 92 % | 99,7 % | 0,05 mm |
+| Fijne korrel, samengedrukt zoals een telefoonfilm | 88 % | 98,8 % | 0,06 mm |
+| Vaste lamp in plaats van de lamp van de telefoon | 96 % | 100 % | 0,04 mm |
+| Onderkaak | 86 % | 99,5 % | 0,05 mm |
+| Zonder scanblad, maat uit één afstand (beste geval) | 81 % | 95,7 % | 0,09 mm |
+| Glad gips met weinig tekening, samengedrukt | 45 % | 71 % | 0,24 mm |
+| Glad gips | 34 % | 61 % | 0,34 mm |
+
+- Met het scanblad: de hoeken van de merktekens 0,004–0,009 mm van hun plek op het blad, de camera's 0,06–0,1 mm van de echte plek zonder bijpassen, het brandpunt binnen 0,05 %.
+- Bij glad gips meldt het programma gaten (of te weinig tekening); er wordt niets verzonnen.
+- Duur van de hele keten (één thread, rekenserver): 1–1,5 minuut per film. In Chrome met de nagebootste film van 1080 × 1920: 1,5 minuut, met jouw film 2,3 minuten (rekenserver met 2 kernen).
+- Alle controles groen: 169/169 unit tests (5 nieuw), 33 werkstukken in Chrome gelijk aan het ijkpunt, bediening 7/7, scanprogramma 5/5 (2 nieuw: film met scanblad tot en met de lepel, film zonder blad met de maat invullen, in het Engels).
+
+### Wat nog niet kan of niet bewezen is
+
+- **Nog geen echte film van een gipsmodel.** Alles hierboven met een kaak is nagebootst; de enige echte film was van een fleecestof, zonder maat.
+- Glad, wit gips heeft tekening nodig (spray of stippen). Hoeveel tekening een echt model heeft, moet een echte film laten zien.
+- Zonder scanblad hangt de maat af van de afstand die je invult: 1 % ernaast is 1 % in de hele scan.
+- Hoe lang het op een telefoon duurt is niet gemeten; verwacht ± 1–2 minuten.
+- Tijdens het filmen geeft het programma nog geen aanwijzingen; je filmt met de camera-app.
 
 ## Nieuw in 94: maat van de tanden uit de hoektanden, de kaak en de beethoogte; waswal en oude prothese als voorbeeld
 
