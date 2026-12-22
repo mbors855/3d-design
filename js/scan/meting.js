@@ -13,13 +13,18 @@ export const MAX_SPEED = 16; // graden per seconde: sneller, en het model versch
 
 export class Scan {
   constructor() { this.reset(); }
-  reset() { this.frames = []; this.views = []; this.K = null; this.size = null; this.map = new Float32Array(MAP * MAP).fill(-1); this.turn = { l: new Uint8Array(36), r: new Uint8Array(36) }; this.count = 0; this.red = null; this.last = null; }
+  reset() { this.frames = []; this.views = []; this.K = null; this.size = null; this.map = new Float32Array(MAP * MAP).fill(-1); this.turn = { l: new Uint8Array(36), r: new Uint8Array(36) }; this.count = 0; this.red = null; this.last = null; this.seen = null; }
   grayOf(rgba, n) { if (!this.gray || this.gray.length < n) this.gray = new Uint8Array(n); const g = this.gray; for (let i = 0, o = 0; i < n; i++, o += 4) g[i] = (rgba[o] * 77 + rgba[o + 1] * 150 + rgba[o + 2] * 29) >> 8; return g; }
   // Eén beeld. record = meetellen, t = tijdstip (ms) voor de draaisnelheid; geeft wat de pagina laat zien.
   frame(rgba, w, h, { record = false, t = null } = {}) {
     if (this.size && (this.size[0] !== w || this.size[1] !== h)) this.reset(); this.size = [w, h];
     const ms = findMarkers(this.grayOf(rgba, w * h), w, h), v = sheets(ms), nd = v.disc.pts.length / 4, nw = v.wall.pts.length / 4, info = { disc: nd, wall: nw, quads: ms.map(m => m.c), laser: 0, points: 0, total: this.count, deg: null, ready: false };
     if (nd < 5 || nw < 3) return { ...info, why: nd < 5 ? 'schijf' : 'wand' };
+    // precies hetzelfde beeld nog eens (camera of film levert minder beelden dan er gevraagd worden): niet dubbel tellen
+    const uv = v.disc.uv, dup = this.seen?.length === uv.length && uv.every((p, i) => p[0] === this.seen[i][0] && p[1] === this.seen[i][1]); this.seen = uv; if (dup && this.prev) return { ...this.prev, total: this.count, dup };
+    const r0 = this.measure(rgba, w, h, v, info, record, t); this.prev = r0; return r0;
+  }
+  measure(rgba, w, h, v, info, record, t) {
     // brandpunt: tijdens het opstellen uit een handvol beelden, daarna vast (aan het eind nog eens uit alles)
     if (!this.K) { this.views.push(v); if (this.views.length > 8) this.views.shift(); if (this.views.length < 4) return { ...info, why: 'meten' }; const c = calibrate(this.views, w, h); if (!c || c.rms > 1.2) return { ...info, why: 'meten' }; this.K = c.K; this.rms = c.rms; }
     else if (!record && this.views.length < 12 && this.frames.length === 0) { this.views.push(v); if (this.views.length === 12) { const c = calibrate(this.views, w, h); if (c && c.rms < 1.2) { this.K = c.K; this.rms = c.rms; } } }
@@ -56,7 +61,7 @@ export class Scan {
   }
 }
 // kleine losse stukjes weg (spiegeling, stof): alles kleiner dan 2 % van het grootste deel
-function largest(soup) {
+export function largest(soup) {
   const n = soup.length / 9, key = (i) => `${Math.round(soup[i] * 1000)},${Math.round(soup[i + 1] * 1000)},${Math.round(soup[i + 2] * 1000)}`, id = new Map(), par = []; const find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
   const V = new Int32Array(n * 3); for (let i = 0; i < n * 3; i++) { const k = key(i * 3); let v = id.get(k); if (v === undefined) { v = par.length; par.push(v); id.set(k, v); } V[i] = v; } for (let t = 0; t < n; t++) { const a = find(V[t * 3]), b = find(V[t * 3 + 1]), c = find(V[t * 3 + 2]); par[b] = a; par[find(c)] = a; }
   const size = new Map(); for (let t = 0; t < n; t++) { const r = find(V[t * 3]); size.set(r, (size.get(r) ?? 0) + 1); } const big = Math.max(0, ...size.values()), out = []; for (let t = 0; t < n; t++) if (size.get(find(V[t * 3])) >= Math.max(60, big * 0.02)) for (let k = 0; k < 9; k++) out.push(soup[t * 9 + k]); return Float32Array.from(out);

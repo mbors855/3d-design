@@ -28,14 +28,24 @@ export function laserPeaks(rgba, w, h, { box = [0, 0, w, h], d = 8, thr = 24, re
       }
     }
   };
-  scan(w, 1, x0, x1, y0, y1); scan(1, w, y0, y1, x0, x1); return Float32Array.from(out);
+  scan(w, 1, x0, x1, y0, y1); const split = out.length / 4; scan(1, w, y0, y1, x0, x1); const pk = Float32Array.from(out); pk.split = split; return pk; // tot `split` per beeldrij gezocht, daarna per kolom
 }
-// losse spikkels weg: alleen pieken die met hun buren een doorlopend lijntje van minstens `min` pixels vormen
+// Losse spikkels weg (alleen doorlopende lijntjes van minstens `min` pieken blijven) en de uiteinden eraf: waar een rand of
+// schaduw de lijn schuin afsnijdt ligt haar midden scheef. Per piek geven de buren de richting van de lijn; alleen de
+// zoekrichting die daar dwars op staat telt, en er moet aan beide kanten nog een halve lijnbreedte lijn zijn.
 export function keepChains(pk, min = 9) {
-  const n = pk.length / 4, grid = new Map(), key = (x, y) => (y | 0) * 8192 + (x | 0); for (let i = 0; i < n; i++) { const k = key(pk[i * 4], pk[i * 4 + 1]); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
+  const n = pk.length / 4, split = pk.split ?? n, grid = new Map(), key = (x, y) => (y | 0) * 8192 + (x | 0); for (let i = 0; i < n; i++) { const k = key(pk[i * 4], pk[i * 4 + 1]); const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); }
   const id = new Int32Array(n).fill(-1), size = [], st = [];
   for (let i = 0; i < n; i++) { if (id[i] >= 0) continue; const c = size.length; size.push(0); id[i] = c; st.push(i); while (st.length) { const a = st.pop(), x = pk[a * 4], y = pk[a * 4 + 1]; size[c]++; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (const b of grid.get(key(x + dx, y + dy)) ?? []) if (id[b] < 0 && Math.abs(pk[b * 4] - x) < 2.3 && Math.abs(pk[b * 4 + 1] - y) < 2.3) { id[b] = c; st.push(b); } } }
-  const out = []; for (let i = 0; i < n; i++) if (size[id[i]] >= min) out.push(pk[i * 4], pk[i * 4 + 1], pk[i * 4 + 2], pk[i * 4 + 3]); return Float32Array.from(out);
+  const CELL = 16, big = new Map(), at = (x, y) => ((y / CELL) | 0) * 1024 + ((x / CELL) | 0); for (let i = 0; i < n; i++) if (size[id[i]] >= min) { const k = at(pk[i * 4], pk[i * 4 + 1]), l = big.get(k); if (l) l.push(i); else big.set(k, [i]); }
+  const out = []; for (let i = 0; i < n; i++) {
+    if (size[id[i]] < min) continue; const x = pk[i * 4], y = pk[i * 4 + 1], wd = pk[i * 4 + 3], R = Math.min(CELL, 1.2 * wd + 3), near = []; let m = 0, sx = 0, sy = 0, xx = 0, xy = 0, yy = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) for (const j of big.get(at(x + a * CELL, y + b * CELL)) ?? []) { if (id[j] !== id[i]) continue; const u = pk[j * 4] - x, v = pk[j * 4 + 1] - y; if (u * u + v * v > R * R) continue; near.push(u, v); m++; sx += u; sy += v; xx += u * u; xy += u * v; yy += v * v; }
+    if (m < 6) continue; sx /= m; sy /= m; const th = 0.5 * Math.atan2(2 * (xy / m - sx * sy), xx / m - sx * sx - (yy / m - sy * sy)), tx = Math.cos(th), ty = Math.sin(th); if (i < split ? Math.abs(tx) > 1.25 * Math.abs(ty) : Math.abs(ty) > 1.25 * Math.abs(tx)) continue;
+    let lo = 0, hi = 0; for (let j = 0; j < near.length; j += 2) { const t = near[j] * tx + near[j + 1] * ty, o = near[j + 1] * tx - near[j] * ty; if (Math.abs(o) > 0.5 * wd + 1) continue; if (t < lo) lo = t; if (t > hi) hi = t; } const need = 0.55 * wd + 0.5; if (hi < need || -lo < need) continue;
+    out.push(x, y, pk[i * 4 + 2], wd);
+  }
+  return Float32Array.from(out);
 }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const hitSheet = (p, r) => { const n = [p.R[2], p.R[5], p.R[8]], q = dot(n, r); if (Math.abs(q) < 1e-6) return null; const s = dot(n, p.t) / q; return s > 0 ? unapply(p, [r[0] * s, r[1] * s, r[2] * s]) : null; };
@@ -69,7 +79,7 @@ export function triangulate(K, disc, wall, peaks, { maxErr = 0.6, minAngle = 12,
   const used = new Set([...lw.inl, ...ld.inl].map(p => p[2])), cam = unapply(disc, [0, 0, 0]), nd = [0, 1, 2].map(k => disc.R[k] * pl.n[0] + disc.R[3 + k] * pl.n[1] + disc.R[6 + k] * pl.n[2]), s0 = Math.sin(minAngle * Math.PI / 180), points = []; let ang = 0;
   for (let i = 0; i < n; i++) {
     if (used.has(i)) continue; const r = rays[i], q = dot(pl.n, r), s = Math.abs(q) / Math.hypot(...r); if (s < s0) continue; const t = pl.d / q; if (!(t > 0)) continue;
-    const X = unapply(disc, [r[0] * t, r[1] * t, r[2] * t]); if (X[2] < 0.6 || X[2] > top || Math.hypot(X[0], X[1]) > DISC.free + 4) continue; points.push([X[0], X[1], X[2], s, peaks[i * 4 + 2]]); ang += s;
+    const X = unapply(disc, [r[0] * t, r[1] * t, r[2] * t]); if (X[2] < 0.6 || X[2] > top || Math.hypot(X[0], X[1]) > DISC.free + 4) continue; points.push([X[0], X[1], X[2], s, peaks[i * 4 + 2], i]); ang += s;
   }
   return { points, cam, normal: nd, err: pl.err, angle: points.length ? Math.asin(Math.min(1, ang / points.length)) * 180 / Math.PI : 0 };
 }

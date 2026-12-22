@@ -17,44 +17,72 @@ class Grid { // punten in vakjes, gesorteerd (telsort), zodat buren zoeken geen 
   at(x, y, z) { const a = Math.floor((x - this.lo[0]) / this.h), b = Math.floor((y - this.lo[1]) / this.h), c = Math.floor((z - this.lo[2]) / this.h); return (c * this.d[1] + b) * this.d[0] + a; }
   each(x, y, z, f) { const a = Math.floor((x - this.lo[0]) / this.h), b = Math.floor((y - this.lo[1]) / this.h), c = Math.floor((z - this.lo[2]) / this.h), [dx, dy, dz] = this.d; for (let k = Math.max(0, c - 1); k <= Math.min(dz - 1, c + 1); k++) for (let j = Math.max(0, b - 1); j <= Math.min(dy - 1, b + 1); j++) { const r = (k * dy + j) * dx, s = this.start[r + Math.max(0, a - 1)], e = this.start[r + Math.min(dx - 1, a + 1) + 1]; for (let q = s; q < e; q++) f(this.idx[q]); } }
 }
-// kleinste eigenvector van een symmetrische 3×3 (xx, xy, xz, yy, yz, zz)
+// kleinste eigenvector van een symmetrische 3×3 (xx, xy, xz, yy, yz, zz): [x, y, z, kleinste, middelste, grootste spreiding]
 function smallest(a, b, c, d, e, f) {
-  const q = (a + d + f) / 3, p1 = b * b + c * c + e * e, p2 = (a - q) ** 2 + (d - q) ** 2 + (f - q) ** 2 + 2 * p1, p = Math.sqrt(p2 / 6) || 1e-12, A = (a - q) / p, B = b / p, C = c / p, D = (d - q) / p, E = e / p, F = (f - q) / p, r = Math.max(-1, Math.min(1, (A * (D * F - E * E) - B * (B * F - E * C) + C * (B * E - D * C)) / 2)), ph = Math.acos(r) / 3, l = q + 2 * p * Math.cos(ph + 2 * Math.PI / 3);
-  const r0 = [a - l, b, c], r1 = [b, d - l, e], r2 = [c, e, f - l], cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; let best = [0, 0, 1], m = 0; for (const v of [cr(r0, r1), cr(r0, r2), cr(r1, r2)]) { const s = v[0] ** 2 + v[1] ** 2 + v[2] ** 2; if (s > m) { m = s; best = v; } } const n = Math.sqrt(m) || 1; return [best[0] / n, best[1] / n, best[2] / n, l, 3 * q];
+  const q = (a + d + f) / 3, p1 = b * b + c * c + e * e, p2 = (a - q) ** 2 + (d - q) ** 2 + (f - q) ** 2 + 2 * p1, p = Math.sqrt(p2 / 6) || 1e-12, A = (a - q) / p, B = b / p, C = c / p, D = (d - q) / p, E = e / p, F = (f - q) / p, r = Math.max(-1, Math.min(1, (A * (D * F - E * E) - B * (B * F - E * C) + C * (B * E - D * C)) / 2)), ph = Math.acos(r) / 3, l = q + 2 * p * Math.cos(ph + 2 * Math.PI / 3), top = q + 2 * p * Math.cos(ph);
+  const r0 = [a - l, b, c], r1 = [b, d - l, e], r2 = [c, e, f - l], cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; let best = [0, 0, 1], m = 0; for (const v of [cr(r0, r1), cr(r0, r2), cr(r1, r2)]) { const s = v[0] ** 2 + v[1] ** 2 + v[2] ** 2; if (s > m) { m = s; best = v; } } const n = Math.sqrt(m) || 1; return [best[0] / n, best[1] / n, best[2] / n, l, 3 * q - l - top, top];
 }
-// Uitbijters weg en richtingen bepalen. Een punt blijft als het in een vlakje van zijn buren past.
-export function orient(cloud, { radius = 0.9, minN = 10 } = {}) {
-  const { p, c, w, n } = cloud, G = new Grid(p, n, radius), N = new Float32Array(n * 3), keep = new Uint8Array(n), r2 = radius * radius; let kept = 0; const res = [];
-  for (let i = 0; i < n; i++) {
-    const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; let m = 0, s = 0, sx = 0, sy = 0, sz = 0, xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
-    G.each(x, y, z, j => { const a = p[j * 3] - x, b = p[j * 3 + 1] - y, d = p[j * 3 + 2] - z, q = a * a + b * b + d * d; if (q > r2) return; const k = (1 - q / r2) * w[j]; m++; s += k; sx += k * a; sy += k * b; sz += k * d; xx += k * a * a; xy += k * a * b; xz += k * a * d; yy += k * b * b; yz += k * b * d; zz += k * d * d; });
-    if (m < minN || !(s > 0)) continue; sx /= s; sy /= s; sz /= s; const e = smallest(xx / s - sx * sx, xy / s - sx * sy, xz / s - sx * sz, yy / s - sy * sy, yz / s - sy * sz, zz / s - sz * sz), sd = Math.sqrt(Math.max(0, e[3])); if (e[3] > 0.2 * e[4]) continue; // geen vlakje maar een wolk
-    const off = -(sx * e[0] + sy * e[1] + sz * e[2]); if (Math.abs(off) > 2.5 * sd + 0.06) continue; const f = (c[i * 3] - x) * e[0] + (c[i * 3 + 1] - y) * e[1] + (c[i * 3 + 2] - z) * e[2] < 0 ? -1 : 1; N[i * 3] = f * e[0]; N[i * 3 + 1] = f * e[1]; N[i * 3 + 2] = f * e[2]; keep[i] = 1; kept++; if (i % 17 === 0) res.push(sd);
+// Uitbijters weg en richtingen bepalen. Een punt blijft als het in een vlakje van zijn buren past. Liggen de buren allemaal op
+// één laserlijn (snel gedraaid, ver van het midden), dan wordt verder gekeken tot er een tweede lijn bij zit.
+export function orient(cloud, { radii = [0.9, 1.5, 2.4, 3.6], minN = 10, tell = () => {} } = {}) {
+  const { p, c, w, n } = cloud, N = new Float32Array(n * 3), keep = new Uint8Array(n), res = []; let kept = 0, todo = Uint32Array.from({ length: n }, (_, i) => i);
+  for (const R of radii) {
+    const G = new Grid(p, n, R), r2 = R * R, next = []; let x, y, z, m, s, sx, sy, sz, xx, xy, xz, yy, yz, zz;
+    const add = j => { const a = p[j * 3] - x, b = p[j * 3 + 1] - y, d = p[j * 3 + 2] - z, q = a * a + b * b + d * d; if (q > r2) return; const k = (1 - q / r2) * w[j]; m++; s += k; sx += k * a; sy += k * b; sz += k * d; xx += k * a * a; xy += k * a * b; xz += k * a * d; yy += k * b * b; yz += k * b * d; zz += k * d * d; };
+    for (let u = 0; u < todo.length; u++) {
+      const i = todo[u]; x = p[i * 3]; y = p[i * 3 + 1]; z = p[i * 3 + 2]; m = s = sx = sy = sz = xx = xy = xz = yy = yz = zz = 0; G.each(x, y, z, add); if (R === radii[0] && (u & 16383) === 0) tell(u / n);
+      if (m < minN || !(s > 0)) { next.push(i); continue; } sx /= s; sy /= s; sz /= s; const e = smallest(xx / s - sx * sx, xy / s - sx * sy, xz / s - sx * sz, yy / s - sy * sy, yz / s - sy * sz, zz / s - sz * sz); if (e[4] < 0.07 * e[5]) { next.push(i); continue; } // nog maar één lijn
+      const sd = Math.sqrt(Math.max(0, e[3])); if (e[3] > 0.25 * (e[4] + e[5])) continue; // geen vlakje maar een wolk
+      const off = -(sx * e[0] + sy * e[1] + sz * e[2]); if (Math.abs(off) > 2.5 * sd + 0.06) continue; const f = (c[i * 3] - x) * e[0] + (c[i * 3 + 1] - y) * e[1] + (c[i * 3 + 2] - z) * e[2] < 0 ? -1 : 1; N[i * 3] = f * e[0]; N[i * 3 + 1] = f * e[1]; N[i * 3 + 2] = f * e[2]; keep[i] = 1; kept++; if (R === radii[0] && i % 17 === 0) res.push(sd);
+    }
+    todo = next; if (!todo.length) break;
   }
   res.sort((a, b) => a - b); return { N, keep, kept, noise: res.length ? res[res.length >> 1] : 0 };
 }
-// Oppervlak (open, met gaten waar niet gemeten is) als driehoeken: surface nets op een dun gevuld raster
-export function surface(cloud, { N, keep }, { step = 0.4, radius = 0.8, minW = 3 } = {}) {
+// Oppervlak (open, met gaten waar niet gemeten is) als driehoeken: surface nets op een raster. Het begint bij de punten en
+// groeit van cel naar cel; waar de lijnen verder uit elkaar liggen kijkt het ruimer (tot `reach` mm), maar alleen tússen
+// gemeten punten, niet erbuiten.
+export function surface(cloud, { N, keep }, { step = 0.4, reach = 3, enough = 14 } = {}) {
   const idx = []; for (let i = 0; i < cloud.n; i++) if (keep[i]) idx.push(i); const n = idx.length; if (n < 50) return new Float32Array(0);
   const p = new Float32Array(n * 3), q = new Float32Array(n * 3), w = new Float32Array(n); idx.forEach((i, k) => { for (let a = 0; a < 3; a++) { p[k * 3 + a] = cloud.p[i * 3 + a]; q[k * 3 + a] = N[i * 3 + a]; } w[k] = cloud.w[i]; });
-  const G = new Grid(p, n, radius), lo = [0, 1, 2].map(k => G.lo[k] - step), D = [0, 1, 2].map(k => Math.ceil((G.d[k] * radius + 2 * step) / step) + 2), id = (x, y, z) => (z * D[1] + y) * D[0] + x, val = new Map(), r2 = radius * radius;
-  const value = (x, y, z) => { // getekende afstand tot de plaatselijke raakvlakken; NaN = te weinig gemeten
-    const k = id(x, y, z); let v = val.get(k); if (v !== undefined) return v; const X = lo[0] + x * step, Y = lo[1] + y * step, Z = lo[2] + z * step; let s = 0, d = 0, m = 0, nx = 0, ny = 0, nz = 0;
-    G.each(X, Y, Z, j => { const a = X - p[j * 3], b = Y - p[j * 3 + 1], c = Z - p[j * 3 + 2], e = a * a + b * b + c * c; if (e > r2) return; const t = 1 - e / r2, g = t * t * w[j]; s += g; d += g * (a * q[j * 3] + b * q[j * 3 + 1] + c * q[j * 3 + 2]); nx += g * q[j * 3]; ny += g * q[j * 3 + 1]; nz += g * q[j * 3 + 2]; m++; });
-    v = m >= minW && Math.hypot(nx, ny, nz) > 0.55 * s ? d / s : NaN; val.set(k, v); return v;
+  const R = [0.8, 1.4, 2.2, reach], G = R.map(r => new Grid(p, n, r)), lo = G[0].lo.map(v => v + R[0] - reach - step), D = [0, 1, 2].map(k => Math.ceil((G[0].lo[k] + G[0].d[k] * R[0] + reach - lo[k]) / step) + 3), sy = D[0], sz = D[0] * D[1], total = sz * D[2], OPEN = 1e9, val = new Float32Array(total).fill(OPEN), vert = new Int32Array(total).fill(-1);
+  let X, Y, Z, r2, m = 0, ids = new Int32Array(8192), dist = new Float32Array(8192);
+  const take = j => { const a = X - p[j * 3], b = Y - p[j * 3 + 1], c = Z - p[j * 3 + 2], e = a * a + b * b + c * c; if (e > r2 || m >= 8192) return; ids[m] = j; dist[m++] = e; };
+  const value = k => { // getekende afstand tot de plaatselijke raakvlakken; NaN = te weinig gemeten
+    let v = val[k]; if (v !== OPEN) return v; X = lo[0] + (k % sy) * step; Y = lo[1] + (Math.floor(k / sy) % D[1]) * step; Z = lo[2] + Math.floor(k / sz) * step; v = NaN;
+    for (let l = 0; l < R.length; l++) {
+      r2 = R[l] * R[l]; m = 0; G[l].each(X, Y, Z, take); if (m < enough && l < R.length - 1) continue; if (m < 6) break; let rr = r2; if (l) { const e = Array.from(dist.subarray(0, m)).sort((a, b) => a - b); rr = Math.min(r2, Math.max(R[0] * R[0], 1.7 * e[Math.min(m, enough) - 1])); }
+      // punten van de achterkant van een smalle kam (tegengestelde richting) tellen niet mee
+      let near = 0; for (let t = 1; t < m; t++) if (dist[t] < dist[near]) near = t; const o = ids[near] * 3, n0 = q[o], n1 = q[o + 1], n2 = q[o + 2]; let s = 0, d = 0, nx = 0, ny = 0, nz = 0;
+      for (let t = 0; t < m; t++) { if (dist[t] >= rr) continue; const j = ids[t] * 3; if (q[j] * n0 + q[j + 1] * n1 + q[j + 2] * n2 < -0.25) continue; const h = 1 - dist[t] / rr, g = h * h * w[ids[t]]; s += g; d += g * ((X - p[j]) * q[j] + (Y - p[j + 1]) * q[j + 1] + (Z - p[j + 2]) * q[j + 2]); nx += g * q[j]; ny += g * q[j + 1]; nz += g * q[j + 2]; }
+      if (s > 0 && Math.hypot(nx, ny, nz) > 0.5 * s) v = d / s; break;
+    }
+    val[k] = v; return v;
   };
-  // alleen cellen vlak bij punten bekijken
-  const cells = new Set(); for (let i = 0; i < n; i++) { const a = [0, 1, 2].map(k => Math.floor((p[i * 3 + k] - lo[k]) / step)); for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) cells.add(id(a[0] + dx, a[1] + dy, a[2] + dz)); }
-  const vert = new Map(), V = []; const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  for (const k of cells) {
-    const x = k % D[0], y = Math.floor(k / D[0]) % D[1], z = Math.floor(k / (D[0] * D[1])), v = C.map(o => value(x + o[0], y + o[1], z + o[2])); let neg = 0, bad = false; for (const a of v) { if (Number.isNaN(a)) { bad = true; break; } if (a < 0) neg++; } if (bad || !neg || neg === 8) continue;
-    let sx = 0, sy = 0, sz = 0, m = 0; for (const [a, b] of E) if ((v[a] < 0) !== (v[b] < 0)) { const t = v[a] / (v[a] - v[b]); sx += C[a][0] + t * (C[b][0] - C[a][0]); sy += C[a][1] + t * (C[b][1] - C[a][1]); sz += C[a][2] + t * (C[b][2] - C[a][2]); m++; }
-    vert.set(k, V.length / 3); V.push(lo[0] + (x + sx / m) * step, lo[1] + (y + sy / m) * step, lo[2] + (z + sz / m) * step);
+  const C = [0, 1, sy, sy + 1, sz, sz + 1, sz + sy, sz + sy + 1], CX = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], V = [], cells = [], seen = new Uint8Array(total), v8 = new Float64Array(8), queue = [];
+  // Is er hier echt gemeten? Vlakbij (in het vlak van het oppervlak gezien) moet een meetpunt liggen, of anders rondom
+  // (12 richtingen) punten van hetzelfde oppervlak: een gat tussen twee laserlijnen mag dicht, over een rand heen groeien niet.
+  const measured = (x, y, z, gx, gy, gz) => {
+    X = x; Y = y; Z = z; const k1 = Math.abs(gx) < 0.7 ? [0, gz, -gy] : [-gz, 0, gx], kl = Math.hypot(...k1), ex = k1[0] / kl, ey = k1[1] / kl, ez = k1[2] / kl, fx = gy * ez - gz * ey, fy = gz * ex - gx * ez, fz = gx * ey - gy * ex;
+    for (let l = 0; l < R.length; l++) {
+      r2 = R[l] * R[l]; m = 0; G[l].each(X, Y, Z, take); let mask = 0;
+      for (let t = 0; t < m; t++) { const j = ids[t] * 3; if (q[j] * gx + q[j + 1] * gy + q[j + 2] * gz < 0.2) continue; const a = p[j] - X, b = p[j + 1] - Y, c = p[j + 2] - Z, up = Math.abs(a * gx + b * gy + c * gz), u = a * ex + b * ey + c * ez, v = a * fx + b * fy + c * fz, e = Math.hypot(u, v); if (e < 0.4 && up < 0.35) return true; if (up < 0.3 + 0.5 * e) mask |= 1 << Math.min(11, Math.floor((Math.atan2(v, u) + Math.PI) * 1.9098)); }
+      let gap = 0, run = 0; for (let t = 0; t < 24; t++) { if (mask >> (t % 12) & 1) run = 0; else gap = Math.max(gap, ++run); } if (gap < 5) return true;
+    }
+    return false;
+  };
+  const visit = k => { // geeft true als het oppervlak door deze cel gaat
+    let neg = 0; for (let a = 0; a < 8; a++) { const v = value(k + C[a]); if (v !== v) return false; v8[a] = v; if (v < 0) neg++; } if (!neg || neg === 8) return false;
+    let vx = 0, vy = 0, vz = 0, c = 0, gx = 0, gy = 0, gz = 0; for (const [a, b] of E) if ((v8[a] < 0) !== (v8[b] < 0)) { const t = v8[a] / (v8[a] - v8[b]), A = CX[a], B = CX[b]; vx += A[0] + t * (B[0] - A[0]); vy += A[1] + t * (B[1] - A[1]); vz += A[2] + t * (B[2] - A[2]); c++; }
+    for (let a = 0; a < 8; a++) { gx += CX[a][0] ? v8[a] : -v8[a]; gy += CX[a][1] ? v8[a] : -v8[a]; gz += CX[a][2] ? v8[a] : -v8[a]; } const gl = Math.hypot(gx, gy, gz) || 1, x = lo[0] + (k % sy + vx / c) * step, y = lo[1] + (Math.floor(k / sy) % D[1] + vy / c) * step, z = lo[2] + (Math.floor(k / sz) + vz / c) * step;
+    if (!measured(x, y, z, gx / gl, gy / gl, gz / gl)) return false; vert[k] = V.length / 3; cells.push(k); V.push(x, y, z); return true;
+  };
+  const push = k => { if (!seen[k]) { seen[k] = 1; queue.push(k); } }, around = [1, -1, sy, -sy, sz, -sz];
+  for (let i = 0; i < n; i++) {
+    const a = [0, 1, 2].map(k => Math.floor((p[i * 3 + k] - lo[k]) / step)), k0 = a[2] * sz + a[1] * sy + a[0]; if (seen[k0]) continue; push(k0); for (const d of around) push(k0 + d);
+    while (queue.length) { const k = queue.pop(); if (visit(k)) for (const d of around) push(k + d); }
   }
-  const out = [], quad = (a, b, c, d, flip) => { if (a === undefined || b === undefined || c === undefined || d === undefined) return; const t = flip ? [a, d, c, a, c, b] : [a, b, c, a, c, d]; for (const i of t) out.push(V[i * 3], V[i * 3 + 1], V[i * 3 + 2]); };
-  for (const k of vert.keys()) {
-    const x = k % D[0], y = Math.floor(k / D[0]) % D[1], z = Math.floor(k / (D[0] * D[1])), g = (a, b, c) => vert.get(id(a, b, c)), o = value(x, y, z);
-    for (const [ax, f] of [[0, [[0, -1, 0], [0, -1, -1], [0, 0, -1]]], [1, [[0, 0, -1], [-1, 0, -1], [-1, 0, 0]]], [2, [[-1, 0, 0], [-1, -1, 0], [0, -1, 0]]]]) { const e = value(x + (ax === 0), y + (ax === 1), z + (ax === 2)); if ((o < 0) === (e < 0) || Number.isNaN(o) || Number.isNaN(e)) continue; quad(g(x, y, z), g(x + f[0][0], y + f[0][1], z + f[0][2]), g(x + f[1][0], y + f[1][1], z + f[1][2]), g(x + f[2][0], y + f[2][1], z + f[2][2]), o >= 0); }
-  }
+  const out = []; const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; const t = flip ? [a, d, c, a, c, b] : [a, b, c, a, c, d]; for (const i of t) out.push(V[i * 3], V[i * 3 + 1], V[i * 3 + 2]); };
+  for (const k of cells) { const o = val[k], g = d => vert[k + d]; for (const [e1, a, b, c] of [[1, -sy, -sy - sz, -sz], [sy, -sz, -1 - sz, -1], [sz, -1, -1 - sy, -sy]]) { const e = val[k + e1]; if ((o < 0) === (e < 0) || o !== o || e !== e) continue; quad(vert[k], g(a), g(b), g(c), o >= 0); } }
   return Float32Array.from(out);
 }

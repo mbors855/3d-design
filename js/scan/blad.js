@@ -34,7 +34,7 @@ export function sheetPDF(T = s => s) {
   // breedte van de tekst schatten (Helvetica: gemiddeld 0,5 em) om te centreren
   const W = { i: .22, l: .22, j: .22, t: .28, f: .28, r: .33, ' ': .28, '.': .28, ',': .28, ':': .28, m: .83, w: .72, M: .83, W: .94, '%': .89 }, width = (t, s) => [...t].reduce((a, c) => a + (W[c] ?? (/[A-ZÄÖÜ]/.test(c) ? .69 : .55)), 0) * s;
   const text = (t, y, size, font = 'F1') => `BT /${font} ${size} Tf ${num(105 - width(t, size) / 2)} ${num(y)} Td (${esc(t)}) Tj ET\n`;
-  const ruler = y => `0.35 w 55 ${y} m 155 ${y} l S\n${Array.from({ length: 11 }, (_, i) => `${55 + 10 * i} ${y - (i % 10 ? 1.5 : 3)} m ${55 + 10 * i} ${y + (i % 10 ? 1.5 : 3)} l S\n`).join('')}${text(T('Meet na: deze lijn moet precies 100 mm zijn'), y - 8, 3.8)}${text(T('Print op 100 %, zonder aanpassen aan de pagina.'), y - 17, 4.4, 'F2')}`;
+  const ruler = y => `0.35 w 55 ${y} m 155 ${y} l S\n${Array.from({ length: 11 }, (_, i) => `${55 + 10 * i} ${y - (i % 10 ? 1.5 : 3)} m ${55 + 10 * i} ${y + (i % 10 ? 1.5 : 3)} l S\n`).join('')}${text(T('Meet na: deze lijn moet precies 100 mm zijn'), y - 8, 3.8)}${text(T('Print op 100%, zonder aanpassen aan de pagina.'), y - 17, 4.4, 'F2')}`;
   const cx = 105, cy = 190, wy = 130;
   const pages = [
     `${text(T('Scanblad 1 van 2: draaischijf'), 280, 5.6, 'F2')}${MARKERS.filter(m => m.on === 'disc').map(m => ink(m, cx, cy)).join('')}0.35 w [2.4 1.2] 0 d ${circle(cx, cy, DISC.radius)}[] 0 d 0.7 G 0.25 w ${circle(cx, cy, DISC.free - 4)}${cx - 4} ${cy} m ${cx + 4} ${cy} l S ${cx} ${cy - 4} m ${cx} ${cy + 4} l S 0 G\n${text(T('Knip de cirkel uit en plak hem op karton. Zet het model in het midden.'), 106, 4.2)}${ruler(84)}`,
