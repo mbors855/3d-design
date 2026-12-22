@@ -63,8 +63,9 @@ export function initSimple(ctx) {
       <div class="tiles" role="radiogroup" aria-label="Werkstuk">${Object.keys(WORK).map(tile).join('')}</div>
       <label class="big primary" data-file><span>Kies de scan</span><input type="file" data-scan accept="${ctx.ACCEPT}" hidden></label>
       <p class="hint">STL, PLY of OBJ van de scanner. Alles blijft op dit toestel.</p>
+      <a class="big btn" href="scanner.html">Scannen met de telefoon</a>
       ${resume ? `<button type="button" class="resume" data-do="verder"><span>Verder met je laatste werkstuk</span><small>${WORK[resume.work === 'partieel' ? 'prothese' : resume.work]?.title ?? ''} · ${resume.jaw === 'onder' ? 'Onderkaak' : 'Bovenkaak'}${resume.code ? ` · ${esc(resume.code)}` : ''} · <span translate="no">${when(resume.at)}</span></small></button>` : ''}
-      <div class="links"><button type="button" data-do="demo">Proberen met een voorbeeldkaak</button><label data-file>Bewaard project openen<input type="file" data-project accept=".json,.ddcad" hidden></label><a href="scanner.html">Scannen met de telefoon</a></div>`,
+      <div class="links"><button type="button" data-do="demo">Proberen met een voorbeeldkaak</button><label data-file>Bewaard project openen<input type="file" data-project accept=".json,.ddcad" hidden></label></div>`,
     klaarzetten: () => {
       const g = S.jawGuess, w = work(), b = ctx.size(), part = S.parts?.[0];
       const said = g?.clash ? '<p class="say let">De bestandsnaam zegt iets anders dan de vorm van de scan. Kies zelf de juiste kaak.</p>' : !jawOk ? '<p class="say let">De kaak is niet zeker te herkennen. Kies boven of onder.</p>' : g?.jaw && g.jaw === ctx.jaw() ? `<p class="say ok">${g.jaw === 'upper' ? 'Bovenkaak' : 'Onderkaak'} herkend</p>` : '';

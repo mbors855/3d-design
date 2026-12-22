@@ -385,7 +385,7 @@ body.simple #modeChip { display: none; }
 body.simple .vundo button:disabled { display: none; }
 #simple .foot { position: sticky; bottom: -32px; margin: 0 -22px -32px; padding: 10px 22px 32px; background: linear-gradient(#111e2c00, var(--surface) 14px); }
 #simple .foot .big { width: 100%; }
-.drop-hint { display: none; } body.simple[data-simple="start"] .drop-hint { position: absolute; inset: 28px; display: flex; align-items: center; justify-content: center; border: 2px dashed #2f5468; border-radius: 22px; color: #7fa3b5; font-size: 18px; pointer-events: none; }
+.drop-hint { display: none; } body.simple[data-simple="start"] .drop-hint { position: absolute; inset: 28px; display: flex; align-items: center; justify-content: center; border: 2px dashed #2f5468; border-radius: 22px; color: #7fa3b5; font-size: 18px; pointer-events: none; z-index: 2; }
 body.dropping .drop-hint { border-color: var(--accent) !important; color: var(--accent) !important; }
 @media (max-width: 850px) {
   body.simple { overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
@@ -406,3 +406,4 @@ body.dropping .drop-hint { border-color: var(--accent) !important; color: var(--
 header .brand { flex: none; }
 @media (max-width: 1640px) { .badge { display: none; } }
 @media (min-width: 851px) and (max-width: 1500px) { .brand .long { display: none; } .stepnav .hdrstep { max-width: 130px; } }
+#simple a.big { color: inherit; text-decoration: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
