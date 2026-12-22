@@ -2,6 +2,7 @@
 import { archPoint, toothType, formArch } from './teeth.js';
 import { framePoint, frameBuccal } from './setup.js';
 import { vec } from './analysis.js';
+import { weld, boundaryLoops, rimDistances } from './mesh.js';
 
 function signedVolume(soup) {
   let v = 0;
@@ -242,6 +243,17 @@ export function perforations(frame, { spacing = 6, radius = 1, rows = [-4, 0, 4]
   return cutters;
 }
 
+// v92: plekken voor de weefselstops. Ligt een referentiepunt buiten het vlak van de lepel of vlak bij de rand (de scan houdt daar
+// op, of de omtrek is korter getekend), dan de dichtstbijzijnde plek die minstens `inside` mm binnen de rand ligt: anders
+// hing de stop los naast de lepel. Twee stops op dezelfde plek: één.
+export function stopPoints(surface, points, { inside = 2, far = 14 } = {}) {
+  const mesh = weld(surface, 1e-5), P = mesh.positions, { loops } = boundaryLoops(mesh), rim = loops.length ? rimDistances(mesh, loops, inside + 1) : null, out = [];
+  for (const p of points) {
+    let best = -1, bd = Infinity; for (let i = 0; i < P.length; i += 3) { const d = (P[i] - p[0]) ** 2 + (P[i + 1] - p[1]) ** 2 + (P[i + 2] - p[2]) ** 2; if (d < bd && (!rim || !(rim[i / 3] < inside))) { bd = d; best = i; } }
+    if (best < 0 || bd > far * far) continue; const q = bd <= 1 ? p : [P[best], P[best + 1], P[best + 2]]; if (out.every(o => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) > 5)) out.push(q);
+  }
+  return out;
+}
 // Weefselstops: korte cilinders die de afdrukruimte overbruggen op de referentiepunten.
 export function tissueStops(points, normal, { gap = 2, wall = 2.5, radius = 1.6 } = {}) {
   return points.map(p => cylinder(p.map((v, k) => v + normal[k] * 0.02), p.map((v, k) => v + normal[k] * (gap + wall * 0.5)), radius, 14));

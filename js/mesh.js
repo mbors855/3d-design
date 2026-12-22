@@ -230,6 +230,13 @@ export function dropTissueIslands(soup, sd, sign = 1) {
   return { soup: toSoup({ positions: P, indices: Uint32Array.from(keep) }), dropped, faces: drop.size };
 }
 
+// v92: losse stukken die niet aan het grootste deel vastzitten (holtes binnenin tellen niet: die hebben een negatieve inhoud)
+export function looseParts(mesh) {
+  const p = mesh.positions, f = mesh.indices, parent = new Int32Array(p.length / 3).map((_, i) => i), find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let i = 0; i < f.length; i += 3) { const a = find(f[i]); parent[find(f[i + 1])] = a; parent[find(f[i + 2])] = a; }
+  const vol = new Map(); for (let i = 0; i < f.length; i += 3) { const [a, b, c] = [f[i] * 3, f[i + 1] * 3, f[i + 2] * 3], r = find(f[i]); vol.set(r, (vol.get(r) ?? 0) + (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6); }
+  return Math.max(0, [...vol.values()].filter(v => v > 0.01).length - 1);
+}
 export function quality(mesh) {
   const p = mesh.positions, f = mesh.indices, n = [0, 0, 0];
   let area = 0, volume = 0, degenerate = 0;

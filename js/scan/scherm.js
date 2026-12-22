@@ -22,7 +22,7 @@ const WHY = {
   'laser-wand': 'Laat de laserlijn ook over de wandkaart lopen', 'laser-schijf': 'Laat de laserlijn over de schijf lopen', vlak: 'Houd de laser stil en recht', snel: 'Draai iets langzamer',
 };
 const angleOk = i => i?.ready && (i.angle === 0 || i.angle >= 14);
-function adviseText(i) { if (!i) return ['', '']; if (i.why) return [WHY[i.why] ?? '', 'let']; if (!angleOk(i)) return ['Zet de laser verder opzij van de telefoon', 'let']; if (!i.points) return ['Laat de laserlijn over het model lopen', 'let']; if (A.view === 'klaarzetten' && i.off > 3) return ['Laat de lijn door het midden van de schijf lopen', 'let']; if (A.view === 'klaarzetten' && i.high < 45) return ['Zet de telefoon hoger: dan is de plooi te zien', 'let']; if (A.view === 'klaarzetten' && i.dist > 430) return ['Zet de telefoon dichterbij', 'let']; return [A.view === 'scannen' ? (A.recording ? 'Goed zo, draai rustig door' : 'Gepauzeerd') : 'Alles staat goed', 'ok']; }
+function adviseText(i) { if (!i) return ['', '']; if (i.why) return [WHY[i.why] ?? '', 'let']; if (!angleOk(i)) return ['Zet de laser verder opzij van de telefoon', 'let']; if (!i.points) return ['Laat de laserlijn over het model lopen', 'let']; if (A.view === 'klaarzetten' && i.off > 3) return ['Laat de lijn door het midden van de schijf lopen', 'let']; if (A.view === 'klaarzetten' && i.high < 45) return ['Zet de telefoon hoger: dan is de plooi te zien', 'let']; if (A.view === 'klaarzetten' && i.dist > 430) return ['Zet de telefoon dichterbij', 'let']; return [A.film ? '' : A.view === 'scannen' ? (A.recording ? 'Goed zo, draai rustig door' : 'Gepauzeerd') : 'Alles staat goed', 'ok']; }
 
 // ---------- schermen ----------
 const VIEWS = {
@@ -52,8 +52,8 @@ const VIEWS = {
     <ul class="facts"><li>${fmt(R.size[0], 0)} × ${fmt(R.size[1], 0)} mm</li><li>${fmt(100 * (1 - R.gaps), 0)}% gemeten</li>${R.filled > 0.01 ? `<li>${fmt(100 * R.filled, 0)}% aangevuld</li>` : ''}<li>Meetruis ${fmt(R.noise, 2)} mm</li></ul>
     <div class="pick" role="radiogroup">${[['upper', 'Bovenkaak'], ['lower', 'Onderkaak']].map(([k, t]) => `<button type="button" role="radio" data-jaw="${k}" aria-checked="${A.jaw === k}">${t}</button>`).join('')}</div>
     <p class="hint">Bedoeld voor een individuele lepel. Gebruik voor een beetplaat of prothese een labscanner, tot je zelf hebt gemeten hoe nauwkeurig jouw opstelling is.</p>
-    <div class="two">${A.stream ? '<button type="button" class="big" data-do="verder">Nog een ronde</button>' : ''}<button type="button" class="big" data-do="stl">STL bewaren</button></div><div class="links"><button type="button" data-do="opnieuw">Opnieuw beginnen</button></div>
-    <div class="foot"><button type="button" class="big primary" data-do="ontwerp" ${A.jaw ? '' : 'disabled'}>Lepel ontwerpen</button></div>`; },
+    ${thin && A.stream ? `<div class="two"><button type="button" class="big" data-do="stl">STL bewaren</button><button type="button" class="big" data-do="ontwerp" ${A.jaw ? '' : 'disabled'}>Toch ontwerpen</button></div>` : `<div class="two">${A.stream ? '<button type="button" class="big" data-do="verder">Nog een ronde</button>' : ''}<button type="button" class="big" data-do="stl">STL bewaren</button></div>`}<div class="links"><button type="button" data-do="opnieuw">Opnieuw beginnen</button></div>
+    <div class="foot">${thin && A.stream ? '<button type="button" class="big primary" data-do="verder">Nog een ronde</button>' : `<button type="button" class="big primary" data-do="ontwerp" ${A.jaw ? '' : 'disabled'}>Lepel ontwerpen</button>`}</div>`; },
 };
 function show(v = A.view) {
   const same = v === A.view; A.view = v; const top = same ? host.scrollTop : 0; host.innerHTML = VIEWS[v](); host.dataset.view = v; document.body.dataset.simple = v; host.scrollTop = top;

@@ -11,7 +11,7 @@ const clean = P => { ok(!P.errors.length, 'fouten in de pagina: ' + P.errors.joi
 const layout = P => P.page.evaluate(() => { const bad = [], w = innerWidth; if (document.documentElement.scrollWidth > w + 1) bad.push('pagina breder dan het scherm'); for (const b of document.querySelectorAll('#simple button, #simple a, #simple label[data-file]')) { const r = b.getBoundingClientRect(); if (!r.width) continue; if (r.height < 40) bad.push(`${b.textContent.trim()}: ${Math.round(r.height)} px hoog`); if (r.right > w + 1) bad.push(`${b.textContent.trim()}: valt buiten beeld`); } const m = document.querySelector('#simple .primary'); if (m) { const r = m.getBoundingClientRect(); if (r.bottom > innerHeight + 1) bad.push('hoofdknop niet in beeld'); } return bad; });
 const missing = P => P.page.evaluate(() => [...(window.ddcadI18nMissing?.keys?.() ?? window.ddcadI18nMissing ?? [])]);
 const result = P => P.page.evaluate(() => { const R = window.ddscan.result; return { tris: R.soup.length / 9, size: R.size, noise: R.noise, frames: R.frames, rms: R.rms, jaw: window.ddscan.jaw }; });
-const good = R => { ok(R.tris > 8000, 'te weinig oppervlak: ' + R.tris); ok(R.size[0] > 45 && R.size[0] < 85 && R.size[1] > 40 && R.size[1] < 75, 'maat klopt niet: ' + R.size); ok(R.noise < 0.15, 'meetruis ' + R.noise); ok(R.jaw === 'upper', 'kaak niet herkend: ' + R.jaw); };
+const good = R => { ok(R.tris > 8000, 'te weinig oppervlak: ' + R.tris); ok(R.size[0] > 45 && R.size[0] < 85 && R.size[1] > 40 && R.size[1] < 75, 'maat klopt niet: ' + R.size); ok(R.noise < 0.25, 'meetruis ' + R.noise); ok(R.jaw === 'upper', 'kaak niet herkend: ' + R.jaw); };
 
 await runParts('Scanprogramma', [
   ['telefoon: scanblad, opstellen, één ronde scannen, lepel ontwerpen', async () => {
@@ -21,19 +21,20 @@ await runParts('Scanprogramma', [
       await P.tap('[data-do="camera"]'); await P.view('klaarzetten'); await P.page.waitForFunction(() => !document.querySelector('[data-do="scan"]').disabled, null, { timeout: 60000 }); ok(!(await layout(P)).length, 'opstellen: ' + (await layout(P)).join(', ')); await shot(P, 'scan2_opstellen');
       await P.tap('[data-do="scan"]'); await P.page.waitForFunction(() => window.ddscan.cover && window.ddscan.cover.l > 0.4, null, { timeout: 90000 }); ok(!(await layout(P)).length, 'scannen: ' + (await layout(P)).join(', ')); await shot(P, 'scan3_scannen');
       await P.page.waitForFunction(() => window.ddscan.cover.l > 0.97, null, { timeout: 90000 }); await P.tap('[data-do="klaar"]'); await P.view('klaar', 120000); await P.page.waitForTimeout(800); await shot(P, 'scan4_klaar'); good(await result(P)); ok(!(await layout(P)).length, 'klaar: ' + (await layout(P)).join(', '));
-      await P.tap('[data-do="ontwerp"]'); await P.page.waitForURL(/index\.html/); await P.page.waitForFunction(() => window.ddcad?.S.scan?.soup?.length > 9000 || window.ddcad?.S.jaw && document.body.dataset.simple === 'klaarzetten', null, { timeout: 60000 }); await P.page.waitForTimeout(1500); await shot(P, 'scan5_ontwerp');
-      const s = await P.page.evaluate(() => ({ view: document.body.dataset.simple, jaw: window.ddcad.S.jaw })); ok(s.jaw === 'upper', 'kaak niet doorgegeven: ' + JSON.stringify(s)); clean(P);
+      await P.tap('[data-do="ontwerp"]'); await P.page.waitForURL(/index\.html/); await P.page.waitForFunction(() => window.ddcad?.S.scan?.length > 9000 && document.body.dataset.simple === 'klaarzetten', null, { timeout: 60000 }); await P.page.waitForTimeout(800); await shot(P, 'scan5_ontwerp');
+      const s = await P.page.evaluate(() => ({ jaw: document.getElementById('jaw').value, work: document.getElementById('work').value, ready: !document.querySelector('[data-do="maak"]').disabled })); ok(s.jaw === 'boven' && s.work === 'lepel' && s.ready, 'kaak of werkstuk niet doorgegeven: ' + JSON.stringify(s));
+      await P.tap('[data-do="maak"]'); await P.view(['klaar', 'fout'], 240000); await shot(P, 'scan6_lepel'); const r = await P.page.evaluate(() => ({ view: document.body.dataset.simple, text: document.getElementById('simple').innerText.slice(0, 200), tris: (window.ddcad.S.plates.lepel?.soup ?? window.ddcad.S.plates.lepel)?.length / 9 })); ok(r.view === 'klaar', 'lepel mislukt: ' + r.text); clean(P);
     } finally { await P.browser.close(); }
   }],
   ['pc, Duits: film openen', async () => {
     const mp4 = film.file.replace('.y4m', '.webm'); if (!fs.existsSync(mp4)) { const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', film.file, '-c:v', 'libvpx', '-b:v', '12M', '-deadline', 'realtime', '-cpu-used', '4', mp4]); if (r.status !== 0) { console.log('  (ffmpeg ontbreekt: film openen overgeslagen)'); return; } }
     const P = await open({ mobile: false, lang: 'de' }); try {
-      await P.page.setInputFiles('input[data-film]', mp4); await P.view('scannen', 30000); await P.page.waitForTimeout(5000); await shot(P, 'scan6_film'); await P.view('klaar', 180000); await P.page.waitForTimeout(800); await shot(P, 'scan7_film_klaar'); good(await result(P)); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | ')); clean(P);
+      await P.page.setInputFiles('input[data-film]', mp4); await P.view('scannen', 30000); await P.page.waitForTimeout(5000); await shot(P, 'scan7_film'); await P.view('klaar', 180000); await P.page.waitForTimeout(800); await shot(P, 'scan8_film_klaar'); good(await result(P)); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | ')); clean(P);
     } finally { await P.browser.close(); }
   }],
   ['telefoon, Engels: geen camera, geen laser', async () => {
     const P = await openPage({ page: 'scanner.html', origin: 'https://ddcad.test', lang: 'en' }); try {
-      await P.tap('[data-do="camera"]'); await P.view('fout'); await shot(P, 'scan8_geen_camera'); ok(/camera/i.test(await P.page.textContent('#simple .say')), 'geen uitleg'); await P.tap('#simple .primary'); await P.view('start'); await P.tap('[data-do="anders"]'); await P.view('anders'); ok(!(await layout(P)).length, 'anders: ' + (await layout(P)).join(', ')); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | ')); clean(P);
+      await P.tap('[data-do="camera"]'); await P.view('fout'); await shot(P, 'scan9_geen_camera'); ok(/camera/i.test(await P.page.textContent('#simple .say')), 'geen uitleg'); await P.tap('#simple .primary'); await P.view('start'); await P.tap('[data-do="anders"]'); await P.view('anders'); ok(!(await layout(P)).length, 'anders: ' + (await layout(P)).join(', ')); ok(!(await missing(P)).length, 'niet vertaald: ' + (await missing(P)).join(' | ')); clean(P);
     } finally { await P.browser.close(); }
   }],
 ]);

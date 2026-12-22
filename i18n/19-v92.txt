@@ -219,6 +219,7 @@ Bedoeld voor een individuele lepel. Gebruik voor een beetplaat of prothese een l
 Nog een ronde ⟫ One more turn ⟫ Noch eine Runde
 STL bewaren ⟫ Save STL ⟫ STL speichern
 Lepel ontwerpen ⟫ Design the tray ⟫ Löffel entwerfen
+Toch ontwerpen ⟫ Design anyway ⟫ Trotzdem entwerfen
 Print beide bladzijden op 100%. ⟫ Print both pages at 100%. ⟫ Beide Seiten mit 100 % drucken.
 Vul de lengte in die je meet, tussen 80 en 120 mm. ⟫ Enter the length you measure, between 80 and 120 mm. ⟫ Gib die gemessene Länge ein, zwischen 80 und 120 mm.
 De rekenmodule kon niet starten. Ververs de pagina. ⟫ The calculation module could not start. Reload the page. ⟫ Das Rechenmodul konnte nicht starten. Lade die Seite neu.
@@ -242,3 +243,5 @@ Gaten dichten… ⟫ Closing holes… ⟫ Löcher werden geschlossen…
 Gaten ⟫ Holes ⟫ Löcher
 : 1 gat gedicht met een glad vlak ⟫ : 1 hole closed with a smooth surface ⟫ : 1 Loch mit einer glatten Fläche geschlossen
 : {0} gaten gedicht met een glad vlak ⟫ : {0} holes closed with a smooth surface ⟫ : {0} Löcher mit einer glatten Fläche geschlossen
+{0}: 1 stuk zit los van de rest ⟫ {0}: 1 piece is not attached to the rest ⟫ {0}: 1 Stück hängt nicht am Rest
+{0}: {1} stukken zitten los van de rest ⟫ {0}: {1} pieces are not attached to the rest ⟫ {0}: {1} Stücke hängen nicht am Rest

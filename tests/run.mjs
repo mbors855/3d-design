@@ -8,7 +8,7 @@ const J = '../js/';
 const { parseName, parse3ox, parseInf, universalToFDI, jawOfTooth, analyseOrders, simulatePrint, classifyGeometry, levenshtein, orderStem } = await import(J + 'orders.js');
 const { listZip, readZipEntry } = await import(J + 'unzip.js');
 const { makeZip } = await import(J + 'zip.js');
-const { weld, quality, tidySheet, boundaryLoops, pointToSurfaceDistances } = await import(J + 'mesh.js');
+const { weld, quality, tidySheet, boundaryLoops, pointToSurfaceDistances, toSoup: toSoupOf } = await import(J + 'mesh.js');
 const { shell } = await import(J + 'shell.js');
 const { extractIntaglio } = await import(J + 'intaglio.js');
 const { demoJaw } = await import(J + 'demo.js');
@@ -2064,6 +2064,23 @@ await blok(async () => {
   });
 });
 
+// ---------- v92: scans van apps en van de telefoon ----------
+const veld = (nx, ny, f, skip = () => false, flip = () => false) => { const o = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (skip(i, j)) continue; const p = (a, b) => [a, b, f(a, b)], A = p(i, j), B = p(i + 1, j), C = p(i + 1, j + 1), D = p(i, j + 1); for (const t of [[A, B, C], [A, C, D]]) o.push(...(flip(i, j) ? [t[0], t[2], t[1]] : t).flat()); } return Float32Array.from(o); };
+await test('v92 omgekeerde vlekken: de meerderheid bepaalt de kant, daarna zijn alle gaten te vinden en dicht', async () => {
+  const { orientPatches, edgeMap, boundaryLoops } = await import(J + 'mesh.js'), { repairScan } = await import(J + 'prep.js'), { tidyBorder } = await import(J + 'border.js'), f = (x, y) => 5 * Math.sin(x / 9) * Math.cos(y / 8);
+  const hole = (i, j) => (i > 30 && i < 38 && j > 10 && j < 17) || (i === 5 && j === 20), turned = (i, j) => (i > 8 && i < 19 && j > 5 && j < 14) || (i === 29 && j === 12), soup = veld(50, 30, f, hole, turned), up = s => { let n = 0; for (let i = 0; i < s.length; i += 9) if ((s[i + 3] - s[i]) * (s[i + 7] - s[i + 1]) - (s[i + 4] - s[i + 1]) * (s[i + 6] - s[i]) > 0) n++; return n / (s.length / 9); };
+  const o = orientPatches(weld(soup, 1e-5)); assert.equal(o.flips, 2 * (10 * 8 + 1)); const T = edgeMap(o.mesh); let same = 0; for (let e = 0; e < T.n; e++) same += T.same[e]; assert.equal(same, 0); assert.equal(boundaryLoops(o.mesh).loops.length, 3);
+  const good = veld(50, 30, f, hole), g = orientPatches(weld(good, 1e-5)); assert.equal(g.flips, 0);
+  const r = repairScan(soup, { maxHoleEdges: 10 }); assert.equal(r.report.turned, 162); assert.equal(r.report.holesFilled, 1); assert.equal(r.report.holesLeft, 1); assert.equal(up(r.soup), 1);
+  const t = tidyBorder(r.soup, { designedFrom: r.report.designedFrom, fringe: 0, notchWidth: 0 }); assert.equal(t.report.holes, 1); const m = weld(t.soup, 1e-5); assert.equal(boundaryLoops(m).loops.length, 1); assert.equal(quality(m).nonManifold, 0);
+});
+await test('v92 weefselstops: altijd op de lepel, ook als een referentiepunt ernaast of op de rand ligt; losse stukken worden gemeld', async () => {
+  const { stopPoints } = await import(J + 'construct.js'), { looseParts, flipAll } = await import(J + 'mesh.js'), s = veld(40, 40, () => 0, (i, j) => Math.hypot(i - 19.5, j - 19.5) > 18);
+  const P = stopPoints(s, [[20, 20, 0], [37.6, 20, 0], [20, 44, 0], [20, 90, 0], [20.4, 20, 0]]); assert.equal(P.length, 3); assert.deepEqual(P[0], [20, 20, 0]); for (const p of P) assert.ok(Math.hypot(p[0] - 20, p[1] - 20) < 16.6, `stop op ${p}`); assert.ok(P[1][0] > 33 && P[2][1] > 33);
+  const box = (c, h) => { const v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(q => q.map((x, k) => c[k] + h * (x - 0.5))), q = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]; return q.flatMap(([a, b, d, e]) => [a, b, d, a, d, e].flatMap(i => v[i])); }, cav = [...toSoupOf(flipAll(weld(Float32Array.from(box([0, 0, 0], 2)), 1e-6)))];
+  assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...cav]), 1e-6)), 0, 'holte is geen los stuk'); assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...box([20, 0, 0], 3), ...box([-20, 0, 0], 3)]), 1e-6)), 2);
+});
+
 // ---------- v92: scannen met telefoon en lijnlaser ----------
 await blok(async () => {
   const { MARKERS, CODES, DISC, WALL, sheetPDF, inkAt } = await import(J + 'scan/blad.js');
@@ -2082,9 +2099,9 @@ await blok(async () => {
   await test('v92 lijnscan: brandpunt, draaihoek en gipsvorm uit nagebootste camerabeelden; stilstand, te snel en ontbrekend blad tellen niet mee', () => {
     const N = 120, sim = new LijnSim({ frames: N }), S = new Scan(), { w, h } = sim; let info, last;
     for (let i = 0; i < 5; i++) info = S.frame(sim.frame(i * 22), w, h); assert.equal(info.disc, 16); assert.ok(info.wall >= 5, `wandkaart ${info.wall}`); assert.ok(Math.abs(S.K.f / sim.K.f - 1) < 0.006, `brandpunt ${S.K.f} ≠ ${sim.K.f}`);
-    let t = 0; for (let i = 0; i < 24; i++) { last = sim.frame(i); info = S.frame(last, w, h, { record: true, t: t += 250 }); assert.ok(!info.why, info.why); assert.ok(Math.abs(((info.deg - 3 * i + 540) % 360) - 180) < 0.15, `hoek ${info.deg} ≠ ${3 * i}`); } assert.equal(info.side, 'l'); assert.ok(info.off < 14 && info.high > 35 && info.high < 50 && Math.abs(info.dist - 290) < 25, JSON.stringify([info.off, info.high, info.dist]));
+    let t = 0; for (let i = 0; i < 24; i++) { last = sim.frame(i); info = S.frame(last, w, h, { record: true, t: t += 250 }); assert.ok(!info.why, info.why); assert.ok(Math.abs(((info.deg - 3 * i + 540) % 360) - 180) < 0.15, `hoek ${info.deg} ≠ ${3 * i}`); } assert.equal(info.side, 'l'); assert.ok(info.off < 4 && info.high > 55 && info.high < 68 && Math.abs(info.dist - 290) < 25, JSON.stringify([info.off, info.high, info.dist]));
     const n = S.frames.length; assert.equal(n, 24); S.frame(last, w, h, { record: true, t: t += 250 }); assert.equal(S.frames.length, n, 'hetzelfde beeld telt niet dubbel'); info = S.frame(sim.frame(25), w, h, { record: true, t: t += 30 }); assert.equal(info.why, 'snel'); assert.equal(S.frames.length, n);
-    const blank = last.slice(); blank.fill(128, 0, w * 190 * 4); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'wand'); blank.fill(128); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'schijf'); assert.equal(S.frames.length, n);
+    const blank = last.slice(); blank.fill(128, 0, w * 380 * 4); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'wand'); blank.fill(128); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'schijf'); assert.equal(S.frames.length, n);
     const told = [], b = S.build({ tell: v => told.push(v) }), B = new TriBVH(sim.model.soup), e = mids(b.soup).map(p => B.closest(...p)); assert.ok(b.soup.length / 9 > 6000, `${b.soup.length / 9} driehoeken`); assert.ok(pct(e, 0.5) < 0.08 && pct(e, 0.95) < 0.4, `afwijking ${pct(e, 0.5)} / ${pct(e, 0.95)}`); assert.equal(told.at(-1), 1);
     const c = S.build({ scale: 0.97 }), size = s => { let a = Infinity, z = -Infinity; for (let i = 2; i < s.length; i += 3) { a = Math.min(a, s[i]); z = Math.max(z, s[i]); } return z - a; }; assert.ok(Math.abs(size(c.soup) / size(b.soup) - 0.97) < 0.02, 'gemeten testlijn bepaalt de maat'); S.reset(); assert.throws(() => S.build(), /Te weinig beelden/);
   });

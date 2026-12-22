@@ -5,7 +5,7 @@ import { initHandleTools } from './steps/handle-tools.js';
 import * as THREE from 'three';
 import { Viewer, makePolyline, makeDots, makeMesh, COLORS } from './viewer.js';
 import { parseSTL, writeSTL, soupBounds, toBase64, fromBase64, concatSoups } from './stl.js';
-import { fitReport, weld, quality, repair, toSoup, flipSoup, applyMatrixToSoup, boundaryLoops, loopLength, dropTissueIslands } from './mesh.js';
+import { fitReport, weld, quality, repair, toSoup, flipSoup, applyMatrixToSoup, boundaryLoops, loopLength, dropTissueIslands, looseParts } from './mesh.js';
 import { shell, shellAsync } from './shell.js';
 import { selfIntersections } from './meshcheck.js';
 import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
@@ -13,7 +13,7 @@ import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
 import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint, CONCEPTS } from './setup.js';
 import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
-import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops } from './construct.js';
+import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops, stopPoints } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
 import { labelFor, findLabelSite, labelStamp } from './label.js';
@@ -1203,7 +1203,7 @@ async function buildLepel() {
   if ($('lepelStops').checked && gap > 0 && needFrame('Weefselstops')) {
     // v72: geen stop onder of naast een steg die bij de scan hoort (daar is de lepel uitgespaard)
     const inc = includedParts(), zone = inc.length ? partZone(inc.map(p => p.soup), S.frame.N, gap + wall + 1) : null;
-    const pts = ['R', 'M', 'L'].map(k => S.landmarks[k]).filter(p => p && !(zone && zone(p)));
+    const pts = stopPoints(surface, ['R', 'M', 'L'].map(k => S.landmarks[k]).filter(Boolean)).filter(p => !(zone && zone(p)));
     if (pts.length) { extras.push(...tissueStops(pts, S.frame.N, { gap, wall })); notes.push(`${pts.length} weefselstop${pts.length === 1 ? '' : 's'}`); }
   }
   const cutters = $('lepelPerforated').checked && needFrame('Perforaties') ? perforations(S.frame, { form: $('archForm').value }) : [];
@@ -1947,6 +1947,7 @@ function runChecks() {
   for (const [k, p] of Object.entries(S.plates)) if (p.soup) {
     const m = weld(p.soup, 1e-6), q = quality(m), closed = q.open === 0 && q.nonManifold === 0 && q.flipped === 0;
     add(closed ? 'ok' : 'warn', `${p.name}: ${closed ? 'gesloten mesh' : `${q.open} open randen, ${q.nonManifold} niet-manifold`}`);
+    const loose = closed && k !== 'elementen' ? looseParts(m) : 0; if (loose) add('warn', loose === 1 ? `${p.name}: 1 stuk zit los van de rest` : `${p.name}: ${loose} stukken zitten los van de rest`); // v92
     // v69: zelfdoorsnijding (de 'scherven' van een slechte offset) — alleen bij platen; de scan zelf telt mee als hij ruist
     if (closed && k !== 'elementen' && m.indices.length / 3 < 1_500_000) {
       const si = siLater(PLATE_SI, p.soup), scanSi = S.scan ? siLater(SCAN_SI, S.scan) : { pairs: 0 };

@@ -21,8 +21,8 @@ const RES = 8, texture = (on, w, h, ox, oy) => { const T = new Uint8Array(w * RE
 const GAMMA = Uint8ClampedArray.from({ length: 4097 }, (_, i) => { const c = i / 4096; return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055) + 0.5; });
 
 export class LijnSim {
-  constructor({ w = 960, h = 540, frames = 120, turns = 1, jaw = 'upper', f = 0.76, k1 = 0.03, dist = 285, el = 43, noise = 0.02, seed = 3, laser = 1.5, sigma = 0.34, color = 'red', wallTilt = 2, soup = null } = {}) {
-    Object.assign(this, { w, h, n: frames, turns, noise, laser, sigma, color, seed }); this.model = soup ? { soup, tissue: soup } : plaster({ jaw }); this.bvh = new TriBVH(this.model.soup); this.K = { f: f * w, cx: w / 2, cy: h / 2, k1 };
+  constructor({ w = 540, h = 960, frames = 120, turns = 1, jaw = 'upper', f = 1.351, k1 = 0.03, dist = 285, el = 58, noise = 0.02, seed = 3, laser = 1.5, sigma = 0.34, color = 'red', wallTilt = 2, soup = null, lamp = [150, -185, 340], aim = 2 } = {}) { // standaard: telefoon rechtop, vrij steil van boven, zoals de uitleg zegt
+    Object.assign(this, { w, h, n: frames, turns, noise, laser, sigma, color, seed, lamp, aim }); this.model = soup ? { soup, tissue: soup } : plaster({ jaw }); this.bvh = new TriBVH(this.model.soup); this.K = { f: f * w, cx: w / 2, cy: h / 2, k1 };
     const e = el * Math.PI / 180, tgt = [0, 12, 18], c = [8, tgt[1] - dist * Math.cos(e), tgt[2] + dist * Math.sin(e)], z = N3(tgt.map((v, k) => v - c[k])), x = N3(X3(z, [0, 0, 1])), y = X3(z, x); this.cam = c; this.R = [...x, ...y, ...z]; this.t = [-D3(x, c), -D3(y, c), -D3(z, c)];
     const tl = wallTilt * Math.PI / 180; this.wall = { o: [3, 86, -1.2], x: [1, 0, 0], y: [0, Math.sin(tl), Math.cos(tl)] }; this.wall.n = X3(this.wall.x, this.wall.y);
     this.td = texture('disc', 2 * DISC.radius, 2 * DISC.radius, DISC.radius, DISC.radius); this.tw = texture('wall', WALL.width, WALL.height, WALL.width / 2, 0); this.fixed();
@@ -42,7 +42,7 @@ export class LijnSim {
       }
     }
   }
-  pose(i) { const u = i / this.n, ph = u * 5, side = u < 0.5 || this.turns < 2 ? -1 : 1, src = [side * 135 + 1.2 * Math.sin(9 * ph), -235 + Math.cos(7 * ph), 250 + 0.8 * Math.sin(11 * ph)], aim = [14 * Math.sin(2 * Math.PI * ph), 0, 15], dir = N3(aim.map((v, k) => v - src[k])); return { ang: 2 * Math.PI * this.turns * u, src, n: N3(X3(dir, N3([0.02 * Math.sin(5 * ph), 0, 1]))) }; }
+  pose(i) { const u = i / this.n, ph = u * 5, side = u < 0.5 || this.turns < 2 ? -1 : 1, [lx, ly, lz] = this.lamp, src = [side * lx + 1.2 * Math.sin(9 * ph), ly + Math.cos(7 * ph), lz + 0.8 * Math.sin(11 * ph)], aim = [this.aim * Math.sin(2 * Math.PI * ph), 0, 15], dir = N3(aim.map((v, k) => v - src[k])); return { ang: 2 * Math.PI * this.turns * u, src, n: N3(X3(dir, N3([0.02 * Math.sin(5 * ph), 0, 1]))) }; }
   frame(i, { laser = this.laser } = {}) {
     const { w, h, cam, wall, sigma } = this, { ang, src, n: ln } = this.pose(i), ca = Math.cos(ang), sa = Math.sin(ang), lamp = N3([-0.35, -0.55, 0.8]), L0 = D3(src, ln); let s = (this.seed * 7919 + i * 104729 + 1) >>> 0; const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
     this.tb ??= new Float32Array(w * h); this.face ??= new Int32Array(w * h); const tb = this.tb, face = this.face; face.fill(-1); const o2 = [cam[0] * ca + cam[1] * sa, -cam[0] * sa + cam[1] * ca, cam[2]]; // model draait mee met de schijf
