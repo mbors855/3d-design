@@ -2695,7 +2695,7 @@ async function prepareScan({ forKind = null } = {}) {
   S.frame = null; S.landmarks = {}; ensureFrame(); let a = runAnatomy();
   if ($('prepTrim').checked) {
     await tick('Scan bijsnijden…');
-    const ol = proposeOutline(a.cast, a.an, 'basis');
+    const ol = proposeOutline(a.cast, a.an, 'basis', { notchFrena: false });
     // vloeiende bijsnijlijn (geen inkepingen bij de lipbandjes): de scan wordt ruim bijgesneden, het werkstuk krijgt later zijn eigen rand
     // v72: rond een steg ruim blijven (de plaat moet er later overheen tot op het tandvlees kunnen)
     const trimLine = S.parts.length ? keepOutlineClear(ol.points, S.parts.map(p => p.soup), S.frame.N, Math.max(4, ...CONTOUR_KINDS.map(partClear)) + 1) : ol.points;

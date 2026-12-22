@@ -18,6 +18,32 @@ Het programma gebruikt JavaScript-modules en heeft dus een webserver nodig (dubb
 | `index.html` | CAD: opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → controle → productie |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
 
+### Nieuw in 91: lipbandjes blijven in de scan, de rand spaart ze uit — en geen snijdende driehoeken meer te herstellen
+
+- **Wat er mis was.** *Scan voorbereiden* (ook ⚡) snijdt de scan bij langs de voorgestelde omtrek + marge. Die omtrek had bij elk frenulum (lipbandje) al de V-uitsparing voor het werkstuk. Na het bijsnijden was dat een inham in de scanrand, en *Rand strak* maakte die inham dicht met een ontworpen vulling, recht over het frenulum heen (tot 4 mm onder het echte frenulum). Daarna zag de analyse het frenulum niet meer (of veel lager), kreeg de rand geen uitsparing en lag het werkstuk over het lipbandje: op de testkaken tot 3,0 mm in het echte frenulum (gemeten tegen de scan vóór het voorbereiden). De vulling sneed bovendien zichzelf (1–4 paren in de scan), en na het samenvoegen moest de monoblock 26–67 snijdende driehoekparen herstellen (lap tot 0,92 mm van het ontwerp).
+- **Nu** heeft de bijsnijlijn geen uitsparing bij de frenula (`proposeOutline(…, { notchFrena: false })` in `prepareScan`), zoals het commentaar daar al zei (*vloeiende bijsnijlijn, geen inkepingen bij de lipbandjes*). De frenula blijven in de scan, de analyse vindt ze, en de omtrek van het werkstuk krijgt zijn uitsparing. *Rand strak* maakt op de demokaken nu 1–2 inhammen dicht in plaats van 4–5: alleen die achter het tuber, waar de scan ophoudt.
+- **Geen frenulum bij het tuber of de pad** (`summarizeArch`, |t| > 0,7): daar wordt de plooi vanzelf ondieper, of ligt een aangevuld stuk scan; dat telde soms als frenulum en gaf een inkeping in de rand juist waar die moet afsluiten (v90: *D_prothese_boven* en *C_prothese* bij t = −0,90, *F_prothese_glad* bij +0,90).
+- **Afgeronde rand zonder lusje** (`unfoldRings` in `js/shell.js`): waar de randnormaal of de buitenhoogte over een paar tiende mm veel verandert (een hoek in de lepelrand langs de scanrand, naast de steg), liep de bovenste randring even achteruit (zwaluwstaart) en sneden de rand en de aansluiting op de buitenkant zichzelf. Daar worden hoogte, normaal en richting langs de rand gladgemaakt (eerst over ± 2,4 mm), zo nodig ruimer (tot 5 rondes), tot elke ring overal vooruit loopt; lukt dat niet, dan blijft de rand zoals hij was.
+- Geen nieuwe teksten in het programma (de vertalingen blijven gelijk).
+
+Getoetst (alle 28 Chrome-gevallen; *in het weefsel* = hoe ver het werkstuk onder de oorspronkelijke scan komt, niet binnen 1,5 mm van de rand van die scan):
+
+| Geval | v90 | v91 |
+|---|---|---|
+| Lange testkaak (*T_bk_lang*) | 67 snijdende paren hersteld (lap tot 0,92 mm); 1 van de 3 frenula gevonden; tot 3,0 mm in het labiale en 2,5 mm in het buccale frenulum | niets te herstellen; 3 frenula; tot 0,01 mm in het weefsel |
+| Kaak met tuber, plooiregel en beetwal (*T_bk_regel_tuber*, *T_bk_wal_tuber*) | 26 paren hersteld (lap tot 0,35 mm); 1 frenulum; tot 2,9 mm in het weefsel | niets te herstellen; 3 frenula; tot 0,02 mm |
+| Lepel langs de scanrand naast de steg (*B_lepel_scanrand*) | 32 paren hersteld (lap tot 0,53 mm): lusje in de bovenste randring | niets te herstellen |
+| Weefselzijde met vinnen (*F_prothese_vinnen*) | 1 paar hersteld (0,06 mm) | niets te herstellen |
+| Demo-bovenkaak (*D_prothese_boven*, *F_prothese_glad*) | 4 frenula, waarvan één bij het tuber (vals); tot 0,01–0,02 mm in het weefsel | 3 frenula; tot 0,01 mm |
+| Demo-onderkaak (*D_lepel_demo_onder*, *W_ok_wallen*) | 4 frenula, maar 2,4–3,1 mm hoog (deels weggesneden) | 4 frenula, 3,7–5,9 mm hoog (zoals *A_prothese* al in v90) |
+| Alle 28 gevallen | 5 werkstukken met herstelde paren | geen enkel werkstuk hoeft nog iets te herstellen; alle gesloten, 1 deel, 0 paren; 8 precies gelijk, de rest met een iets andere rand (pasvlak binnen 0,05 mm: −0,2 tot +0,9 procentpunt) |
+
+Unit tests: 138/138 (nieuw: het voorbereiden van de demo-bovenkaak, normaal en lang, sluit zonder uitsparing hooguit 2 inhammen (met uitsparing 4–5) en de analyse vindt daarna alle 3 frenula; een randring die op één punt achteruit loopt wordt daar gladgemaakt en de rest blijft precies gelijk).
+
+- **Nog niet goed:** de uitsparing van een frenulum wordt breed: het gladstrijken van de omtrek (in `proposeOutline` en bij *Automatische omtrek*) maakt van de V een boog van ± 6–8 mm. Op de demokaken staan de buccale frenula bij de hoektand, dus lopen de labiale en buccale uitsparing in elkaar over en eindigt de flens in het front ± 3 mm boven de plooi. Daardoor meldt de prothese nu in 5 gevallen *element 13/23 staat 1,2–1,8 mm buiten de basisrand* (*D_prothese_boven*, *F_prothese_glad*, *F_prothese_vinnen*, *T_bk_regel_tuber*, *T_bk_lang*); in v90 alleen bij *C_prothese* en *C_prothese_zonder*. Volgende stap: een smalle V die het gladstrijken overleeft, zodat de flens naast het frenulum tot in de plooi blijft.
+- Achter het tuber, waar de demoscan ophoudt, maakt *Rand strak* de inham nog steeds dicht met een vlakke vulling, en de plaatrand ligt daar op dat ontworpen (paarse) stuk.
+- **Nog niet getoetst op echte scans** (die staan niet in de repo).
+
 ### Nieuw in 90: ook op een beetwal of met een kopieprothese geen 7 op het tuber of de pad
 
 - **Wat er mis was.** Sinds v86 laat de plooiregel een 7 weg die geen ruimte heeft boven het tuber (BK) of de pad (OK). Met een beetwal of een kopieprothese gebeurde dat niet: die bepalen de hoogte zelf, dus *Controle* meldde het alleen. Op de echte bovenkaak stond de 27 daardoor op het tuber, met de kroon 2,8 mm in het slijmvlies (zie *Nog niet goed* bij 86).

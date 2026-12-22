@@ -84,6 +84,9 @@ function summarizeArch(cast, frame, profiles, form) {
     const depth = profiles.map(p => p.missing || !p[side]?.sulcus ? null : p.h - p[side].sulcus.h);
     for (let i = 2; i < depth.length - 2; i++) {
       if (depth[i] == null) continue;
+      // v91: geen frenulum bij het tuber of de pad (|t| > 0,7): daar wordt de plooi vanzelf ondieper, of ligt een
+      // aangevuld (ontworpen) stuk scan; dat gaf een inkeping in de rand op de plek die juist moet afsluiten
+      if (Math.abs(profiles[i].t) > 0.7) continue;
       const nb = [];
       for (let k = i - 6; k <= i + 6; k++) if (k >= 0 && k < depth.length && Math.abs(k - i) > 2 && depth[k] != null) nb.push(depth[k]);
       if (nb.length < 4) continue;
@@ -352,11 +355,12 @@ export function expectedSulcus(analysis, side = 'buccal') {
  * Omtreklijn voor een werkstuk ('lepel' | 'beetplaat' | 'basis'): gesloten lijst van 3D-punten op de scan.
  * Frenula krijgen een V-uitsparing; BK achter door de hamulus-insnoeringen (A-lijn), OK over ⅔ van de pad.
  */
-export function proposeOutline(cast, analysis, kind = 'beetplaat', { frenumRelief = 1.0, padCover = 2 / 3, padLength = 10, smooth = 2, maxPoints = 140 } = {}) {
+export function proposeOutline(cast, analysis, kind = 'beetplaat', { frenumRelief = 1.0, padCover = 2 / 3, padLength = 10, smooth = 2, maxPoints = 140, notchFrena = true } = {}) {
   const { frame, profiles, frena, ends } = analysis, upper = frame.jaw === 'upper', rule = RULES[kind] ?? RULES.beetplaat;
   const H = p => dot(sub(p, frame.O), frame.N);
   // frenum-uitsparing: labiaal smal, buccaal breder (het buccale frenum beweegt mee naar voren en achteren)
   const extra = (side, i) => {
+    if (!notchFrena) return 0; // v91: bijsnijlijn van de scan: geen inkeping (die werd daarna als 'inham' dichtgemaakt, dwars door het frenulum)
     const f = frena.find(q => q.side === side && Math.abs(q.i - i) <= (side === 'buccal' && Math.abs(q.t) > 0.2 ? 2 : 1)); if (!f) return 0;
     const k = Math.abs(f.i - i); return f.deficit * (k === 0 ? 1 : k === 1 ? 0.6 : 0.3) + frenumRelief;
   };

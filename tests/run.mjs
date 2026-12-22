@@ -1972,4 +1972,49 @@ await test('v90 demokaak: langere kam en hangend tuber (bult onder het distale d
   const [cx, cy] = crest(28.6), dx = 2 * k * 28.6, l = Math.hypot(1, dx), p = [cx - dx / l * -9, cy - 1 / l * 9];
   assert.ok(H(...p) - H0(...p) < 0.1 * top + 0.01, 'smal: alleen onder de kam');
 });
+// ---------- v91: bijsnijlijn zonder frenulum-inkeping; randringen die achteruit lopen ----------
+await test('v91 scan voorbereiden: bijsnijlijn zonder frenulum-inkeping — geen inham dicht over een frenulum, de analyse vindt ze daarna nog allemaal', async () => {
+  const { trimByOutline, axisBasis } = await import(J + 'trim.js'); const { smoothOutline, cleanRim } = await import(J + 'scan-edit.js');
+  const { untangle } = await import(J + 'contour.js'); const { tidyBorder } = await import(J + 'border.js'); const { keepComponentNear } = await import(J + 'prep.js');
+  for (const opts of [{}, { xEnd: 29 }]) {
+    const { soup } = anatomicJaw({ jaw: 'upper', ...opts });
+    const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+    const { an } = A.analyseJaw(verticalCaster(soup), frame);
+    assert.equal(an.frena.length, 3, 'labiaal en twee buccale frenula');
+    // zoals prepareScan: voorgestelde omtrek, gladgestreken (4 mm), + 5 mm, alleen de kaak, rand opschonen, inhammen dicht
+    const prep = notchFrena => {
+      const ol = A.proposeOutline(verticalCaster(soup), an, 'basis', { notchFrena });
+      const t = trimByOutline(soup, untangle(smoothOutline(ol.points, 4), axisBasis(frame.N)), frame.N, { margin: 5 });
+      return tidyBorder(cleanRim(keepComponentNear(t.soup, lm.M).soup).soup, { fringe: 1.5, notchWidth: 10 });
+    };
+    const oud = prep(true), nieuw = prep(false);
+    // de inkeping bij elk frenulum werd na het bijsnijden een 'inham' in de scanrand en dichtgemaakt (frenulum weg)
+    assert.ok(oud.report.notches.length >= 4, `met inkeping: ${oud.report.notches.length} inhammen dicht`);
+    assert.ok(nieuw.report.notches.length <= 2, `zonder inkeping alleen achter (hamulus): ${nieuw.report.notches.length}`);
+    const { an: an2 } = A.analyseJaw(verticalCaster(nieuw.soup), frame);
+    assert.equal(an2.frena.length, 3, `na het voorbereiden nog alle frenula: ${an2.frena.map(f => f.t.toFixed(2))}`);
+    assert.ok(an2.frena.some(f => Math.abs(f.t) < 0.05), 'labiaal frenulum (midden)');
+  }
+});
+await test('v91 randringen: een ring die plaatselijk achteruit loopt wordt daar gladgemaakt, de rest blijft precies gelijk', async () => {
+  const { unfoldRings } = await import(J + 'shell.js');
+  // cirkelvormige rand (r = 10 mm, 200 punten), normaal omhoog, richting naar buiten; bij punt 100 kantelt de normaal 30°
+  // tegen de looprichting in (zoals in een hoek van de lepelrand): de bovenste ring (2 mm hoog) springt daar 1 mm terug
+  const ns = 200, qP = new Float64Array(ns * 3), qN = new Float64Array(ns * 3), qT = new Float64Array(ns * 3), qH = new Float64Array(ns).fill(2), qI = new Float64Array(ns), rq = 0.5;
+  for (let q = 0; q < ns; q++) {
+    const a = 2 * Math.PI * q / ns, tilt = q === 100 ? Math.PI / 6 : 0, tx = -Math.sin(a), ty = Math.cos(a);
+    qP.set([10 * Math.cos(a), 10 * Math.sin(a), 0], q * 3); qT.set([Math.cos(a), Math.sin(a), 0], q * 3);
+    qN.set([-tx * Math.sin(tilt), -ty * Math.sin(tilt), Math.cos(tilt)], q * 3);
+  }
+  const makeRings = () => [0, 1, 2, 3, 4].map(s => { const phi = Math.PI / 2 * (1 - s / 4), cs = Math.cos(phi), sn = Math.sin(phi), R = new Float32Array(ns * 3); for (let q = 0; q < ns; q++) for (let j = 0; j < 3; j++) { const o = q * 3 + j; R[o] = qP[o] + (qH[q] - rq) * qN[o] - rq * qT[o] + rq * (sn * qT[o] + cs * qN[o]); } return R; });
+  const back = rings => { let n = 0; for (const R of rings) for (let q = 0; q < ns; q++) { const a = q * 3, b = ((q + 1) % ns) * 3, d = [0, 1, 2].map(j => R[b + j] - R[a + j]), e = [0, 1, 2].map(j => qP[b + j] - qP[a + j]); if (d[0] * e[0] + d[1] * e[1] + d[2] * e[2] < 0.25 * Math.hypot(...d) * Math.hypot(...e)) n++; } return n; };
+  const before = makeRings(), N0 = Float64Array.from(qN); assert.ok(back(before) > 0, 'eerst achteruit');
+  const r = unfoldRings(makeRings, before, false, qP, qH, qI, qN, qT, ns);
+  assert.ok(r.rounds > 0 && r.left === 0, JSON.stringify(r));
+  assert.equal(back(makeRings()), 0, 'daarna overal vooruit');
+  for (const q of [0, 50, 150]) for (let j = 0; j < 3; j++) assert.equal(qN[q * 3 + j], N0[q * 3 + j], `punt ${q} onveranderd`);
+  // niets te doen: niets veranderd
+  const flat = Float64Array.from(qN), r2 = unfoldRings(makeRings, makeRings(), false, qP, qH, qI, qN, qT, ns);
+  assert.equal(r2.points, 0); assert.ok(qN.every((v, i) => v === flat[i]));
+});
 console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
