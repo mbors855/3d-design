@@ -18,7 +18,8 @@ Voor Claude, ChatGPT/Codex en iedereen die meebouwt. Lees dit eerst; het kost ee
 5. Tijdens het werk: `npm run snel` en `node tests/run.mjs --alleen='v93|rand'`. In Chrome één geval: `ONLY='^A_' node tests/browser/e2e.mjs`.
 6. Klaar: `npm run controle` moet groen zijn; bij wijzigingen aan rekenwerk of hoofdscherm `npm run controle -- --alles`. Wijkt een geval bedoeld af van het ijkpunt, controleer de schermafdruk en schrijf het ijkpunt opnieuw met `IJKEN=1`.
 7. Vul `CHANGELOG.md` in: wat merkt de gebruiker, wat is gemeten (getallen), wat kan nog niet.
-8. Vraag of je mag pushen: eigen tak + pull request.
+8. Laat hem de versie zelf proberen: `node scripts/voorbeeld.mjs` maakt een map met alleen het programma, voor een besloten voorbeeldpagina (kan Claude maken).
+9. Vraag of je mag pushen: eigen tak + pull request.
 
 ## Zo zit het in elkaar
 
