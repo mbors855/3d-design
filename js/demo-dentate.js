@@ -77,9 +77,8 @@ export async function dentateJaw({ noise = 0, seed = 12345, jaw = 'lower', missi
   for (const t of lay) {
     if (!ids.includes(t.fdi)) continue;
     const tooth = anatomicTooth(t.fdi, { columns, rows, rootLength: 5 });
-    // v84: de anatomische kronen hebben lokaal +x mesiaal in kwadrant 1 en 3 en distaal in 2 en 4 (zoals het opstellen:
-    // een draaiing, geen spiegeling); hier stond +x overal mesiaal, en de kronen in 1 en 3 lagen spiegelverkeerd
-    const q = Math.floor(t.fdi / 10), sm = q === 2 || q === 4 ? -1 : 1, m = [sm * t.mesial[0], sm * t.mesial[1], 0];
+    // de anatomische kronen hebben lokaal +x distaal in kwadrant 1 en 3 en mesiaal in 2 en 4 (zie crowns.js)
+    const q = Math.floor(t.fdi / 10), sm = q === 1 || q === 3 ? -1 : 1, m = [sm * t.mesial[0], sm * t.mesial[1], 0];
     // buccaal = loodrecht op mesiaal, van het boogmidden af
     let b = [-t.mesial[1], t.mesial[0], 0];
     const toC = [cx - t.position[0], cy - t.position[1]];

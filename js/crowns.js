@@ -266,11 +266,11 @@ export function anatomicTooth(fdi, { scale = 1, cusp = 1, wear = 0, shape = 'ova
   const tris = s.tris.slice();
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < m; i++) { const a = rings[r][i], b = rings[r][(i + 1) % m], c = rings[r + 1][i], d = rings[r + 1][(i + 1) % m]; tris.push([a, c, d], [a, d, b]); }
   const last = rings.at(-1); for (let i = 0; i < m; i++) tris.push([last[i], apex, last[(i + 1) % m]]);
-  // spiegelen voor kwadrant 2 en 4 (zoals DentCraft), daarna naar het lokale frame van teeth.js: (x, y, z) = (X, Z, Y).
-  // v84: x = +X. Met −X lag de mesiale kant van elk anatomisch element distaal (spiegelbeeld): de mesiopalatinale knobbel
-  // van de 6 distaal, de snijrand van de 1 met de scherpe hoek distaal, de punt van de 3 distaal van het midden. Het
-  // opstellen legt lokaal +x in kwadrant 1 en 3 mesiaal en in 2 en 4 distaal (een draaiing, geen spiegeling).
-  const mirror = q === 2 || q === 4;
+  // de specificatie (DentCraft) heeft +X mesiaal; naar het lokale frame van teeth.js: (x, y, z) = (±X, Z, Y). Het opstellen
+  // legt lokaal +x in kwadrant 1 en 3 distaal en in 2 en 4 mesiaal (een draaiing, geen spiegeling), dus 1 en 3 spiegelen.
+  // v93: in v84 stond dit andersom omdat rechts en links in het boogframe verwisseld waren (setup.js); de kronen zelf zijn
+  // op elke plek in de mond gelijk gebleven, alleen hun nummer klopt nu.
+  const mirror = q === 1 || q === 3;
   const out = new Float32Array(tris.length * 9); let o = 0, topY = -Infinity;
   for (const t of tris) {
     const order = mirror ? [t[0], t[2], t[1]] : t;

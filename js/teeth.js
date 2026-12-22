@@ -19,6 +19,8 @@ export function validFDI(id) { const n = Number(id), q = Math.floor(n / 10), t =
 
 /** v93: tandmaat per element: een getal, of een functie fdi → maat (front volgens de hoektandpunten, zijtanden volgens de kam). */
 export const scaleOf = (scale, fdi) => typeof scale === 'function' ? scale(fdi) : scale;
+/** v93: hetzelfde element aan de andere kant van de mond (13 ↔ 23, 46 ↔ 36). */
+export const otherSide = fdi => [0, 2, 1, 4, 3][Math.floor(fdi / 10)] * 10 + fdi % 10;
 export function toothDimensions(fdi, scale = 1) {
   scale = scaleOf(scale, fdi);
   const d = DIMENSIONS[isUpper(fdi) ? 'upper' : 'lower'][toothType(fdi)];

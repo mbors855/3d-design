@@ -276,10 +276,10 @@ export async function findLabelSite(soup, { frame, teeth = [], teethSoup = null,
     // hoe ongelijk: hoogteverschil onder de tekst plus de grootste kanteling van het oppervlak
     return { bad: null, rough: hi - lo + 4 * (1 - nMin) };
   };
-  // per tekstvariant (groot naar klein) alle plekken bekijken en de gelijkmatigste nemen; links bij gelijke stand
+  // per tekstvariant (groot naar klein) alle plekken bekijken en de gelijkmatigste nemen; rechts bij gelijke stand
   for (const cfg of labelConfigs(text)) {
     const lay = layoutText(cfg.lines, cfg.h); let best = null;
-    for (const side of [1, -1]) {
+    for (const side of [-1, 1]) {
       const an = anchors(side); if (!an.length) { count.none = (count.none ?? 0) + 1; continue; }
       for (const a of an) {
         if (pause && ++tries % 8 === 0) await pause();
@@ -310,7 +310,7 @@ export async function findLabelSite(soup, { frame, teeth = [], teethSoup = null,
         const r = validate(C, U, V, W, lay.width, lay.height);
         log?.({ h: cfg.h, lines: cfg.lines.length, side, fdi: a.fdi, o: a.o, C, W, ...r });
         if (r.bad) { count[r.bad] = (count[r.bad] ?? 0) + 1; continue; }
-        const score = r.rough + (side > 0 ? 0 : 0.05);
+        const score = r.rough + (side < 0 ? 0 : 0.05);
         if (!best || score < best.score) best = { ok: true, C, U, V, W, lines: cfg.lines, h: cfg.h, side, fdi: a.fdi, width: lay.width, height: lay.height, rough: r.rough, score, bvh: T };
       }
     }

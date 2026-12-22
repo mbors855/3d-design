@@ -12,7 +12,7 @@ import { ContourSet, editableOutline, untangle, roundTips } from './contour.js';
 import { simplifySoup, simplifyText, SCAN_LIMIT } from './decimate.js';
 import { occlusalAxis, autoLandmarks, undercutMarks, vec } from './analysis.js';
 import { archFrame, defaultFrame, placeTeeth, autoOcclude, contactMap, clearContactMap, framePoint, archPoint, CONCEPTS } from './setup.js';
-import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions } from './teeth.js';
+import { FDI_UPPER, FDI_LOWER, formArch, toothDimensions, otherSide } from './teeth.js';
 import { biteRim, capUnderRim, gingivaBand, trayHandle, handleGeometry, HANDLE_DEFAULT, perforations, tissueStops, stopPoints } from './construct.js';
 import { unionSoups, subtractSoups, loadManifold, clipToOutline, heal } from './csg.js';
 import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
@@ -607,8 +607,9 @@ function viewDir(name) {
   const N = new THREE.Vector3(...(S.axis || (S.frame?.N) || [0, 0, 1]));
   const Y = S.frame ? new THREE.Vector3(...S.frame.Y) : new THREE.Vector3(0, 1, 0);
   const X = new THREE.Vector3().crossVectors(Y, N);
-  const map = { occlusal: [N, Y], front: [Y, N], right: [X.clone().negate(), N], left: [X, N] };
-  if (jaw() === 'upper') map.right = [X, N], map.left = [X.clone().negate(), N];
+  // X = Y × N: patiënt-rechts in de onderkaak, patiënt-links in de bovenkaak (zie archFrame)
+  const map = { occlusal: [N, Y], front: [Y, N], right: [X, N], left: [X.clone().negate(), N] };
+  if (jaw() === 'upper') map.right = [X.clone().negate(), N], map.left = [X, N];
   const [d, up] = map[name];
   viewer.view(d.toArray(), up.toArray());
 }
@@ -831,6 +832,8 @@ function computeFrame(report = false) {
   if (!landmarksComplete()) { S.frame = null; return null; }
   try {
     S.frame = archFrame(S.landmarks, jaw(), S.axis || occlusalAxisCached().axis);
+    // v93: automatisch gezette punten weten niet welke kaak het is: de namen R en L daarop aanpassen (het frame blijft gelijk)
+    if (S.frame.swapped && S.landmarks.dir) { S.landmarks = { ...S.landmarks, R: S.landmarks.L, L: S.landmarks.R }; S.frame.swapped = false; }
     if (report && S.frame.swapped) toast('Let op: rechts en links lijken verwisseld ten opzichte van de kaakoriëntatie. De opstelling volgt de anatomie.');
   } catch (e) { S.frame = null; status(e.message, true); }
   updateLandmarkInfo();
@@ -2147,6 +2150,9 @@ $('saveProject').onclick = () => busy('Project opslaan…', async () => { downlo
 $('openProject').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Project openen…', async () => { await openProjectData(JSON.parse(await f.text())); simple?.onProject(); }); });
 async function openProjectData(d) {
   if (d.format !== 'ddcad-project' && d.format !== 'denture-cad-project-v1') throw Error('Onbekend projectbestand.');
+  // v93: in projecten van vóór v93 lagen de elementnummers aan de verkeerde kant (zie setup.js). Elke tand blijft op zijn plek
+  // staan en krijgt het juiste nummer.
+  if (!(parseFloat(d.version) >= 93)) d = { ...d, selectedTeeth: (d.selectedTeeth || d.settings?.elementen || []).map(f => otherSide(+f)), teeth: d.teeth?.map(t => ({ ...t, fdi: otherSide(t.fdi) })) ?? null, ground: d.ground?.map(g => ({ ...g, fdi: otherSide(g.fdi) })) };
   applySettings(d.settings); S.selectedTeeth = new Set((d.selectedTeeth || d.settings?.elementen || []).map(Number)); updateTeethMap();
   if (d.scan) setScan(parseSTL(fromBase64(d.scan)), d.scanName, { parts: (d.parts || []).map(p => ({ ...p, stl: undefined, soup: parseSTL(fromBase64(p.stl)), id: ++PART_SEQ })) });
   if (d.antagonist) setAntagonist(parseSTL(fromBase64(d.antagonist)), d.antagonistName);
