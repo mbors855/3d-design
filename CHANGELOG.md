@@ -22,17 +22,18 @@ Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. D
 
 Getoetst op een demokaak waarvan de vorm precies bekend is, met **nagebootste** camerabeelden (perspectief, lensvervorming, onscherpte, ruis, kleur op halve resolutie zoals een echte camera; 2 rondes, 540 beelden van 1080 × 1920):
 
-| | Silhouet, bovenkaak | Silhouet, onderkaak | Lijnscan, bovenkaak | Lijnscan, onderkaak |
-|---|---|---|---|---|
-| Afwijking, mediaan | 2,3–3,4 mm | 2,0–2,9 mm | **0,03 mm** | **0,04 mm** |
-| 90% binnen | 8,7–12,3 mm | 6,8–8,8 mm | 0,13 mm | 0,14 mm |
-| 99% binnen | – | – | 0,3 mm | 0,3 mm |
-| Kaak gemeten (binnen 0,5 mm) | 10–14% | 10–17% | 99,9% | 99,0% |
+| | Silhouet, bovenkaak | Silhouet, onderkaak | Lijnscan, bovenkaak | Lijnscan, onderkaak | Onderkaak, brede laserlijn (2,8 mm) |
+|---|---|---|---|---|---|
+| Afwijking, mediaan | 2,3–3,4 mm | 2,0–2,9 mm | **0,02 mm** | **0,03 mm** | 0,07 mm |
+| 90% binnen | 8,7–12,3 mm | 6,8–8,8 mm | 0,12 mm | 0,13 mm | 0,37 mm |
+| 99% binnen | – | – | 0,24 mm | 0,33 mm | 1,5 mm |
+| Kaak gemeten (binnen 0,1 / 0,5 mm) | – / 10–14% | – / 10–17% | 94 / 99,8% | 91 / 99,6% | 61 / 94% |
 
 Een lepel maken op zo'n scan lukt in alle geteste gevallen (ook op ruwe scans met gaten).
 
-- **Veel licht.** Op fel verlicht wit papier verdwijnt de laserlijn bijna. Van 30 proefbeelden waren er eerst 7 bruikbaar, nu 87 van 90 (score over 3 × 3 pixels, kleurgrenzen tellen niet als lijn, een overbelichte lijn mag breder zijn). Kan het toestel het, dan zet het programma de belichting zelf lager; anders zegt het *Te veel licht: doe een lamp uit of ga uit de zon*.
-- **Kam en plooi.** Een laserlijn is breed. Op een smalle kam kwam de scan daardoor iets te laag uit en in de plooi te ondiep. Bij een duidelijke lijn telt nu alleen de heldere kern: binnen 0,1 mm ligt 87–91% van de kaak (was 77–83%).
+- **Veel licht.** Op fel verlicht wit papier verdwijnt de laserlijn bijna. Van 30 proefbeelden waren er eerst 7 bruikbaar, nu 87 van 90. Kan het toestel het, dan zet het programma de belichting zelf lager; anders zegt het *Te veel licht: doe een lamp uit of ga uit de zon*.
+- **Brede laserlijn.** Een gewone waterpaslaser geeft van dichtbij al gauw een lijn van 2–3 mm. Daarmee viel eerst 38% van de beelden af en ontbrak twee derde van de kaak. Nu tellen alle beelden mee: het zoekvenster groeit met de lijn mee, de lijn op wand en schijf wordt alleen op blanco papier gemeten, de lijn op de schijf moet bij die op de wand horen, en twijfelachtige punten aan de rand van een lijnstuk tellen licht in plaats van niet. De scan blijft minder scherp op de kam en in de plooi (tot ± 1 mm). De pagina laat de breedte zien en zegt boven 2 mm: *plak het venster van de laser af tot een spleet van 1 mm*.
+- **Kam en plooi bij een smalle lijn.** Door de breedte van de lijn kwam een smalle kam iets te laag uit en de plooi te ondiep. Bij een duidelijke lijn telt nu alleen de heldere kern.
 - **Nog niet getoetst met een echte telefoon en laser.** Glimmend gips, strooilicht, een bewegende standaard en een scheef geplakt blad zitten niet in de nabootsing. Daarom: alleen voor individuele lepels, tot je zelf een bekend model hebt nagemeten. Het programma zegt dat ook.
 
 ### Werken aan het programma

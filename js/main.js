@@ -1883,6 +1883,12 @@ async function buildBasis() {
 $('basisBuild').onclick = () => busy('Prothese berekenen (booleaanse bewerkingen)…', buildBasis);
 
 // ---------- controle ----------
+// v92: hoeveel mm loopt het werkstuk achter rechts minder ver door dan links (negatief: andersom)? Een stuk kaak dat op de scan
+// ontbreekt geeft anders stilletjes een te korte lepel.
+function rearReach(soup) {
+  const { O, X, Y } = S.frame; let r = Infinity, l = Infinity; for (let i = 0; i < soup.length; i += 3) { const a = soup[i] - O[0], b = soup[i + 1] - O[1], c = soup[i + 2] - O[2], x = a * X[0] + b * X[1] + c * X[2]; if (Math.abs(x) < 8) continue; const y = a * Y[0] + b * Y[1] + c * Y[2]; if (x < 0) r = Math.min(r, y); else l = Math.min(l, y); }
+  return Number.isFinite(r) && Number.isFinite(l) ? r - l : null;
+}
 function runChecks() {
   const items = []; let pending = false;
   const add = (cls, text, kind = 'meting') => items.push([cls, text, kind]); // v92: kind 'bevestig' = door de technicus af te vinken
@@ -1932,6 +1938,7 @@ function runChecks() {
   for (const [k, p] of Object.entries(S.plates)) if (p.soup) {
     const m = weld(p.soup, 1e-6), q = quality(m), closed = q.open === 0 && q.nonManifold === 0 && q.flipped === 0;
     add(closed ? 'ok' : 'warn', `${p.name}: ${closed ? 'gesloten mesh' : `${q.open} open randen, ${q.nonManifold} niet-manifold`}`);
+    const rear = k !== 'elementen' && S.frame ? rearReach(p.soup) : null; if (rear && Math.abs(rear) >= 4) add('warn', rear > 0 ? `${p.name}: loopt achter rechts ${fmt(rear, 0)} mm minder ver door dan links. Klopt dat niet? Versleep de rand, of scan dat stuk opnieuw.` : `${p.name}: loopt achter links ${fmt(-rear, 0)} mm minder ver door dan rechts. Klopt dat niet? Versleep de rand, of scan dat stuk opnieuw.`); // v92
     const loose = closed && k !== 'elementen' ? looseParts(m) : 0; if (loose) add('warn', loose === 1 ? `${p.name}: 1 stuk zit los van de rest` : `${p.name}: ${loose} stukken zitten los van de rest`); // v92
     // v69: zelfdoorsnijding (de 'scherven' van een slechte offset) — alleen bij platen; de scan zelf telt mee als hij ruist
     if (closed && k !== 'elementen' && m.indices.length / 3 < 1_500_000) {

@@ -22,16 +22,16 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **1127–1279** werkstukken: `conformTo`, `showPlate`, `syncPlateVisibility`, `clearPlates`, `plateSummary`, `plateLink`, `needFrame`, `buildLepel`, `buildBeet`
 - **1280–1616** tandopstelling: `clearTeeth`, `teethSnapshot`, `applyTeethSnapshot`, `pushTeethHistory`, `invalidateTeethDependents`, `syncConceptUI`, `ensureAnatomy`, `ruleSetup`, `rimFitTeeth`, `rimFitNow`, `rimMeasure`, `currentArchFn`, `bearingSurface`, `crownNeed`, `buriedSevens`, `roomForTeeth`, `buildTeeth`, `renderToothList`, `selectTooth`, `setPrimary`, `setGizmo`, `contactText`, `freshSoup`, `splitOverBar`, `withCervix`, `teethWorldSoups`
 - **1617–1884** prothesebasis: `plateSideDistance`, `runSteps`, `smoothCap`, `anatomicGingiva`, `trimRoots`, `engraveCode`, `buildBasis`
-- **1885–1974** controle: `runChecks`
-- **1975–2093** productie: `outputList`, `renderOutputs`, `stopPreview`, `downloadOutput`, `openPreview`, `shareOutputs`
-- **2094–2137** project opslaan / openen: `projectData`, `openProjectData`, `autosaveSoon`
-- **2138–2261** navigatie en sneltoetsen: `stepBy`, `noteAction`, `undoAny`, `stepUndo`, `syncUndoButtons`, `syncHeaderNav`, `syncWorkSteps`
-- **2262–2376** anatomie & weefsel: `scanCaster`, `ensureFrame`, `runAnatomy`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
-- **2377–2574** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
-- **2575–2673** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
-- **2674–2718** ⚡ alles automatisch: `autoAll`, `autoAllInner`
-- **2719–2839** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `tidyOptions`, `tidyLine`
-- **2840–2883** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
+- **1885–1981** controle: `rearReach`, `runChecks`
+- **1982–2100** productie: `outputList`, `renderOutputs`, `stopPreview`, `downloadOutput`, `openPreview`, `shareOutputs`
+- **2101–2144** project opslaan / openen: `projectData`, `openProjectData`, `autosaveSoon`
+- **2145–2268** navigatie en sneltoetsen: `stepBy`, `noteAction`, `undoAny`, `stepUndo`, `syncUndoButtons`, `syncHeaderNav`, `syncWorkSteps`
+- **2269–2383** anatomie & weefsel: `scanCaster`, `ensureFrame`, `runAnatomy`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
+- **2384–2581** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
+- **2582–2680** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
+- **2681–2725** ⚡ alles automatisch: `autoAll`, `autoAllInner`
+- **2726–2846** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `tidyOptions`, `tidyLine`
+- **2847–2890** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
 
 ## Modules van het ontwerpprogramma
 
@@ -64,7 +64,7 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **js/gingiva.js** (25 kB) v74: anatomisch tandvlees voor een prothese, gemodelleerd zoals in was en als één gesloten lichaam berekend. `GINGIVA_TYPES`, `signedDistanceTo`, `signedDistanceToSheet`, `footprintFields`, `footprintDistance`, `gingivaSteps`
 - **js/grind.js** (7 kB) Inslijpen: automatisch (penetraties met de antagonist wegnemen, centrisch en in de bewegingsbanen) en handmatig met een slijpkop (vinger of muis). `finishGeometry`, `grindStep`, `brush`, `geometrySnapshot`, `restoreGeometry`
 - **js/handoff.js** (1 kB) Bestand doorgeven tussen pagina's (orderoverzicht → CAD) via IndexedDB; werkt ook voor grote STL's. `putHandoff`, `takeHandoff`
-- **js/i18n-data.js** (224 kB) v71: woordenboek Nederlands → [English, Deutsch]
+- **js/i18n-data.js** (226 kB) v71: woordenboek Nederlands → [English, Deutsch]
 - **js/i18n.js** (14 kB) v71: taalkeuze Nederlands / English / Deutsch. `LANGS`, `getLang`, `locale`, `tr`, `t`, `setLang`
 - **js/intaglio.js** (6 kB) Weefselzijde (binnenkant) uit een afgewerkt, gesloten product halen. `extractIntaglio`
 - **js/isofield.js** (11 kB) v74: iso-oppervlak van een willekeurig veld (surface nets op een verspreid raster), zoals isosheet.js, maar met een functie in plaats van 'afstand tot de scan'. `isoField`, `isoFieldSync`, `taubin`
@@ -109,18 +109,18 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 
 - **js/scan/blad.js** (6 kB) v92: het scanblad van de lijnscan. `CODES`, `DISC`, `WALL`, `MARKERS`, `BY_ID`, `inkAt`, `sheetPDF`
 - **js/scan/camera.js** (8 kB) v92: camerameetkunde voor de lijnscan. `rodrigues`, `mul`, `apply`, `unapply`, `project`, `ray`, `solve`, `homography`, `planarPose`, `refinePose`, `calibrate`
-- **js/scan/laser.js** (12 kB) v92: de laserlijn in beeld vinden en omrekenen naar punten in 3D. `laserPeaks`, `keepChains`, `triangulate`
+- **js/scan/laser.js** (16 kB) v92: de laserlijn in beeld vinden en omrekenen naar punten in 3D. `laserPeaks`, `keepChains`, `triangulate`
 - **js/scan/merk.js** (10 kB) v92: merktekens van het scanblad vinden in een beeld. `findMarkers`
 - **js/scan/meting.js** (13 kB) v92: het verloop van een lijnscan, los van de pagina. `MAX_SPEED`, `Scan`, `finish`, `gaps`, `largest`
 - **js/scan/scherm.js** (21 kB) v92: scannen met de telefoon (bediening)
-- **js/scan/vlak.js** (12 kB) v92: van losse gemeten punten naar een scanoppervlak. `Cloud`, `orient`, `surface`
+- **js/scan/vlak.js** (15 kB) v92: van losse gemeten punten naar een scanoppervlak. `Cloud`, `orient`, `surface`, `peel`
 - **js/scan/werker.js** (1 kB) v92: de lijnscan rekent in een eigen thread, zodat het camerabeeld vloeiend blijft lopen
 
 ## Tests en hulpmiddelen
 
 - **tests/blade.mjs** (7 kB) Testhulp (v89): een dun flapje van een product in een open oppervlak zetten, zoals dat bij het halen van de weefselzijde meekomt (intaglio.js neemt dan beide kanten mee). `insertBlade`, `gridSheet`
 - **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `LijnSim`
-- **tests/run.mjs** (197 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
+- **tests/run.mjs** (199 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
 - **tests/setup.mjs** (1 kB) v92: de tests gebruiken three uit vendor/
 - **tests/verdeel.mjs** (4 kB) v92: tests verdelen over de rekenkernen. `isChild`, `claim`, `report`, `finish`, `runParallel`
 - **tests/browser/bediening.mjs** (10 kB) v92: de eenvoudige bediening doorlopen zoals iemand met een telefoon of pc dat doet
