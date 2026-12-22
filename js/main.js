@@ -35,6 +35,11 @@ import { TriBVH } from './bvh.js';
 import { orient, flipAll, vertexNormals } from './mesh.js';
 import { initSetupTools, geometrySoup } from './setup-tools.js';
 import { VERSION } from './version.js';
+import { readMesh, MESH_TYPES, MESH_ACCEPT } from './meshread.js'; // v92: STL, PLY, OBJ
+import { guessJaw, jawFromName } from './jawguess.js'; // v92: boven- of onderkaak herkennen
+import { putAutosave, autosaveInfo, getAutosave, clearAutosave } from './autosave.js'; // v92: laatste werkstuk vanzelf bewaren
+import { initSimple } from './ui/eenvoudig.js'; // v92: eenvoudige bediening (standaard)
+import { initPanels } from './ui/panelen.js'; // v92: instellingen per stap ingeklapt, menu op de telefoon
 import { initScanTools } from './steps/scan-tools.js';
 import { initContourTools } from './steps/contour-tools.js';
 import { smoothOutline, cleanRim } from './scan-edit.js';
@@ -77,6 +82,7 @@ const viewer = new Viewer($('viewport'));
 let tools = null; // opstelgereedschap (v65), wordt onderaan gestart
 let scanTools = null; // scanbewerking (v65.3)
 let contourTools = null, handleTools = null; // omtrek tekenen/slepen (v67)
+let simple = null; // v92: eenvoudige bediening (ui/eenvoudig.js)
 window.ddcad = { S, viewer, get buildBasis() { return buildBasis; }, get tools() { return tools; }, get handleTools() { return handleTools; }, setPartMode: (i, m) => setPartMode(i, m), get scanForPlates() { return scanForPlates; }, get surfaceFor() { return surfaceFor; }, get sharedMidline() { return sharedMidline; }, get oppRim() { return oppRim; } }; // voor ontwikkeling en tests
 
 // ---------- algemene hulpmiddelen ----------
@@ -170,12 +176,13 @@ function showStep(id) {
   if (id === 'controle') runChecks();
   updateContourUI(); refreshScanColors(); refreshOverlay(); syncPlateVisibility(); updateDone();
   syncHeaderNav();
+  { const bar = $('mobileSteps'), b = bar.querySelector('.active'); if (b) bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; } // v92: actieve stap in beeld op de telefoon
   autoStep(id);
 }
 // Bij het openen van Lepel/Beetplaat/Basis zonder werkstuk: zelf de rand volgens de anatomie zetten en het werkstuk maken.
 let autoStepBusy = false;
 function autoStep(id) {
-  if (autoStepBusy || S.autoRunning || !S.scan || !['lepel', 'beetplaat', 'basis'].includes(id) || !$('autoOnStep')?.checked) return;
+  if (autoStepBusy || S.autoRunning || simple?.active || !S.scan || !['lepel', 'beetplaat', 'basis'].includes(id) || !$('autoOnStep')?.checked) return;
   if (S.plates[id] || (id === 'basis' && S.plates.monoblock)) return;
   if (id === 'basis' && !S.teeth.length) return;
   const hasContour = !!S.contours.get(id)?.closed;
@@ -322,8 +329,9 @@ async function autoSimplify(soup) {
   return { soup: r.soup, original: soup, text: simplifyReport(r.report, 'Automatisch vereenvoudigd: '), report: r.report };
 }
 async function loadScanFile(file) {
-  await busy('STL inlezen…', async () => {
-    let soup = parseSTL(await file.arrayBuffer());
+  return busy('Scan inlezen…', async () => {
+    const read = readMesh(await file.arrayBuffer(), file.name); // v92: STL, PLY of OBJ; meters of centimeters worden mm
+    let soup = read.soup;
     const raw = soup.length / 9;
     // v72: gesloten onderdelen (steg) naast de kaak apart zetten, vóór vereenvoudigen en voorbereiden
     const sp = splitParts(soup); soup = sp.scan;
@@ -337,9 +345,23 @@ async function loadScanFile(file) {
     let closed = false;
     try { closed = soup.length / 9 < 1_500_000 && quality(weld(soup, 1e-5)).open === 0; } catch { /* alleen hint */ }
     $('intaglioInfo').textContent = closed ? 'Dit is een gesloten model. Is het een bestaande lepel/beetplaat? Haal dan hierboven de weefselzijde eruit.' : '';
-    status(`Scan geladen: ${file.name} · ${int(raw)} driehoeken${auto.original ? ` → ${int(soup.length / 9)} (vereenvoudigd, max. afwijking ${fmt(auto.report.maxDeviation, 3)} mm; ↶ Terug bij Scan & mesh = origineel)` : ''}.${closed ? ' Gesloten model: kies bij Scan & mesh "Weefselzijde uit product halen" om er een nieuwe plaat op te maken.' : ''}${parts.length ? ' ' + partsLoadedText(parts) : ''}`);
+    status(`Scan geladen: ${file.name} · ${int(raw)} driehoeken${auto.original ? ` → ${int(soup.length / 9)} (vereenvoudigd, max. afwijking ${fmt(auto.report.maxDeviation, 3)} mm; ↶ Terug bij Scan & mesh = origineel)` : ''}.${closed ? ' Gesloten model: kies bij Scan & mesh "Weefselzijde uit product halen" om er een nieuwe plaat op te maken.' : ''}${parts.length ? ' ' + partsLoadedText(parts) : ''}${read.factor !== 1 ? ` De maten stonden in ${read.factor === 1000 ? 'meters' : 'centimeters'} en zijn omgerekend naar millimeters.` : ''}`);
+    S.unitFactor = read.factor; recognizeJaw(file.name);
     if (S.step === 'opdracht') showStep('scan');
+    return true;
   });
+}
+// v92: boven- of onderkaak herkennen (vorm, en 'bk'/'ok' in de bestandsnaam). Zeker genoeg → meteen goed zetten; anders
+// blijft de keuze van de opdrachtbon staan en vraagt de eenvoudige bediening het.
+function recognizeJaw(name = '') {
+  const g = guessJaw(S.scan), n = jawFromName(name);
+  const shape = g && g.sure >= 0.5 ? g.jaw : null, clash = shape && n && shape !== n, found = clash ? null : shape ?? n;
+  S.jawGuess = { jaw: found, shape: g?.jaw ?? null, name: n, sure: g?.sure ?? 0, clash: !!clash };
+  if (found && found !== jaw()) {
+    $('jaw').value = found === 'upper' ? 'boven' : 'onder'; $('jaw').dispatchEvent(new Event('change', { bubbles: true }));
+    status(`${$('status').textContent} ${found === 'upper' ? 'Bovenkaak' : 'Onderkaak'} herkend: de kaak op de opdrachtbon is aangepast.`);
+  }
+  return S.jawGuess;
 }
 $('intaglioBtn').onclick = () => busy('Weefselzijde zoeken…', async () => {
   if (!S.scan) throw Error('Laad eerst een gesloten product (STL).');
@@ -372,8 +394,9 @@ $('demoBtn').onclick = () => busy('Demo-kaak maken…', async () => {
   status(`Anatomische demo-${j === 'upper' ? 'bovenkaak (met torus)' : 'onderkaak'} geladen, met vestibulum en frenula. Kies Analyse → 🧭 Analyseer kaak, of bij Lepel/Beetplaat → 🧭 Automatisch.`);
 });
 // Slepen-en-neerzetten van STL-bestanden.
-$('viewport').addEventListener('dragover', e => e.preventDefault());
-$('viewport').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f && /\.stl$/i.test(f.name)) loadScanFile(f); });
+$('viewport').addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dropping'); });
+$('viewport').addEventListener('dragleave', () => document.body.classList.remove('dropping'));
+$('viewport').addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dropping'); const f = e.dataTransfer.files?.[0]; if (!f) return; if (!MESH_TYPES.test(f.name)) return toast('Dit bestand kan ik niet openen. Kies een STL, PLY of OBJ.', true); if (simple?.active) simple.openScan(f); else loadScanFile(f); });
 
 function snapshotAux() { const a = JSON.parse(JSON.stringify({ landmarks: S.landmarks, marks: S.marks, axis: S.axis, contours: S.contours.toJSON(), designedFrom: S.designedFrom ?? null })); a.parts = S.parts; return a; }
 function restoreAux(a) { S.designedFrom = a.designedFrom ?? null; S.landmarks = a.landmarks; S.marks = a.marks; S.axis = a.axis; S.contours.reset(); for (const c of a.contours) { const s = S.contours.ensure(c.kind); s.points = c.points; s.closed = !!c.closed; s.axis = c.axis ?? null; s.edge = c.edge ?? null; }  if (a.parts) S.parts = a.parts; }
@@ -726,7 +749,7 @@ function refreshOverlay() {
   viewer.clearGroup('overlay');
   const g = viewer.groups.overlay;
   const lmPts = ['R', 'M', 'L'].filter(k => S.landmarks[k]);
-  for (const k of lmPts) g.add(makeDots([new THREE.Vector3(...S.landmarks[k])], LM_COLORS[k], 15));
+  if (!simple?.active) for (const k of lmPts) g.add(makeDots([new THREE.Vector3(...S.landmarks[k])], LM_COLORS[k], 15));
   if (S.step === 'analyse' && S.scan) {
     const ax = S.axis || occlusalAxisCached().axis, b = viewer.bounds, c = b.getCenter(new THREE.Vector3()), len = b.getSize(new THREE.Vector3()).length() * 0.35;
     const arrow = new THREE.ArrowHelper(new THREE.Vector3(...ax), c, len, 0x46c8d5, len * 0.15, len * 0.07);
@@ -1877,12 +1900,12 @@ $('basisBuild').onclick = () => busy('Prothese berekenen (booleaanse bewerkingen
 // ---------- controle ----------
 function runChecks() {
   const items = []; let pending = false;
-  const add = (cls, text) => items.push([cls, text]);
+  const add = (cls, text, kind = 'meting') => items.push([cls, text, kind]); // v92: kind 'bevestig' = door de technicus af te vinken
   add(S.scan ? 'ok' : 'warn', S.scan ? `Scan geladen (${int(S.scan.length / 9)} driehoeken)` : 'Geen scan geladen');
-  add($('caseName').value ? 'ok' : 'warn', $('caseName').value ? 'Projectcode ingevuld' : 'Projectcode ontbreekt');
+  add($('caseName').value ? 'ok' : 'warn', $('caseName').value ? 'Projectcode ingevuld' : 'Projectcode ontbreekt', 'bevestig');
   add(landmarksComplete() ? 'ok' : 'warn', landmarksComplete() ? 'Kamlijn-referentiepunten gezet' : 'Referentiepunten ontbreken');
-  add($('landmarksReviewed').checked ? 'ok' : 'warn', $('landmarksReviewed').checked ? 'Anatomische referenties beoordeeld' : 'Anatomische beoordeling niet bevestigd');
-  add($('undercutsReviewed').checked ? 'ok' : 'warn', $('undercutsReviewed').checked ? 'Ondersnijdingen beoordeeld' : 'Ondersnijdingen niet beoordeeld');
+  add($('landmarksReviewed').checked ? 'ok' : 'warn', $('landmarksReviewed').checked ? 'Anatomische referenties beoordeeld' : 'Anatomische beoordeling niet bevestigd', 'bevestig');
+  add($('undercutsReviewed').checked ? 'ok' : 'warn', $('undercutsReviewed').checked ? 'Ondersnijdingen beoordeeld' : 'Ondersnijdingen niet beoordeeld', 'bevestig');
   const work = $('work').value;
   if (work === 'lepel') add(S.plates.lepel ? 'ok' : 'warn', S.plates.lepel ? 'Lepel gegenereerd' : 'Lepel nog niet gegenereerd');
   if (work === 'beetplaat') add(S.plates.beetplaat ? 'ok' : 'warn', S.plates.beetplaat ? 'Beetplaat gegenereerd' : 'Beetplaat nog niet gegenereerd');
@@ -1919,7 +1942,7 @@ function runChecks() {
       }
     }
     add(S.antagonist ? 'ok' : 'info', S.antagonist ? 'Antagonist aanwezig: occlusie controleerbaar' : 'Geen antagonist: occlusie niet te controleren');
-    add($('splitReviewed').checked ? 'ok' : 'warn', $('splitReviewed').checked ? 'Scheidingslijn beoordeeld' : 'Scheidingslijn niet beoordeeld');
+    add($('splitReviewed').checked ? 'ok' : 'warn', $('splitReviewed').checked ? 'Scheidingslijn beoordeeld' : 'Scheidingslijn niet beoordeeld', 'bevestig');
   }
   for (const [k, p] of Object.entries(S.plates)) if (p.soup) {
     const m = weld(p.soup, 1e-6), q = quality(m), closed = q.open === 0 && q.nonManifold === 0 && q.flipped === 0;
@@ -1959,6 +1982,7 @@ function runChecks() {
   add('info', 'Geen klinische validatie: controleer alle bestanden in slicer/CAM en klinisch');
   $('checks').innerHTML = items.map(([c, t]) => `<li class="${c}">${t}</li>`).join('');
   S.checksOk = !pending && !items.some(([c]) => c === 'warn'); updateDone();
+  S.checkItems = items; S.checkPending = pending; simple?.onChecks();
 }
 $('runChecks').onclick = runChecks;
 
@@ -2084,6 +2108,7 @@ async function shareOutputs(outs) {
 function projectData(includeScan = true) {
   return {
     format: 'ddcad-project', version: VERSION, saved: new Date().toISOString(), settings: settings(), selectedTeeth: [...S.selectedTeeth],
+    prepared: !!S.scan && S.prepared === S.scan,
     landmarks: S.landmarks, axis: S.axis, marks: S.marks, contours: S.contours.toJSON(), teeth: S.teeth.length ? teethSnapshot() : null, oppTeeth: S.opp?.length > 0, step: S.step,
     ground: [...S.teeth, ...(S.opp || [])].filter(t => t.userData.ground).map(t => ({ fdi: t.userData.fdi, opp: !!t.userData.opp, pos: toBase64(new Uint8Array(t.geometry.getAttribute('position').array.buffer.slice(0))) })),
     scanName: S.scanName, scan: includeScan && S.scan ? toBase64(writeSTL(S.scan)) : null,
@@ -2092,8 +2117,8 @@ function projectData(includeScan = true) {
   };
 }
 $('saveProject').onclick = () => busy('Project opslaan…', async () => { download(JSON.stringify(projectData(true)), `${safe($('caseName').value)}.ddcad.json`, 'application/json'); status('Project opgeslagen, inclusief scan.'); });
-$('openProject').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Project openen…', async () => {
-  const d = JSON.parse(await f.text());
+$('openProject').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Project openen…', async () => { await openProjectData(JSON.parse(await f.text())); simple?.onProject(); }); });
+async function openProjectData(d) {
   if (d.format !== 'ddcad-project' && d.format !== 'denture-cad-project-v1') throw Error('Onbekend projectbestand.');
   applySettings(d.settings); S.selectedTeeth = new Set((d.selectedTeeth || d.settings?.elementen || []).map(Number)); updateTeethMap();
   if (d.scan) setScan(parseSTL(fromBase64(d.scan)), d.scanName, { parts: (d.parts || []).map(p => ({ ...p, stl: undefined, soup: parseSTL(fromBase64(p.stl)), id: ++PART_SEQ })) });
@@ -2110,8 +2135,18 @@ $('openProject').addEventListener('change', e => { const f = e.target.files?.[0]
     for (const g of d.ground || []) { const t = (g.opp ? S.opp : S.teeth).find(o => o.userData.fdi === g.fdi); if (t) { const a = new Float32Array(fromBase64(g.pos)); const pa = t.geometry.getAttribute('position'); if (a.length === pa.array.length) { pa.array.set(a); const { finishGeometry } = await import('./grind.js'); finishGeometry(t); t.userData.ground = true; } } }
   }
   showStep(STEPS.some(s => s[0] === d.step) ? d.step : 'opdracht');
+  if (d.prepared) S.prepared = S.scan; // v92: al voorbereid opgeslagen, dus niet nog eens bijsnijden
   status(d.scan ? 'Project geopend. Omtrekken zijn heropend: sluit ze opnieuw voordat je werkstukken genereert.' : 'Instellingen geladen. Open de STL-scan opnieuw.');
-}); });
+}
+// v92: het laatste werkstuk vanzelf bewaren (na ⚡ en na elke wijziging, even gewacht), zie autosave.js
+let autosaveT = 0;
+function autosaveSoon(ms = 4000) {
+  clearTimeout(autosaveT);
+  autosaveT = setTimeout(() => {
+    if (!S.scan || S.autoRunning || /^demo_/.test(S.scanName ?? '')) return;
+    try { putAutosave(JSON.stringify(projectData(true)), { work: $('work').value, jaw: $('jaw').value, code: $('caseName').value, scanName: S.scanName }); } catch (e) { console.info('vanzelf bewaren lukte niet', e); }
+  }, ms);
+}
 
 // ---------- navigatie en sneltoetsen ----------
 function stepBy(d) { const v = workSteps(), i = Math.max(0, v.indexOf(S.step)); showStep(v[Math.max(0, Math.min(v.length - 1, i + d))]); }
@@ -2130,7 +2165,7 @@ const UNDO_BOOK = { done: [], undone: [] };
 function noteAction(src, kind = null) {
   UNDO_BOOK.done.push({ src, kind }); if (UNDO_BOOK.done.length > 400) UNDO_BOOK.done.shift();
   UNDO_BOOK.undone = UNDO_BOOK.undone.filter(x => !(x.src === src && x.kind === kind));
-  syncUndoButtons();
+  syncUndoButtons(); autosaveSoon(12000);
 }
 // per bron: kan het (terug/opnieuw) en hoe
 const UNDO_OPS = {
@@ -2612,6 +2647,20 @@ updateTeethMap(); syncConceptUI(); updateAxisInfo(); updateLandmarkInfo(); updat
 $('biteDraft').disabled = $('biteFit').value !== 'block';
 syncRimFields();
 syncWorkSteps(); showStep('opdracht');
+// v92: instellingen inklapbaar en menu op de telefoon; daarna de eenvoudige bediening (staat standaard aan)
+initPanels({ $ });
+simple = initSimple({
+  S, $, viewer, num, fmt, toast, busy, jaw, showStep, setMode, viewDir, setPartMode, runChecks, autoAll, buildLepel, buildBeet, buildBasis, loadScanFile, autosaveInfo, autosaveSoon,
+  ACCEPT: MESH_ACCEPT, handle: handleTools, refresh: () => refreshOverlay(),
+  size: () => { if (!S.scan) return null; const b = soupBounds(S.scan); return b.size ?? b.max.map((v, i) => v - b.min[i]); },
+  idle: () => new Promise(r => { const t = setInterval(() => { if ($('busy').classList.contains('hide')) { clearInterval(t); r(); } }, 60); }),
+  openDemo: () => $('demoBtn').onclick(),
+  openProject: f => busy('Project openen…', async () => { await openProjectData(JSON.parse(await f.text())); return true; }),
+  resume: () => busy('Laatste werkstuk openen…', async () => { const j = await getAutosave(); if (!j) throw Error('Het laatste werkstuk is niet meer op dit toestel bewaard.'); await openProjectData(JSON.parse(j)); return true; }),
+  saveProject: () => $('saveProject').click(), preview: () => openPreview(),
+  share: () => shareOutputs(outputList().filter(o => o.available && !['scan', 'steg', 'antagonist', 'losse', 'tegenkaak'].includes(o.key))),
+  reset: () => { location.href = location.pathname; },
+});
 loadManifold().catch(() => toast('Booleaanse module kon niet laden; handvat, beetwal en monoblock zijn dan niet beschikbaar.', true));
 if (new URLSearchParams(location.search).has('demo')) $('demoBtn').click();
 // Overdracht vanuit het orderoverzicht: product openen, weefselzijde halen en opdrachtbon invullen.
@@ -2629,7 +2678,7 @@ if (new URLSearchParams(location.search).has('handoff')) takeHandoff().then(item
     const auto = await autoSimplify(soup);
     setScan(auto.soup, item.name);
     if (auto.original) S.history = [{ soup: auto.original, aux: snapshotAux() }];
-    showStep('scan');
+    showStep('scan'); if (!item.jaw) recognizeJaw(item.name); simple?.onScan();
   }).then(() => { if (item.extract && S.scan) $('intaglioBtn').click(); });
 }).catch(e => status('Overdracht mislukt: ' + e.message, true));
 
@@ -2637,14 +2686,16 @@ if (new URLSearchParams(location.search).has('handoff')) takeHandoff().then(item
 // Eén knop: referentiepunten → anatomie → omtrek → werkstuk (lepel / beetplaat / opstelling + basis) → controle.
 // Elke stap gebruikt dezelfde functies als de losse knoppen; bij een fout stopt de reeks en blijft alles bewerkbaar.
 async function autoAll() {
-  S.autoRunning = true;
-  try { return await autoAllInner(); } finally { S.autoRunning = false; }
+  S.autoRunning = true; let ok = false;
+  try { ok = await autoAllInner(); return ok; } finally { S.autoRunning = false; simple?.onAutoDone(ok); if (ok) autosaveSoon(); }
 }
 async function autoAllInner() {
   if (!S.scan) { status('Open eerst een STL-scan of kies Demo-kaak, en tik dan op ⚡ Alles automatisch.', true); toast('Open eerst een scan (of Demo-kaak).', true); return false; }
   const work = $('work').value, done = [], t0 = performance.now();
   const step = async (label, fn) => {
+    simple?.onStep(label, 'bezig');
     const ok = await busy(`⚡ ${label}…`, async () => { await fn(); return true; });
+    simple?.onStep(label, ok ? 'klaar' : 'fout');
     if (!ok) { $('autoLog').innerHTML = done.map(d => `<li class="ok">${d}</li>`).join('') + `<li class="warn">${label}: mislukt — zie de melding onderaan. Los het op en tik opnieuw.</li>`; return false; }
     done.push(label); return true;
   };

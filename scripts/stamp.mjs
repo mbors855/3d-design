@@ -18,7 +18,7 @@ for (const [file, entry] of [['index.html', 'js/main.js'], ['orders.html', 'js/o
   let s = fs.readFileSync(p, 'utf8');
   s = s.replace(/<script type="importmap">[\s\S]*?<\/script>/, importMap());
   s = s.replace(new RegExp(`<script type="module" src="${entry.replace('.', '\\.')}(\\?v=[^"]*)?"></script>`), `<script type="module" src="${entry}?v=${VERSION}"></script>`);
-  s = s.replace(/(<title>[^<]*?)\d+(\.\d+)*(<\/title>)/, `$1${VERSION}$3`).replace(/(Digital Denture CAD <span>)[^<]*(<\/span>)/, `$1${VERSION}$2`);
+  s = s.replace(/(<title>[^<]*?)\d+(\.\d+)*(<\/title>)/, `$1${VERSION}$3`).replace(/(Digital Denture CAD <span>|<span class="ver">)[^<]*(<\/span>)/, `$1${VERSION}$2`);
   fs.writeFileSync(p, s);
 }
 if (process.argv[1] === new URL(import.meta.url).pathname) console.log(`Gestempeld: versie ${VERSION}, ${mods.length + vendor.length} modules.`);

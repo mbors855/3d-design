@@ -241,14 +241,29 @@ export class Viewer extends EventTarget {
     this.render();
   }
 
+  // v92: scan en zichtbaar werkstuk samen passend in beeld
+  fitAll() {
+    const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
+    for (const g of [this.groups.plates, this.groups.teeth]) if (g?.visible) for (const c of g.children) if (c.visible) box.expandByObject(c);
+    this.fit(box.isEmpty() ? undefined : box);
+  }
   fit(box = this.bounds) {
     if (!box) { this.render(); return; }
     const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 50;
     const dir = this.camera.position.clone().sub(this.controls.target);
     if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0.7);
     dir.normalize();
-    const dist = size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) * 1.05;
-    this.controls.target.copy(center);
+    // v92: passend op breedte én hoogte van het beeld (op de telefoon was de kaak klein of viel hij opzij weg): de hoeken
+    // van de doos in het beeldvlak, elk met zijn eigen diepte
+    let dist = size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) * 1.05;
+    this.controls.target.copy(center); this.camera.position.copy(center).addScaledVector(dir, dist); this.camera.lookAt(center); this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * (this.camera.aspect || 1); let need = 0;
+    for (let k = 0; k < 8; k++) {
+      const q = [k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z].map((v, i) => v - center.getComponent(i));
+      const along = j => q[0] * e[j * 4] + q[1] * e[j * 4 + 1] + q[2] * e[j * 4 + 2];
+      need = Math.max(need, Math.abs(along(0)) / th + along(2), Math.abs(along(1)) / tv + along(2));
+    }
+    if (need > 1) dist = need * 1.04;
     this.camera.position.copy(center).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.05, dist / 200); this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();
