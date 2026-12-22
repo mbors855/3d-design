@@ -8,21 +8,23 @@ Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. D
 
 - **Glad pasvlak, uit één snede.** In het 3D-beeld van het pasvlak stonden ringen van fijne lijntjes, net barsten, overal waar een tand of het tandvlees door de basis heen stak. Het waren randjes van 0,005 mm: voor de pasvorm niets, voor het oog wel, en een ander programma toont ze ook. Het hele pasvlak komt nu uit één snede.
 - **Ingestelde ruimte blijft ook onder de tanden vrij.** Met *Afstand tot scan* op bijvoorbeeld 0,2 mm liepen tanden en tandvlees tot op de scan door: precies onder de tanden lag de prothese toch tegen de kaak. Geldt ook voor de beetwal en het handvat op een beetplaat.
+- **Beetplaat zonder wal drukt niet meer bij de lip- en wangbandjes.** De rand lag daar 0,11–0,13 mm in het slijmvlies. Bij een plaat mét wal en bij de prothese werd dat al weggesneden, zonder wal niet.
+- **Melding na een herstel klopt.** Moet het programma een paar snijdende driehoeken herstellen, dan meldt het hoe ver de lap van het ontwerp ligt. Dat was de wortel van het getal: *0,24 mm* was in werkelijkheid 0,06 mm.
 
 ### Gemeten
 
 | Pasvlak van de prothese | Eerst | Nu |
 |---|---|---|
-| Randjes op het pasvlak (11 protheses uit één stuk) | 400–2.733 | 0–51 |
+| Randjes op het pasvlak (11 protheses uit één stuk) | 400–2.733 | 0–54 |
 | Ruimte 0,2 mm ingesteld: te dicht op de scan (99 %) | 0,195 mm | 0,021 mm |
 | Ruimte 0,5 mm ingesteld: te dicht op de scan (99 %) | 0,495 mm | 0,018 mm |
 
-29 volledige werkstukken in Chrome: alle gesloten, geen zelfdoorsnijding, niets in de kaak. Het pasvlak ligt 99 % binnen 0,002 mm van de scan.
+29 volledige werkstukken in Chrome: alle gesloten, geen zelfdoorsnijding, in geen enkel geval nog iets in de kaak. Bij de protheses zonder ingestelde ruimte ligt het pasvlak voor 99 % binnen 0,002 mm van de scan (was 0,005 mm).
 
 ### Werken aan het programma
 
 - `tests/browser/e2e.mjs` telt de randjes op het pasvlak (`weefsel.ledges`) en vergelijkt de pasvorm met het ijkpunt. Nieuw geval *R_prothese_ruimte*.
-- `csg.unionSubtractClip` kent `spacer`: de laag tussen scan en pasvlak, alleen uit de andere delen gesneden. Het weefselblok ligt 0,002 mm ín de plaat (`CLIP_IN` in `main.js`) en snijdt ook de plaat zelf: de rand drukt anders bij de bandjes 0,1–0,2 mm in het slijmvlies.
+- `csg.unionSubtractClip` kent `spacer`: de laag tussen scan en pasvlak, alleen uit de andere delen gesneden. Het weefselblok ligt 0,002 mm ín de plaat (`CLIP_IN` in `main.js`) en snijdt ook de plaat zelf: de rand drukt anders bij de bandjes 0,1–0,2 mm in het slijmvlies. Tot 1 mm van de plaatrand ligt het er 0,005 mm onder (`shell.js`, `rimGap`): daar is het pasvlak gladgestreken en zouden de twee vlakken om en om door elkaar lopen.
 
 ## Nieuw in 93: hoektanden in de modelanalyse, het STL-bestand in 3D aan het einde, elementnummers aan de goede kant
 

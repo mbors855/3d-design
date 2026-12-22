@@ -20,7 +20,7 @@ export async function shellAsync(soup, opts = {}, report = {}, pause = () => new
   return r.value;
 }
 
-function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = null, smoothing = 2, allowNegativeGap = false, maxScale = 1.3, rimSeal = 0, checkThin = false, method = 'iso', round = 0.9, quick = false, trimSpikes = false, hInner = null } = {}, report = {}) {
+function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = null, smoothing = 2, allowNegativeGap = false, maxScale = 1.3, rimSeal = 0, checkThin = false, method = 'iso', round = 0.9, quick = false, trimSpikes = false, hInner = null, rimGap = null } = {}, report = {}) {
   let lastPause = performance.now();
   const due = () => { const t = performance.now(); if (t - lastPause < 100) return false; lastPause = t; return true; };
   if (!Number.isFinite(gap) || (gap < 0 && !allowNegativeGap) || !Number.isFinite(wall) || wall <= 0) throw Error('Vul een geldige ruimte en positieve dikte in.');
@@ -76,6 +76,14 @@ function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = nu
     const dr = rimDistances(work, [rim], rimSeal);
     for (let v = 0; v < vCount; v++) if (dr[v] < rimSeal) { const t = dr[v] / rimSeal; gapAt[v] = gap * t * t * (3 - 2 * t); }
     report.rimSeal = rimSeal;
+  }
+  // v93: langs een lijn een eigen ruimte (rimGap = { gap, width, lines }: tot 'width' mm van die gesloten lijnen 'rimGap.gap', daarna
+  // in 0,5 mm naar 'gap'); lines = [[[x, y, z], …], …]
+  if (rimGap) {
+    const seg = new Float32Array(rimGap.lines.reduce((s, l) => s + l.length, 0) * 9); let o = 0;
+    for (const l of rimGap.lines) l.forEach((a, i) => { const b = l[(i + 1) % l.length]; seg.set([...a, ...b, ...b], o); o += 9; });
+    const line = new TriBVH(seg), reach = rimGap.width + 0.5;
+    for (let v = 0; v < vCount; v++) { const d = line.closest(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2], reach); if (d === Infinity) continue; const t = Math.max(0, (d - rimGap.width) / 0.5); gapAt[v] = rimGap.gap * (1 - t) + gap * t; }
   }
   if (method === 'iso') return yield* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkThin, due, hInner }, report);
   // Oude methode (t/m v68, alleen nog ter vergelijking): elk punt langs zijn gladgemaakte normaal verschuiven.

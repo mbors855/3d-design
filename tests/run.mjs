@@ -800,6 +800,18 @@ await blok(async () => {
     const t0 = performance.now(); SH.shell(anatomicJaw({ jaw: 'upper' }).soup, { gap: 0.005, wall: 8, reverse: true, method: 'iso' }, {});
     assert.ok(performance.now() - t0 < 8000, `8 mm iso ${(performance.now() - t0).toFixed(0)} ms (liep rond de rand weg)`);
   });
+  await test('v93 weefselblok: snijvlak 0,002 mm in de plaat, langs de rand 0,005 mm eronder, gesloten en zonder zelfdoorsnijding', async () => {
+    const { TriBVH } = await import(J + 'bvh.js');
+    for (const jaw of ['lower', 'upper']) {
+      const surf = anatomicJaw({ jaw }).soup, base = M.weld(surf, 1e-5), loops = M.boundaryLoops(base).loops, rim = Array.from(loops.sort((p, r) => r.length - p.length)[0], v => [0, 1, 2].map(k => base.positions[v * 3 + k]));
+      const b = SH.shell(surf, { gap: -0.002, allowNegativeGap: true, rimGap: { gap: 0.005, width: 2.5, lines: [rim] }, wall: 2.5, reverse: true, method: 'iso', quick: true }, {}), m = M.weld(b, 1e-6), q = M.quality(m);
+      assert.ok(q.watertight && q.nonManifold === 0 && q.components === 1, `${jaw}: ${JSON.stringify(q)}`); assert.ok(X.selfIntersections(m).pairs <= 10, jaw);
+      const B = new TriBVH(surf), n = [0, 0], bad = [0, 0];
+      for (let i = 0; i < m.positions.length; i += 3) { const p = [0, 1, 2].map(k => m.positions[i + k]), d = B.closest(...p, 0.05); if (d === Infinity) continue; const a = B.face * 9, u = [0, 1, 2].map(k => surf[a + 3 + k] - surf[a + k]), w = [0, 1, 2].map(k => surf[a + 6 + k] - surf[a + k]), up = u[0] * w[1] - u[1] * w[0] > 0 ? 1 : -1, N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], h = up * Math.sign([0, 1, 2].reduce((s, k) => s + (p[k] - B.point[k]) * N[k], 0)) * d;
+        const r = Math.min(...rim.map(c => Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]))); if (r > 4) { n[0]++; if (Math.abs(h - 0.002) > 0.0005) bad[0]++; } else if (r < 2) { n[1]++; if (Math.abs(h + 0.005) > 0.0012) bad[1]++; } }
+      assert.ok(n[0] > 2000 && n[1] > 200 && bad[0] < 0.01 * n[0] && bad[1] < 0.03 * n[1], `${jaw}: binnen ${bad[0]}/${n[0]}, rand ${bad[1]}/${n[1]}`);
+    }
+  });
   await test('v70 clipToOutline: alleen binnen de omtrek (0,4 mm erbinnen), een inham blijft vrij', async () => {
     const box = []; const P = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => [x * 20, y * 20, z * 5])));
     for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) box.push(...P[a], ...P[b], ...P[c], ...P[a], ...P[c], ...P[d]);

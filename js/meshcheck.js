@@ -118,7 +118,7 @@ function patchDeviation(before, after) {
     if (old.has(key(after, i))) continue;
     for (const [u, v] of [[1 / 3, 1 / 3], [0.5, 0.25], [0.25, 0.5], [0.25, 0.25], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
       const p = [0, 1, 2].map(k => after[i + k] + u * (after[i + 3 + k] - after[i + k]) + v * (after[i + 6 + k] - after[i + k]));
-      max = Math.max(max, Math.sqrt(bvh.closest(p[0], p[1], p[2], 5)));
+      max = Math.max(max, Math.min(5, bvh.closest(p[0], p[1], p[2], 5))); // v93: closest geeft al mm; hier stond de wortel ervan (0,06 mm heette 0,24)
     }
   }
   return max;
