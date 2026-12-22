@@ -5,7 +5,11 @@
 import { occlusalAxis, autoLandmarks, vec } from './analysis.js';
 const { sub, dot, cross, norm } = vec;
 
-export function guessJaw(soup, axisInfo = occlusalAxis(soup)) {
+const MOST = 60000; // zoveel driehoeken is genoeg voor een hoogtekaart van 1 mm (een labscan heeft er 300.000)
+export function guessJaw(full, axis0 = null) {
+  let soup = full; const step = Math.ceil(full.length / 9 / MOST);
+  if (step > 1) { const n = Math.floor(full.length / 9 / step); soup = new Float32Array(n * 9); for (let i = 0; i < n; i++) soup.set(full.subarray(i * step * 9, i * step * 9 + 9), i * 9); }
+  const axisInfo = axis0 ?? occlusalAxis(soup);
   let lm; try { lm = autoLandmarks(soup, axisInfo); } catch { return null; }
   const N = norm(lm.axis ?? axisInfo.axis), mid = lm.R.map((v, i) => (v + lm.L[i]) / 2);
   let Y = sub(lm.M, mid); Y = norm(sub(Y, N.map(v => v * dot(Y, N)))); const X = cross(Y, N); // Y = naar voren

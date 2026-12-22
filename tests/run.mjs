@@ -846,7 +846,7 @@ await blok(async () => {
     assert.equal(tr('12,0 mm', 'en'), '12.0 mm'); assert.equal(tr('12,0 mm', 'de'), '12,0 mm');
   });
   await test('v71 taal: elke zichtbare tekst in index.html en orders.html heeft een vertaling', () => {
-    const SAME = new Set(['CAD', 'ZIP', 'CSV', 'JSON', 'Digital Denture CAD']); // merknamen: hoeven niet vertaald
+    const SAME = new Set(['CAD', 'ZIP', 'CSV', 'JSON', 'Digital Denture CAD', 'Digital', 'Denture CAD']); // merknamen: hoeven niet vertaald
     const bad = [];
     for (const f of ['index.html', 'orders.html']) {
       const html = readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/<(script|style|noscript|code|kbd)\b[\s\S]*?<\/\1>/g, '<x>');
@@ -2030,5 +2030,37 @@ await test('v91 randringen: een ring die plaatselijk achteruit loopt wordt daar 
   // niets te doen: niets veranderd
   const flat = Float64Array.from(qN), r2 = unfoldRings(makeRings, makeRings(), false, qP, qH, qI, qN, qT, ns);
   assert.equal(r2.points, 0); assert.ok(qN.every((v, i) => v === flat[i]));
+});
+// ---------- v92 ----------
+await blok(async () => {
+  const { guessJaw, jawFromName } = await import(J + 'jawguess.js');
+  const { readMesh } = await import(J + 'meshread.js');
+  const { writeSTL } = await import(J + 'stl.js');
+  const turn = (s, a, b) => { const o = new Float32Array(s.length), [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; for (let i = 0; i < s.length; i += 3) { const x = s[i] * ca - s[i + 1] * sa, y = s[i] * sa + s[i + 1] * ca, z = s[i + 2]; o[i] = x + 20; o[i + 1] = y * cb - z * sb; o[i + 2] = y * sb + z * cb - 9; } return o; };
+  await test('v92 kaak herkennen: boven en onder aan de vorm, ook gedraaid of op zijn kop; zonder verhemelte niet zeker', () => {
+    for (const opts of [{ torus: true }, { asym: 1 }]) { const up = anatomicJaw({ jaw: 'upper', ...opts }).soup; for (const [a, b] of [[0.8, 0.5], [2.2, Math.PI - 0.2]]) { const g = guessJaw(turn(up, a, b)); assert.equal(g.jaw, 'upper'); assert.ok(g.sure > 0.9, `boven ${g.sure}`); } }
+    // onderkaak: labmodel met een vlakke sokkel in de tongruimte → zeker; smalle hoefijzerscan → wel 'onder', maar dan vraagt het programma het
+    const low = anatomicJaw({ jaw: 'lower' }).soup; let z = Infinity; for (let i = 2; i < low.length; i += 3) z = Math.min(z, low[i]);
+    const base = new Float32Array(low.length + 18); base.set(low); base.set([-40, -35, z + 1, 40, -35, z + 1, 40, 35, z + 1, -40, -35, z + 1, 40, 35, z + 1, -40, 35, z + 1], low.length);
+    for (const [a, b] of [[0.8, 0.5]]) { const g = guessJaw(turn(base, a, b)), h = guessJaw(turn(low, a, b)); assert.equal(g.jaw, 'lower'); assert.ok(g.sure > 0.7, `sokkel ${g.sure}`); assert.equal(h.jaw, 'lower'); assert.ok(h.sure < 0.5, `hoefijzer ${h.sure}`); }
+  });
+  await test('v92 kaak uit de bestandsnaam', () => {
+    for (const n of ['jansen 1234 bk.stl', 'UpperJaw.stl', 'scan_bovenkaak_2.ply', 'Oberkiefer.obj', 'maxilla-final.stl']) assert.equal(jawFromName(n), 'upper', n);
+    for (const n of ['1234_ok_0.stl', 'LowerJawScan.stl', 'onderkaak.stl', 'mandibula.ply', 'Unterkiefer 1.stl']) assert.equal(jawFromName(n), 'lower', n);
+    for (const n of ['scan.stl', 'look.stl', 'boven en onder.stl', 'bokaal.stl']) assert.equal(jawFromName(n), null, n);
+  });
+  await test('v92 PLY en OBJ: zelfde driehoeken als de STL, veelhoeken gesplitst, meters en centimeters omgerekend', () => {
+    const V = [[0, 0, 0], [60, 0, 0], [60, 50, 0], [0, 50, 0], [30, 25, 20]], F = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2, 1]], enc = t => new TextEncoder().encode(t), tris = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2], [0, 2, 1]];
+    const want = Float32Array.from(tris.flatMap(t => t.flatMap(i => V[i]))), same = (s, what) => { assert.equal(s.length, want.length, what); for (let i = 0; i < s.length; i++) assert.ok(Math.abs(s[i] - want[i]) < 1e-4, `${what} ${i}: ${s[i]} ≠ ${want[i]}`); };
+    const head = (fmt, T, I) => `ply\nformat ${fmt} 1.0\ncomment test\nelement vertex 5\nproperty ${T} x\nproperty ${T} y\nproperty ${T} z\nproperty uchar red\nelement face 5\nproperty list uchar ${I} vertex_indices\nproperty uchar vlag\nend_header\n`;
+    const ascii = readMesh(enc(head('ascii', 'float', 'int') + V.map(v => v.map(x => x / 1000).join(' ') + ' 255').join('\n') + '\n' + F.map(f => `${f.length} ${f.join(' ')} 1`).join('\n') + '\n').buffer, 'a.ply'); assert.equal(ascii.factor, 1000); same(ascii.soup, 'PLY tekst (meters)');
+    for (const [fmt, le] of [['binary_little_endian', true], ['binary_big_endian', false]]) {
+      const h = enc(head(fmt, 'double', 'uint')), d = new DataView(new ArrayBuffer(5 * 25 + F.reduce((a, f) => a + 2 + 4 * f.length, 0))); let o = 0;
+      for (const v of V) { for (const x of v) { d.setFloat64(o, x, le); o += 8; } d.setUint8(o++, 9); } for (const f of F) { d.setUint8(o++, f.length); for (const i of f) { d.setUint32(o, i, le); o += 4; } d.setUint8(o++, 1); }
+      const b = new Uint8Array(h.length + o); b.set(h); b.set(new Uint8Array(d.buffer), h.length); const r = readMesh(b.buffer, 'b.ply'); assert.equal(r.factor, 1); same(r.soup, fmt);
+    }
+    const obj = readMesh(enc('# app\no kaak\n' + V.map(v => 'v ' + v.map(x => x / 10).join(' ') + ' 0.5 0.5 0.5').join('\n') + '\nvn 0 0 1\n' + F.map((f, k) => 'f ' + f.map(i => `${k % 2 ? i - 5 : i + 1}//1`).join(' ')).join('\n')).buffer, 'c.obj'); assert.equal(obj.factor, 10); same(obj.soup, 'OBJ (centimeters, ook negatieve nummers)');
+    same(readMesh(writeSTL(want), 'd.stl').soup, 'STL'); assert.throws(() => readMesh(enc('ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n').buffer, 'e.ply'), /alleen losse punten/);
+  });
 });
 await finish(); process.exit(0);
