@@ -61,12 +61,14 @@ async function viaWorker(op, args, report, fallback) {
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
 
-export function unionSubtractClip(soups, cutters, makers = [], report = {}) {
-  return viaWorker('unionSubtractClip', { soups, cutters, makers }, report, () => C.unionSubtractClip(soups, cutters, makers, report));
+// v93: spacer (zie csg.js) gaat als laatste maker mee
+const withSpacer = (makers, spacer) => spacer ? [...makers, spacer] : makers;
+export function unionSubtractClip(soups, cutters, makers = [], report = {}, { spacer = null } = {}) {
+  return viaWorker('unionSubtractClip', { soups, cutters, makers: withSpacer(makers, spacer), extra: { spacer: !!spacer } }, report, () => C.unionSubtractClip(soups, cutters, makers, report, { spacer }));
 }
 /** unionSubtractClip + kwaliteit + plaatselijk herstel (csg.healedResult), alles in de worker. */
-export function unionSubtractClipHealed(soups, cutters, makers = [], report = {}, { healMax = 60 } = {}) {
-  return viaWorker('unionSubtractClipHealed', { soups, cutters, makers, extra: { healMax } }, report, async () => C.healedResult(await C.unionSubtractClip(soups, cutters, makers, report), report, healMax));
+export function unionSubtractClipHealed(soups, cutters, makers = [], report = {}, { healMax = 60, spacer = null } = {}) {
+  return viaWorker('unionSubtractClipHealed', { soups, cutters, makers: withSpacer(makers, spacer), extra: { healMax, spacer: !!spacer } }, report, async () => C.healedResult(await C.unionSubtractClip(soups, cutters, makers, report, { spacer }), report, healMax));
 }
 export function unionSubtract(soups, cutters, report = {}) {
   return viaWorker('unionSubtract', { soups, cutters }, report, () => C.unionSubtract(soups, cutters, report));

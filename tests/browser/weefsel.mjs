@@ -24,3 +24,17 @@ export function intoTissue(scan, plate, parts = []) {
   }
   return { depth: +depth.toFixed(2), points, at: where };
 }
+// v93: randjes op het pasvlak: smalle wandjes die nergens voor dienen (facetten binnen 0,02 mm van de scan die meer dan 37° van de
+// scan af kijken), verder dan 1,5 mm van de plaatrand en 3,5 mm van een steg. Te klein om te voelen (0,005 mm), maar in het
+// 3D-beeld van de STL een ring van lijntjes rond elke tand, net een barst. Geeft het aantal.
+export function ledges(scan, plate, rim = [], parts = []) {
+  const B = new TriBVH(scan), near = parts.map(p => new TriBVH(p)), grid = new Map(), key = (x, y, z) => `${Math.floor(x / 2)},${Math.floor(y / 2)},${Math.floor(z / 2)}`; let count = 0;
+  for (const p of rim) { const k = key(...p), l = grid.get(k); if (l) l.push(p); else grid.set(k, [p]); }
+  const byRim = p => { for (let a = -2; a <= 2; a += 2) for (let b = -2; b <= 2; b += 2) for (let c = -2; c <= 2; c += 2) if (grid.get(key(p[0] + a, p[1] + b, p[2] + c))?.some(q => Math.hypot(...sub(p, q)) < 1.5)) return true; return false; };
+  const normal = (s, i) => cross([s[i + 3] - s[i], s[i + 4] - s[i + 1], s[i + 5] - s[i + 2]], [s[i + 6] - s[i], s[i + 7] - s[i + 1], s[i + 8] - s[i + 2]]);
+  for (let i = 0; i < plate.length; i += 9) {
+    const p = [0, 1, 2].map(k => (plate[i + k] + plate[i + 3 + k] + plate[i + 6 + k]) / 3); if (B.closest(...p, 0.02) === Infinity) continue; const n = normal(plate, i); if (Math.hypot(...n) < 2e-9) continue;
+    if (Math.abs(dot(unit(n), unit(normal(scan, B.face * 9)))) < 0.8 && !byRim(p) && !near.some(N => N.closest(...p, 4) < 3.5)) count++;
+  }
+  return count;
+}

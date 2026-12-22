@@ -2,6 +2,28 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 93.1: glad pasvlak uit één snede, en ingestelde ruimte blijft ook onder de tanden vrij
+
+### Voor de gebruiker
+
+- **Glad pasvlak, uit één snede.** In het 3D-beeld van het pasvlak stonden ringen van fijne lijntjes, net barsten, overal waar een tand of het tandvlees door de basis heen stak. Het waren randjes van 0,005 mm: voor de pasvorm niets, voor het oog wel, en een ander programma toont ze ook. Het hele pasvlak komt nu uit één snede.
+- **Ingestelde ruimte blijft ook onder de tanden vrij.** Met *Afstand tot scan* op bijvoorbeeld 0,2 mm liepen tanden en tandvlees tot op de scan door: precies onder de tanden lag de prothese toch tegen de kaak. Geldt ook voor de beetwal en het handvat op een beetplaat.
+
+### Gemeten
+
+| Pasvlak van de prothese | Eerst | Nu |
+|---|---|---|
+| Randjes op het pasvlak (11 protheses uit één stuk) | 400–2.733 | 0–51 |
+| Ruimte 0,2 mm ingesteld: te dicht op de scan (99 %) | 0,195 mm | 0,021 mm |
+| Ruimte 0,5 mm ingesteld: te dicht op de scan (99 %) | 0,495 mm | 0,018 mm |
+
+29 volledige werkstukken in Chrome: alle gesloten, geen zelfdoorsnijding, niets in de kaak. Het pasvlak ligt 99 % binnen 0,002 mm van de scan.
+
+### Werken aan het programma
+
+- `tests/browser/e2e.mjs` telt de randjes op het pasvlak (`weefsel.ledges`) en vergelijkt de pasvorm met het ijkpunt. Nieuw geval *R_prothese_ruimte*.
+- `csg.unionSubtractClip` kent `spacer`: de laag tussen scan en pasvlak, alleen uit de andere delen gesneden. Het weefselblok ligt 0,002 mm ín de plaat (`CLIP_IN` in `main.js`) en snijdt ook de plaat zelf: de rand drukt anders bij de bandjes 0,1–0,2 mm in het slijmvlies.
+
 ## Nieuw in 93: hoektanden in de modelanalyse, het STL-bestand in 3D aan het einde, elementnummers aan de goede kant
 
 ### Voor de gebruiker

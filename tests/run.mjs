@@ -1048,6 +1048,17 @@ await blok(async () => {
     assert.ok(Math.abs(q.volume - (15 * 10 * 3.5 - 2 * 10 * 1.5)) < 0.05, `volume ${q.volume}`);
   });
 
+  await test('v93 pasvlak uit één snede: geen randje rond een tand die door de plaat stak, en ingestelde ruimte blijft ook onder de tand vrij', async () => {
+    await loadManifold();
+    const plate = box(0, 20, 0, 20, 0, 3), tooth = box(8, 12, 8, 12, -4, 8), levels = s => [...new Set([...s].filter((v, i) => i % 3 === 2 && v < 0.5).map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
+    const under = z => [async () => box(-2, 22, -2, 22, -6, z)], one = await unionSubtractClip([plate, tooth], [], under(0.002)), q = quality(weld(one, 1e-6)); // zoals tissueMakers in main.js: 0,002 mm ín de plaat
+    assert.ok(q.watertight && q.nonManifold === 0 && q.components === 1, JSON.stringify(q)); assert.deepEqual(levels(one), [0.002], 'één vlak'); assert.deepEqual(levels(await unionSubtractClip([plate, tooth], [], under(-0.005))), [-0.005, 0], 'zo was het: een randje van 0,005 mm');
+    // ruimte 0,2 mm: de plaat begint op 0,2; de laag ertussen (tot 0,05 mm in de plaat) wordt alleen uit de tand gesneden
+    const high = box(0, 20, 0, 20, 0.2, 3.2), r = {}, free = await unionSubtractClip([high, tooth], [], under(0.002), r, { spacer: async () => box(-2, 22, -2, 22, 0, 0.25) }); const f = quality(weld(free, 1e-6));
+    assert.ok(r.spacer && f.watertight && f.components === 1, JSON.stringify([r, f])); assert.deepEqual(levels(free), [0.2], 'ruimte onder de tand vrij'); assert.ok(Math.abs(f.volume - (400 * 3 + 16 * (8 - 3.2))) < 0.05, `volume ${f.volume}`);
+    const r2 = {}, still = await unionSubtractClip([high, tooth], [], under(0.002), r2, { spacer: async () => { throw Error('laag mislukt'); } }); assert.ok(r2.spacerError && still.length, 'zonder die laag gaat het werk gewoon door');
+  });
+
   await test('v73 rand aanvullen met gewicht: alleen waar het moet, zachte overgang, kruist niet', () => {
     const out = []; for (let x = -10; x < 10; x += 0.5) for (let y = -10; y < 10; y += 0.5) out.push(x, y, 0, x + 0.5, y, 0, x + 0.5, y + 0.5, 0, x, y, 0, x + 0.5, y + 0.5, 0, x, y + 0.5, 0);
     const sheet = Float32Array.from(out), w = p => p[1] > 9.9 ? Math.max(0, Math.min(1, (6 - Math.abs(p[0])) / 3)) : 0;

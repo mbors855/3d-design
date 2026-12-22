@@ -144,10 +144,20 @@ export async function unionSubtract(soups, cutters, report = {}) {
 // Na de float32-export van de tussenstap was de plaat soms net niet manifold (een geknepen hoekpunt bij een steg); dan
 // weigerde het wegsnijden en bleef de gingivaband tot 9 mm in het weefsel hangen (prothese over een steg: pasvlak 63%).
 // makers: functies die een weefselblok maken (de eerste die lukt, wordt gebruikt); report.clip = index of -1.
-export async function unionSubtractClip(soups, cutters, makers = [], report = {}) {
+// v93: spacer (functie, bij een ingestelde ruimte tot de scan): de laag tussen scan en pasvlak, alleen uit de andere delen
+// (soups[1…]: tanden, tandvlees, wal) gesneden. Eerst liepen die tot op de scan door en vulden ze de ruimte onder elke tand
+// weer op (0,2 mm ruimte: 7 % van het pasvlak lag toch tegen de kaak). report.spacer = true als dat gelukt is.
+export async function unionSubtractClip(soups, cutters, makers = [], report = {}, { spacer = null } = {}) {
   const w = await loadManifold();
-  const parts = [], loose = [];
-  for (const s of soups) { if (!s?.length) continue; try { parts.push(await toManifold(s)); } catch { try { parts.push(await toManifold(heal(s))); report.healed = (report.healed || 0) + 1; } catch { loose.push(s); } } }
+  const parts = [], loose = []; let gapBlock = null;
+  if (spacer && soups.length > 1) try { gapBlock = await toManifold(await spacer()); report.spacer = true; } catch (e) { report.spacerError = e?.message ?? String(e); }
+  for (const [i, s] of soups.entries()) {
+    if (!s?.length) continue; let m;
+    try { m = await toManifold(s); } catch { try { m = await toManifold(heal(s)); report.healed = (report.healed || 0) + 1; } catch { loose.push(s); continue; } }
+    if (i && gapBlock) { const t = m.subtract(gapBlock); m.delete(); if (t.isEmpty()) { t.delete(); continue; } m = t; }
+    parts.push(m);
+  }
+  gapBlock?.delete();
   report.loose = loose.length; report.clip = -1;
   if (!parts.length) return concat(loose);
   const cs = []; report.skipped = 0;

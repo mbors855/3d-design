@@ -22,7 +22,7 @@ self.onmessage = async e => {
   const { id, op } = m, report = {};
   try {
     const C = await load;
-    const makers = Array.from({ length: m.nMakers || 0 }, (_, i) => () => askMaker(id, i));
+    const makers = Array.from({ length: m.nMakers || 0 }, (_, i) => () => askMaker(id, i)), spacer = m.spacer ? makers.pop() : null;
     let result;
     if (op === 'simplify') {
       const D = await import(`./decimate.js${v ? '?v=' + v : ''}`), r = D.simplifySoup(m.soups[0], m.opts || {});
@@ -39,8 +39,8 @@ self.onmessage = async e => {
     } else if (op === 'fins') { // v89: dunne vinnen uit een weefselzijde (fins.js; 300.000 facetten ± 1–2 s)
       const F = await import(`./fins.js${v ? '?v=' + v : ''}`), r = F.removeFins(m.soups[0], m.opts || {});
       report.fins = { ...r.report, designedFrom: r.designedFrom }; result = r.soup;
-    } else if (op === 'unionSubtractClip') result = await C.unionSubtractClip(m.soups, m.cutters, makers, report);
-    else if (op === 'unionSubtractClipHealed') result = await C.healedResult(await C.unionSubtractClip(m.soups, m.cutters, makers, report), report, m.healMax);
+    } else if (op === 'unionSubtractClip') result = await C.unionSubtractClip(m.soups, m.cutters, makers, report, { spacer });
+    else if (op === 'unionSubtractClipHealed') result = await C.healedResult(await C.unionSubtractClip(m.soups, m.cutters, makers, report, { spacer }), report, m.healMax);
     else if (op === 'unionSubtract') result = await C.unionSubtract(m.soups, m.cutters, report);
     else throw Error('onbekende bewerking ' + op);
     self.postMessage({ id, type: 'done', result, report }, [result.buffer]);

@@ -208,5 +208,13 @@
   "file": "out/cases/t_bk_lang.stl",
   "jaw": "boven",
   "work": "prothese"
+ },
+ {
+  "name": "R_prothese_ruimte",
+  "jaw": "boven",
+  "work": "prothese",
+  "settings": {
+   "basisGap": "0.2"
+  }
  }
 ]

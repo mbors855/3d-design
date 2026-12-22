@@ -1080,6 +1080,11 @@ for (const id of ['lepelPart', 'beetPart', 'basisPart']) $(id).addEventListener(
 // deep: het oude, diepe blok, voor de prothese (de gingivaband steekt daar nog tot 9 mm onder de scan).
 // v73: alleen de makers; samenvoegen + aftrekken + wegsnijden gebeurt in één keer (unionSubtractClip) en elk blok wordt
 // hooguit één keer gemaakt (de prothese bouwt bij een terugval van de gingiva opnieuw).
+// v93: het snijvlak ligt 0,002 mm ín de plaat (was 0,005 mm eronder): het hele pasvlak komt zo uit één snede. Eerst bleef rond
+// elke wortel of tandvleesband die door de plaat stak een randje van 0,005 mm staan (400–2.700 wandjes per prothese), in het
+// 3D-beeld van de STL een ring van fijne lijntjes, net een barst. Het blok snijdt ook de plaat zelf: de rand drukt bij de
+// lip- en wangbandjes anders 0,1–0,2 mm in het slijmvlies.
+const CLIP_IN = 0.002;
 function tissueMakers(kind, reverse, { deep = false } = {}) {
   const s = S.contours.get(kind); if (!s?.closed) return [];
   const src = scanForPlates(), memo = [];
@@ -1089,9 +1094,15 @@ function tissueMakers(kind, reverse, { deep = false } = {}) {
     if (memo[i]) return memo[i];
     if (i) await tick('Weefselblok opnieuw proberen…');
     const wide = s.edge ? trimByEdge(src, { inset: 0, splitAt: S.designedFrom ?? null }).soup : trimByOutline(src, s.points, s.axis, { margin }).soup;
-    return (memo[i] = await shellAsync(wide, { gap: 0.005, wall, reverse: !reverse, method, quick: method === 'iso' }, {}, () => tick()));
+    return (memo[i] = await shellAsync(wide, { gap: -CLIP_IN, allowNegativeGap: true, wall, reverse: !reverse, method, quick: method === 'iso' }, {}, () => tick()));
   });
   return makers;
+}
+// v93: ruimte tot de scan ingesteld? Dan de laag tussen scan en pasvlak (tot 0,05 mm in de plaat) uit tanden, tandvlees en wal
+// snijden, vóór ze met de plaat één geheel worden: zo blijft de ruimte ook onder de tanden vrij (csg.unionSubtractClip).
+function spacerMaker(kind, reverse, gap) {
+  const s = S.contours.get(kind); if (!(gap > 0) || !s?.closed) return null; let memo = null;
+  return async () => memo ??= await shellAsync(s.edge ? trimByEdge(scanForPlates(), { inset: 0, splitAt: S.designedFrom ?? null }).soup : trimByOutline(scanForPlates(), s.points, s.axis, { margin: 1.5 }).soup, { gap: 0, wall: gap + 0.05, reverse, method: 'iso', round: 0 }, {}, () => tick());
 }
 const clipWarn = () => toast('Let op: delen die door het pasvlak steken konden niet automatisch worden weggesneden. Controleer het pasvlak.', true);
 // v69: zelfdoorsnijding van de scan zelf (één keer per scan)
@@ -1268,7 +1279,7 @@ async function buildBeet() {
     // v73: samenvoegen, steg uitsparen en wat door het pasvlak steekt wegsnijden in één keer
     const rr = {}, makers = clip && !draft ? tissueMakers('beetplaat', reverse) : [];
     if (makers.length) await tick('Samenvoegen en wat door het pasvlak steekt wegsnijden…');
-    soup = await unionSubtractClip([soup, ...extras], pb ? [pb.relief] : [], makers, rr);
+    soup = await unionSubtractClip([soup, ...extras], pb ? [pb.relief] : [], makers, rr, { spacer: makers.length ? spacerMaker('beetplaat', reverse, gap) : null });
     if (makers.length && rr.clip < 0) { console.warn('weefselblok', rr.clipError); clipWarn(); }
   }
   const siFix = await cleanIntersections(soup); soup = siFix.soup;
@@ -1792,7 +1803,7 @@ async function buildBasis() {
     // gingivaprofiel (minder flens, zonder wortelreliëf) tot het wel sluit.
     // v70: ook losse delen tellen als 'niet goed' (eerst alleen niet-manifold randen). De gingivaband steekt hier nog diep
     // onder de scan (embed); daarom bij de prothese het diepe weefselblok van v69.
-    const makers = tissueMakers('basis', reverse, { deep: true }); // v73: één Manifold-sessie (zie unionSubtractClip)
+    const makers = tissueMakers('basis', reverse, { deep: true }), spacer = spacerMaker('basis', reverse, gap); // v73: één Manifold-sessie (zie unionSubtractClip)
     // v74: het anatomische tandvlees en de ingekorte wortelstompen steken niet diep in het weefsel: dan het dunne
     // weefselblok (iso-oppervlak). Het diepe blok (normaal-offset) snijdt zichzelf op een echte scan duizenden keren.
     const makersThin = gingivaAnat ? tissueMakers('basis', reverse) : makers;
@@ -1803,7 +1814,7 @@ async function buildBasis() {
       // v74: een paar niet-manifold randen (samenvallende punten na het samenvoegen) worden plaatselijk hersteld;
       // v76: samenvoegen, meten en herstellen in de worker (csg.healedResult)
       if (window.__keepParts) (window.__builds ??= []).push({ parts: [...parts], teeth: (anatNow ? teethIn : teeth).map(t => t.soup), cut, makers: anatNow ? makersThin : makers }); // tests: invoer van elke poging
-      let m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60 }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
+      let m = await unionSubtractClipHealed([...parts, ...(anatNow ? teethIn : teeth).map(t => t.soup)], cut, anatNow ? makersThin : makers, r, { healMax: 60, spacer }); if (makers.length && r.clip < 0) console.warn('weefselblok', r.clipError);
       // v80: losse stukjes die helemaal aan de weefselkant van de scan liggen (een wortelstompje dat dieper dan het
       // weefselblok in de kaak stak) horen er niet bij: weg. Een los element boven de basis blijft een fout.
       if (r.quality.components > 1) { const d = dropTissueIslands(m, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) { m = d.soup; r.quality = { ...r.quality, components: r.quality.components - d.dropped }; r.islands = d; } }
@@ -1851,7 +1862,7 @@ async function buildBasis() {
     // Weergave: basis in gingivakleur, tanden in tandkleur (export blijft één monoblock).
     // weergave: basis (zonder tanden) in gingivakleur, tanden apart in tandkleur — geen samenvallende vlakken
     await tick('Weergave voorbereiden…');
-    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers); if (lab?.stamp) display = await unionSubtract([display], [lab.stamp]); } catch { /* alleen weergave */ }
+    let display = mono; if (teeth.length) try { display = await unionSubtractClip(parts, cut, gingivaAnat && simpler === 0 ? makersThin : makers, {}, { spacer }); if (lab?.stamp) display = await unionSubtract([display], [lab.stamp]); } catch { /* alleen weergave */ }
     showPlate('basis', display, COLORS.plate.basis);
     showPlate('basisTeeth', teeth.length ? concatSoups(teeth.map(t => t.soup)) : null, COLORS.tooth);
     const { text } = plateSummary(mono), fitTxt = fitCheck('basis', surface, mono, gap, 0, rimBandOf(rep)) + partNote(pb ? wall : null) + (pb && teeth.length ? wallNote(mono, pb.relief, surface) : '') + siFix.note;
@@ -1879,7 +1890,7 @@ async function buildBasis() {
     });
     const rs = {}, makers = tissueMakers('basis', reverse, { deep: true });
     // v81: met kwaliteitsmeting in de worker (zoals de monoblock); alleen bij meer delen de eilandjes zoeken (weld in de pagina)
-    let basis = await unionSubtractClipHealed(parts, pb ? [...expanded, pb.relief] : expanded, makers, rs, { healMax: 60 });
+    let basis = await unionSubtractClipHealed(parts, pb ? [...expanded, pb.relief] : expanded, makers, rs, { healMax: 60, spacer: spacerMaker('basis', reverse, gap) });
     if (rs.quality?.components > 1) { const d = dropTissueIslands(basis, signedDistanceTo(surface), reverse ? -1 : 1); if (d.dropped) basis = d.soup; } // v80: losse stukjes in het weefsel weg
     if (makers.length && rs.clip < 0) { console.warn('weefselblok', rs.clipError); clipWarn(); }
     const siFix = await cleanIntersections(basis); basis = siFix.soup;
