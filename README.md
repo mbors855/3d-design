@@ -11,6 +11,7 @@ Scannen en ontwerpen in de browser: individuele lepels, beetplaten en protheses 
 | `index.html` | Ontwerpen. **Eenvoudig**: scan kiezen, werkstuk kiezen, klaar. **Alle instellingen**: elke stap apart (opdrachtbon → scan → analyse → lepel / beetplaat → opstelling → basis → bewerken → controle → productie) |
 | `scanner.html` | Scannen met de telefoon, een geprint scanblad en een lijnlaser. De scan gaat meteen door naar het ontwerpen |
 | `orders.html` | Orderoverzicht: 3Shape-export (ZIP of losse .3ox/.inf/.stl/.pts) inlezen, controleren, printsimulatie, naamgeving |
+| `scan-lab/` | Scanlab V0.114 (ChatGPT): losse proef met film zonder laser, voor droge testmodellen. Geeft geen maat en geen export; staat onder *Alle instellingen → Scan* |
 
 Nederlands, Engels en Duits; taalknop rechtsboven.
 
@@ -41,5 +42,7 @@ Chrome-tests gebruiken Playwright en openen de pagina's rechtstreeks van schijf.
 
 - **Ontwerpen** (v61, echte lab-export, 51 STL-bestanden): weefselzijde + nieuwe plaat 39/39 gesloten; beetplaten mediaan 0,04–0,13 mm afwijking van de 3Shape-buitenvorm.
 - **Scannen** (v92): alleen in nagebootste camerabeelden van een kaak met bekende vorm, nog niet met een echte telefoon en laser. Zie `CHANGELOG.md`. Bedoeld voor individuele lepels; meet eerst zelf een bekend model na.
+
+De kern van Scanlab heeft eigen tests: `node --test scan-lab/*.test.mjs`.
 
 Licenties van gebruikte onderdelen: zie `NOTICE`.

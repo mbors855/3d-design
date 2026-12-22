@@ -1,0 +1,2 @@
+import {zonePayload as legacy} from './zone-payload091.mjs';
+export function zonePayload(work,input,lift){if(input.trim()||work.faceCount<=12000)return legacy(work,input,lift);if(!Number.isFinite(lift)||lift<=0)throw Error('Ongeldige afstand');const count=work.faceCount;return {payload:{mesh:work.mesh,lift,distributed:true},mapIds:ids=>{if(!Array.isArray(ids)||ids.length<12||ids.length>512||new Set(ids).size!==ids.length||Array.from(ids).some(i=>!Number.isSafeInteger(i)||i<0||i>=count))throw Error('Ongeldig workerresultaat');return ids.slice()}}}
