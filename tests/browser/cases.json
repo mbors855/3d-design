@@ -216,5 +216,13 @@
   "settings": {
    "basisGap": "0.2"
   }
+ },
+ {
+  "name": "L_voorbeeld_los",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_plaat_los.stl",
+  "jaw": "boven",
+  "work": "prothese",
+  "snel": true
  }
 ]

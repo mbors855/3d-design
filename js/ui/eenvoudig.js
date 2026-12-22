@@ -53,7 +53,8 @@ export function initSimple(ctx) {
   const { S, $, viewer, fmt, toast } = ctx, host = $('simple'), body = document.body;
   let view = 'start', active = false, steps = [], resume = null, error = '', dirty = null, timer = 0, running = false, armed = 0, jawOk = false, back = null; // back = vanwaar het hoektandscherm geopend is, en hoe de punten toen stonden
   const work = () => { const w = $('work').value; return w === 'partieel' ? 'prothese' : w; };
-  const W = () => WORK[work()], lined = () => work() === 'beetplaat' && $('rimOn').checked && $('rimLines').checked; // v94: lijnen op de beetwal
+  const W = () => WORK[work()], lined = () => work() === 'beetplaat' && $('rimOn').checked && $('rimLines').checked, // v94: lijnen op de beetwal
+    unfit = () => S.copySource?.tried && S.copySource.kind === 'none' ? '<p class="say let">Het voorbeeld past niet op deze kaak en telt niet mee.</p>' : '';
   const set = (id, v) => { const e = $(id); if (e.type === 'checkbox') e.checked = !!v; else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
   const product = () => { const P = S.plates, w = work(); return w === 'prothese' ? P.monoblock || P.basis : P[w]; };
 
@@ -77,7 +78,7 @@ export function initSimple(ctx) {
       ${b ? `<p class="hint"><span translate="no">${esc(S.scanName)}</span> · ${fmt(b[0], 0)} × ${fmt(b[1], 0)} mm</p>` : ''}
       ${b && (Math.max(...b) < 30 || Math.max(...b) > 160) ? '<p class="say let">Deze maat past niet bij een kaak. Klopt de schaal van het bestand?</p>' : ''}
       <h3>Werkstuk</h3>${seg('work', Object.keys(WORK).map(k => [k, WORK[k].title]), w)}
-      ${w === 'prothese' ? `<label class="rowlink" data-file><span>${S.copySource ? 'Voorbeeld geladen' : 'Waswal of oude prothese als voorbeeld'}<small>${S.copySource ? `<span translate="no">${esc(S.copySource.name ?? '')}</span>` : 'Hoektanden, maat en beethoogte komen daaruit. In dezelfde stand gescand als deze kaak.'}</small></span><input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label>${S.copySource ? '<div class="links left"><button type="button" data-do="geenvoorbeeld">Zonder voorbeeld</button></div>' : ''}` : ''}
+      ${w === 'prothese' ? `<label class="rowlink" data-file><span>${S.copySource ? 'Voorbeeld geladen' : 'Waswal of oude prothese als voorbeeld'}<small>${S.copySource ? `<span translate="no">${esc(S.copySource.name ?? '')}</span>` : 'Hoektanden, maat en beethoogte komen daaruit'}</small></span><input type="file" data-copy accept="${ctx.ACCEPT}" multiple hidden></label>${unfit()}${S.copySource ? '<div class="links left"><button type="button" data-do="geenvoorbeeld">Zonder voorbeeld</button></div>' : ''}` : ''}
       ${jawOk && (w === 'prothese' || lined()) ? `<button type="button" class="rowlink" data-do="kaak"><span>Hoektanden en middellijn<small>${w === 'prothese' ? 'Bekijken of verslepen, vóór het opstellen' : 'Bekijken of verslepen: ze komen als lijnen op de wal'}</small></span></button>` : ''}
       ${part ? `<h3>${part.kind === 'steg' ? 'Steg gevonden' : 'Los onderdeel gevonden'}</h3>${seg('part', [['scan', 'Eroverheen'], ['apart', 'Zonder']], part.mode)}` : ''}
       <div class="rows">${w === 'lepel' ? row('lepelHandle', $('lepelHandle').checked, 'Handvat') : w === 'beetplaat' ? row('rimOn', $('rimOn').checked, 'Beetwal') + row('beetHandle', $('beetHandle').checked, 'Handvat') : ''}
@@ -109,7 +110,7 @@ export function initSimple(ctx) {
       const c = ctx.canines.text(), up = ctx.jaw() === 'upper', pick = S.mode === 'papil';
       return `<h2>Hoektanden en middellijn</h2>
       ${pick ? '<p class="say let">Tik nu in beeld op de papil: het bultje achter de kam, op de middellijn.</p>' : c ? `<p class="say ${c.sure ? 'ok' : 'let'}">${c.how}</p>` : '<p class="say let">De kaak is niet goed te herkennen. Kies Alle instellingen en zet de punten zelf.</p>'}
-      ${c ? `<ul class="facts">${c.facts.map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
+      ${unfit()}${c ? `<ul class="facts">${c.facts.map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
       <p class="lead">Klopt een punt niet? Pak het met je vinger en sleep het.</p>
       <div class="two"><button type="button" class="big" data-do="k-auto">Automatisch</button>${up ? `<button type="button" class="big" data-do="k-papil" aria-pressed="${pick}">Papil aanwijzen</button>` : ''}</div>
       <button type="button" class="big primary" data-do="k-klaar">Klaar</button>`;

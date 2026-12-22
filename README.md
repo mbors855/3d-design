@@ -33,7 +33,7 @@ Regels, werkwijze en valkuilen: [`AGENTS.md`](AGENTS.md). Waar wat staat: [`docs
 | `npm run snel` | korte unit tests | ± 20 s |
 | `npm test` | alle unit tests (Node 20+) | ± 1,5 min |
 | `npm run controle` | alles vóór oplevering: code, vertalingen, privacy, unit tests, korte ronde in Chrome, bediening, scannen | ± 5 min |
-| `npm run controle -- --alles` | hetzelfde met alle 28 gevallen in Chrome | ± 9 min |
+| `npm run controle -- --alles` | hetzelfde met alle 33 gevallen in Chrome | ± 10 min |
 | `npm run versie -- 93` | nieuw versienummer op alle plekken | seconden |
 
 Chrome-tests gebruiken Playwright en openen de pagina's rechtstreeks van schijf. `tests/browser/e2e.mjs` maakt per geval een volledig werkstuk en vergelijkt het met `tests/browser/ijkpunt.json`; schermafdrukken staan in `tests/browser/out/`.
@@ -42,6 +42,7 @@ Chrome-tests gebruiken Playwright en openen de pagina's rechtstreeks van schijf.
 
 - **Ontwerpen** (v61, echte lab-export, 51 STL-bestanden): weefselzijde + nieuwe plaat 39/39 gesloten; beetplaten mediaan 0,04–0,13 mm afwijking van de 3Shape-buitenvorm.
 - **Hoektanden en papil** (v93): alleen op nagemaakte kaken, nog niet op een echte scan van een tandeloze bovenkaak. De punten zijn in beeld te verslepen.
+- **Maat uit waswal of oude prothese** (v94): alleen op nagemaakte wallen en protheses met bekende maat (hoektand 0–0,7 mm ernaast). Een echte scan van een waswal of oude prothese is nog niet geprobeerd.
 - **Scannen** (v92): alleen in nagebootste camerabeelden van een kaak met bekende vorm, nog niet met een echte telefoon en laser. Zie `CHANGELOG.md`. Bedoeld voor individuele lepels; meet eerst zelf een bekend model na.
 
 De kern van Scanlab heeft eigen tests: `node --test scan-lab/*.test.mjs`.

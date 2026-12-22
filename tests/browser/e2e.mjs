@@ -23,7 +23,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null, quick = !!p
 const cases = JSON.parse(readFileSync(casesFile, 'utf8')).filter(c => (!only || only.test(c.name)) && (!quick || c.snel));
 if (!cases.length) { console.log('Geen testgeval gevonden.'); process.exit(1); }
 // testscans ontbreken (verse kopie)? Dan eerst maken.
-if (cases.some(c => /^out\/cases\//.test(c.file ?? '') && !existsSync(path.resolve(here, c.file)))) { console.log('Testscans maken…'); execFileSync(process.execPath, [path.join(here, 'make-cases.mjs')], { stdio: 'ignore' }); }
+if (cases.some(c => [c.file, c.copyFile, c.antFile].some(f => /^out\/cases\//.test(f ?? '') && !existsSync(path.resolve(here, f))))) { console.log('Testscans maken…'); execFileSync(process.execPath, [path.join(here, 'make-cases.mjs')], { stdio: 'ignore' }); }
 const JOBS = Math.max(1, Math.min(cases.length, +(process.env.TAKEN || (process.env.PROFILE ? 1 : os.cpus().length))));
 mkdirSync(outdir, { recursive: true });
 const args = (process.env.CHROME_ARGS || '--use-angle=swiftshader').split(' ').filter(Boolean);

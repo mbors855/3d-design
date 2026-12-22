@@ -125,4 +125,9 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const ids = [1, 2, 3, 4, 5, 6, 7].flatMap(t => [10 + t, 20 + t]), objs = placeTeeth(ids, F, { arch, scale: 0.92, occlusalHeight: s => 12.5 - s * 0.07 }).map(t => { const o = new THREE.Object3D(); o.position.copy(t.position); o.quaternion.copy(t.quaternion); o.userData = { fdi: t.fdi, soup: t.soup }; o.updateMatrix(); return o; }); contactPack(new ArchRow(F, arch), objs, { overlap: 0.05 }); // buren raken elkaar, zoals in een echte prothese
   const teeth = objs.map(q => { q.updateMatrix(); const t = q.userData, m = q.matrix, v = new THREE.Vector3(), o = new Float32Array(t.soup.length); for (let i = 0; i < o.length; i += 3) v.set(t.soup[i], t.soup[i + 1], t.soup[i + 2]).applyMatrix4(m).toArray(o, i); return o; });
   save('t_oud_92', cat(...teeth, biteRim(F, { width: 9, height: 4.5, embed: 1, arch })));
+  // beetplaat met een waswal met lijnen, apart gescand: een halve slag gedraaid, ondersteboven en 60 mm verderop. Het programma moet hem
+  // zelf weer op de kaak passen (passen.js)
+  const { trimByOutline } = await import(J + 'trim.js'), { shell } = await import(J + 'shell.js'), under = trimByOutline(upper.soup, A.proposeOutline(cast, an, 'beetplaat').points, F.N).soup, wax = lined(upper.truth.archY, { x1: 26, top: plane(12), front: 4, lines: [0, -22.5, 22.5] });
+  const loose = cat(shell(under, { gap: 0, wall: 2 }), wax.map((v, i) => i % 3 === 2 ? Math.max(v, 1) : v)), turn = new THREE.Matrix4().makeTranslation(60, -25, 40).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(0.7, 0.5, 0.2).normalize(), 2.6)), v = new THREE.Vector3(); for (let i = 0; i < loose.length; i += 3) v.set(loose[i], loose[i + 1], loose[i + 2]).applyMatrix4(turn).toArray(loose, i);
+  save('t_plaat_los', loose);
 }

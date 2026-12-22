@@ -52,12 +52,19 @@ Beethoogte ⟫ Bite height ⟫ Bisshöhe
 Lengte van de tanden ⟫ Tooth length ⟫ Länge der Zähne
 Waswal of oude prothese als voorbeeld ⟫ Wax rim or old denture as an example ⟫ Wachswall oder alte Prothese als Vorlage
 Voorbeeld geladen ⟫ Example loaded ⟫ Vorlage geladen
-Hoektanden, maat en beethoogte komen daaruit. In dezelfde stand gescand als deze kaak. ⟫ Canines, size and bite height come from it. Scanned in the same position as this jaw. ⟫ Eckzähne, Größe und Bisshöhe kommen daraus. In derselben Lage gescannt wie dieser Kiefer.
+Hoektanden, maat en beethoogte komen daaruit ⟫ Canines, size and bite height come from it ⟫ Eckzähne, Größe und Bisshöhe kommen daraus
 Zonder voorbeeld ⟫ Without an example ⟫ Ohne Vorlage
 Bekijken of verslepen: ze komen als lijnen op de wal ⟫ View or drag: they become lines on the rim ⟫ Ansehen oder verschieben: Sie kommen als Linien auf den Wall
 Scan van de tegenkaak toevoegen ⟫ Add a scan of the opposing jaw ⟫ Scan des Gegenkiefers hinzufügen
 Voortand {0} × {1} mm ⟫ Front tooth {0} × {1} mm ⟫ Frontzahn {0} × {1} mm
 occlusievlak van de oude prothese: voor {0} / achter {1} mm boven de kam ⟫ occlusal plane of the old denture: front {0} / back {1} mm above the ridge ⟫ Okklusionsebene der alten Prothese: vorne {0} / hinten {1} mm über dem Kamm
 boog van de oude prothese ⟫ arch of the old denture ⟫ Bogen der alten Prothese
-Het voorbeeld is niet gebruikt: {0}. Staat het in dezelfde stand als de scan? ⟫ The example was not used: {0}. Is it in the same position as the scan? ⟫ Die Vorlage wurde nicht verwendet: {0}. Liegt sie in derselben Lage wie der Scan?
+Het voorbeeld is niet gebruikt: het past niet op deze kaak. Scan de binnenkant mee, of laad het in dezelfde stand als de kaak. ⟫ The example was not used: it does not fit this jaw. Include the inside in the scan, or load it in the same position as the jaw. ⟫ Die Vorlage wurde nicht verwendet: Sie passt nicht auf diesen Kiefer. Scanne die Innenseite mit oder lade sie in derselben Lage wie den Kiefer.
+Het voorbeeld past niet op deze kaak en telt niet mee. ⟫ The example does not fit this jaw and is not used. ⟫ Die Vorlage passt nicht auf diesen Kiefer und zählt nicht mit.
 Wal met middellijn en hoektandlijnen ⟫ Rim with midline and canine lines ⟫ Wall mit Mittellinie und Eckzahnlinien
+Voorbeeld op de kaak passen ⟫ Fit the example on the jaw ⟫ Vorlage auf den Kiefer setzen
+Voorbeeld op de kaak passen… ⟫ Fitting the example on the jaw… ⟫ Vorlage wird auf den Kiefer gesetzt…
+Het voorbeeld lag in een andere stand en is op de kaak gepast (gemiddeld {0} mm ernaast). Kijk na of het goed zit. ⟫ The example was in a different position and was fitted on the jaw (on average {0} mm off). Check that it sits correctly. ⟫ Die Vorlage lag in einer anderen Lage und wurde auf den Kiefer gesetzt (im Mittel {0} mm daneben). Prüfe, ob sie richtig sitzt.
+Geen voorbeeld. Laad de oude prothese of de gescande waswal (STL, PLY of OBJ). Ligt die in een andere stand dan de scan, dan past het programma hem op de kaak, als de binnenkant is meegescand. Of open het product zelf en haal in stap Scan & mesh de weefselzijde eruit; het blijft dan hier als voorbeeld. ⟫ No example. Load the old denture or the scanned wax rim (STL, PLY or OBJ). If it is in a different position from the scan, the program fits it on the jaw, provided the inside was scanned too. Or open the product itself and take out the tissue side in the Scan & mesh step; it then stays here as the example. ⟫ Keine Vorlage. Lade die alte Prothese oder den gescannten Wachswall (STL, PLY oder OBJ). Liegt sie in einer anderen Lage als der Scan, setzt das Programm sie auf den Kiefer, wenn die Innenseite mitgescannt wurde. Oder öffne das Produkt selbst und hole im Schritt Scan & Mesh die Gewebeseite heraus; es bleibt dann hier als Vorlage.
+Voorbeeld geladen uit {0} bestanden. ⟫ Example loaded from {0} files. ⟫ Vorlage aus {0} Dateien geladen.
+Voorbeeld geladen. ⟫ Example loaded. ⟫ Vorlage geladen.

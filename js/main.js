@@ -480,7 +480,7 @@ function setCopySource(soup, name = null) {
 function showCopyInfo() {
   const el = $('copyInfo'), src = S.copySource; if (!el) return;
   viewer.tintCopySource?.(src?.rim?.kind === 'rim' ? 0xe8a09a : 0xd9cbb8);
-  if (!src) { el.textContent = 'Geen voorbeeld. Kopieprothese of beetwal: open de oude prothese of de gescande beetwal en haal in stap Scan & mesh de weefselzijde eruit; die blijft dan hier als voorbeeld. Of laad hier een STL in dezelfde stand als de scan (bijv. het model met de beetwal erop).'; return; }
+  if (!src) { el.textContent = 'Geen voorbeeld. Laad de oude prothese of de gescande waswal (STL, PLY of OBJ). Ligt die in een andere stand dan de scan, dan past het programma hem op de kaak, als de binnenkant is meegescand. Of open het product zelf en haal in stap Scan & mesh de weefselzijde eruit; het blijft dan hier als voorbeeld.'; return; }
   const nm = src.name ?? 'voorbeeld', r = src.rim;
   // v83: de wal van de tegenkaak, als die in het voorbeeld zit
   const o = src.oppSoup && r ? oppRim() : null, jawWord = o?.frame?.jaw === 'upper' ? 'bovenkaak' : 'onderkaak';
@@ -523,6 +523,17 @@ function sourceKind() {
   showCopyInfo();
   return rim.kind;
 }
+// v94: ligt het voorbeeld in een andere stand dan de scan (apart gescand), dan op de kaak passen: de binnenkant van de oude prothese
+// of de beetplaat op het deel van de kaak dat eronder ligt. Eén keer per voorbeeld; past het nergens, dan blijft het liggen.
+async function placeExample() {
+  const src = S.copySource; if (!src || src.tried || !S.scan || $('work').value === 'partieel') return false; ensureFrame(); ensureAnatomy(); const jawSoup = bearingSurface(); if (!jawSoup) return false;
+  src.tried = true; const { fitOnJawSteps } = await import('./passen.js'); const r = await runSteps(due => fitOnJawSteps(src.soup, jawSoup, { due }), 'Voorbeeld op de kaak passen…');
+  if (!r || r.same || S.copySource !== src) return false;
+  setCopySource(applyMatrixToSoup(src.soup, r.M.elements), src.name); S.copySource.tried = true;
+  if (sourceKind() === 'none') { setCopySource(src.soup, src.name); S.copySource.tried = true; return false; } // ook zo geen tanden en geen wal
+  S.copySource.placed = { median: r.median, moved: r.moved }; showCopyInfo(); toast(placedText()); return true;
+}
+const placedText = () => `Het voorbeeld lag in een andere stand en is op de kaak gepast (gemiddeld ${fmt(S.copySource.placed.median, 2)} mm ernaast). Kijk na of het goed zit.`;
 // v94: waar staan de hoektanden op het voorbeeld? Op een waswal: de lijnen die de tandarts erin kerfde (middellijn, hoektanden,
 // lachlijn); bij een oude prothese: de hoektanden zelf. Dat is de referentie voor de maat en de plek van de nieuwe tanden.
 // Geeft { source, R, L, mid ([x, y] in het boogframe, of null), arch (boog van het voorbeeld), smile, teeth } of null.
@@ -577,11 +588,11 @@ function oppRimSetup() {
   return { rim: o, plan, frame: o.frame };
 }
 // v83: ook meerdere STL's tegelijk (bijv. de bovenwal en de onderwal, in dezelfde stand als de scans): samen één voorbeeld
-$('fileCopySource').addEventListener('change', e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) busy('Voorbeeld inlezen…', async () => { const soups = []; for (const f of fs) soups.push(parseSTL(await f.arrayBuffer())); setCopySource(soups.length > 1 ? concatSoups(soups) : soups[0], fs.map(f => f.name).join(' + ')); if (S.frame && S.scan) { exampleRef(); updateCanineInfo(); refreshOverlay(); } toast(fs.length > 1 ? `Voorbeeld geladen uit ${fs.length} bestanden. Staan ze in dezelfde stand als de scan?` : 'Voorbeeld geladen (oude prothese of beetwal). Staat het in dezelfde stand als de scan?'); }); });
+$('fileCopySource').addEventListener('change', e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) busy('Voorbeeld inlezen…', async () => { const soups = []; for (const f of fs) soups.push(readMesh(await f.arrayBuffer(), f.name).soup); let all = soups.length > 1 ? concatSoups(soups) : soups[0]; /* v94: ook PLY en OBJ, en een zware scan eerst lichter */ if (all.length / 9 > SCAN_LIMIT) all = (await simplifySoupAsync(all, simplifyOptions(true))).soup; setCopySource(all, fs.map(f => f.name).join(' + ')); const put = S.frame && S.scan ? await placeExample() : false; if (S.frame && S.scan) { const q = exampleRef(); /* de lijnen van de tandarts zijn nieuwer dan punten die je eerder zelf versleepte */ for (const k of q?.R || q?.L ? ['R', 'L', ...(q.mid ? ['M', 'P'] : [])] : []) delete S.canines.hand[k]; updateCanineInfo(); refreshOverlay(); } if (!put) toast(fs.length > 1 ? `Voorbeeld geladen uit ${fs.length} bestanden.` : 'Voorbeeld geladen.'); }); });
 $('copyRemove').onclick = () => setCopySource(null);
 $('copySetup').onclick = () => busy('Opstelling overnemen…', async () => {
   if (!S.copySource) throw Error('Geen voorbeeld: laad een oude prothese of beetwal.');
-  const kind = sourceKind();
+  await placeExample(); const kind = sourceKind();
   if (kind === 'rim') return buildTeeth();
   if (kind === 'none') throw Error(`Het voorbeeld heeft geen tanden en geen beetwal (${S.copySource.rim.reason}).`);
   await buildTeeth({ forCopy: true }); await copySetupFromSource(); // v94: maat en boog komen uit de oude prothese, dus altijd opnieuw
@@ -661,7 +672,7 @@ async function copySetupFromSource({ exclude = [] } = {}) {
 
 // Antagonist
 function setAntagonist(soup, name) { S.antagonist = soup; S.antagonistName = name; viewer.setAntagonist(soup, $('layerAntagonist').checked); $('antInfo').textContent = soup ? `${name} · ${int(soup.length / 9)} driehoeken` : 'Geen antagonist geladen.'; if (soup) $('ant').value = 'aanwezig'; }
-$('fileAntagonist').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Antagonist inlezen…', async () => { setAntagonist(parseSTL(await f.arrayBuffer()), f.name); status('Antagonist geladen.'); }); });
+$('fileAntagonist').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) busy('Antagonist inlezen…', async () => { setAntagonist(readMesh(await f.arrayBuffer(), f.name).soup, f.name); status('Antagonist geladen.'); }); });
 $('antDemo').onclick = () => { if (S.scanName !== 'demo_bovenkaak.stl') toast('De demo-antagonist past alleen bij de demo-kaak.'); setAntagonist(demoAntagonist(), 'demo_antagonist.stl'); };
 $('antRemove').onclick = () => setAntagonist(null, null);
 
@@ -1522,6 +1533,8 @@ async function fitHeights({ keep = null, smile = null, shorten = true, ideal = f
   S.toothLen = null; if (!S.teeth.length || !S.frame) return null;
   const upper = S.frame.jaw === 'upper', q = upper ? 1 : 4, auto = $('heightAuto').checked && !ideal, manual = (num('toothLength') || 100) / 100, sc = toothScale(), nat = t => { const o = S.teeth.find(x => x.userData.fdi % 10 === t); return o ? o.userData.dims.height / scaleOf(sc, o.userData.fdi) : toothDimensions(q * 10 + t, 1).height; };
   let k = keep, pick = null;
+  // gedeeltelijke prothese: de buurtanden in de mond bepalen de lengte, niet de ruimte boven de kam (en 'ruimte' zou de buurtand meten)
+  if (!k && $('work').value === 'partieel') { if (Math.abs(manual - 1) < 1e-3) return null; k = new Map([1, 2, 3, 4, 5, 6, 7, 8].map(t => [t, manual])); }
   if (!k) {
     const surf = bearingSurface(); if (!surf) return null; await tick('Lengte van de tanden bepalen…'); tools.centric();
     const list = S.teeth.map(t => { freshSoup(t); t.updateMatrixWorld(); return { fdi: t.userData.fdi, soup: t.userData.soup, m: t.matrixWorld.elements }; });
@@ -1551,6 +1564,7 @@ async function buildTeeth({ exclude = [], keepScale = null, keepFront = null, ke
   if (!frame && S.scan) { frame = ensureFrame(); if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy(); }
   if (!frame) frame = S.frame = defaultFrame(jaw());
   // v82: is het voorbeeld een beetwal, dan komen boog en occlusievlak uit de wal (v94: ook uit een oude prothese met leesbare tanden)
+  if (S.copySource && await placeExample()) { runAnatomy(); frame = S.frame; }
   const kind = S.copySource ? sourceKind() : null, ref = S.copySource ? exampleRef() : null;
   if (ref?.mid) { const x = midlineOffset(null); if (x) { runAnatomy(); frame = S.frame; } } // middellijn van het voorbeeld
   const rs = ruleSetup(), useRule = rs?.rim || rs?.old ? true : $('planeMode').value === 'rule' && rs?.rule;
@@ -2071,8 +2085,9 @@ function runChecks() {
   if (work === 'beetplaat') add(S.plates.beetplaat ? 'ok' : 'warn', S.plates.beetplaat ? 'Beetplaat gegenereerd' : 'Beetplaat nog niet gegenereerd');
   if (work === 'prothese' || work === 'partieel') {
     add(S.teeth.length ? 'ok' : 'warn', S.teeth.length ? `${S.teeth.length} elementen opgesteld` : 'Geen tandopstelling');
+    if (S.copySource?.placed) add('info', placedText()); // v94
     // v94: een voorbeeld dat niet op deze kaak staat werd stil overgeslagen
-    if (S.copySource?.kind === 'none') add('warn', `Het voorbeeld is niet gebruikt: ${S.copySource.rim?.reason ?? 'niet te lezen'}. Staat het in dezelfde stand als de scan?`);
+    if (S.copySource?.kind === 'none') add('warn', 'Het voorbeeld is niet gebruikt: het past niet op deze kaak. Scan de binnenkant mee, of laad het in dezelfde stand als de kaak.');
     // v81: kopieprothese: hoe goed de nieuwe elementen op de oude kronen staan
     const rm = S.copySource?.kind === 'rim' ? rimMeasure() : null;
     // v83: onderkaak met beide wallen: de snijranden staan na de occlusie met de bovenkaak bewust boven de onderwal
@@ -2538,7 +2553,7 @@ $('caninePapil').onclick = () => { if (!S.scan) return status('Laad eerst een sc
 // de kaak klaarmaken om de punten te bekijken (nog vóór het werkstuk gemaakt is: eerst de scan schoonmaken, zoals ⚡ dat doet)
 const canineReady = () => busy('Kaak herkennen…', async () => {
   if (S.prepared !== S.scan) { const from = { soup: S.scan, name: S.scanName, aux: snapshotAux() }; await prepareScan({ forKind: $('work').value }); S.prepared = S.scan; S.preparedFrom = from; }
-  ensureFrame(); if (!canineNow()) runAnatomy(); return true;
+  ensureFrame(); if (!canineNow()) runAnatomy(); if (await placeExample()) runAnatomy(); return true;
 });
 // daarna toch een ander werkstuk of de andere kaak: terug naar de scan zoals geopend (bijsnijden en aanvullen hangt daarvan af)
 function unprepare() { const f = S.preparedFrom; if (!f || S.prepared !== S.scan) return; S.preparedFrom = null; S.prepared = null; S.anatomy = null; S.frame = null; S.history.pop(); restoreAux(f.aux); S.canines = { hand: {} }; setScan(f.soup, f.name, { reset: false }); }
@@ -2951,6 +2966,7 @@ async function autoAllInner() {
   } else {
     showStep('opstelling');
     // v82: voorbeeld = beetwal → op de wal opstellen; oude prothese → opstelling overnemen; anders (lepel, beetplaat) niets
+    if (S.copySource && !S.copySource.tried && !await step('Voorbeeld op de kaak passen', async () => { if (await placeExample()) runAnatomy(); })) return false; // v94
     const kind = S.copySource ? sourceKind() : null;
     if (!await step(kind === 'rim' ? 'Tanden opstellen op de beetwal' : 'Tanden opstellen op de kamlijn', async () => buildTeeth({ forCopy: kind === 'teeth' }))) return false;
     if (S.copySource && kind !== 'rim' && kind !== 'none' && !await step('Opstelling overnemen van de oude prothese', copySetupFromSource)) return false;

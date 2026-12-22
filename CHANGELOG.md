@@ -2,6 +2,47 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 94: maat van de tanden uit de hoektanden, de kaak en de beethoogte; waswal en oude prothese als voorbeeld
+
+### Voor de gebruiker
+
+- **De hoektanden zijn de referentie voor de maat.** De voortanden vullen precies van hoektand tot hoektand, de zijtanden de rest van de kam, en de lengte volgt uit de beethoogte. Waar de hoektanden staan, komt in deze volgorde: een punt dat je zelf versleept hebt, de lijnen op een waswal, de hoektanden van een oude prothese, en anders de papil of het wangbandje.
+- **Waswal met lijnen** (`js/tandmaat.js`). Het programma leest de groefjes die de tandarts in de wal kerft: middellijn, hoektandlijnen en lachlijn. De hoektanden komen op de lijnen, de middellijn gaat mee, en met een lachlijn reiken de voortanden tot daar. Staat er maar één hoektandlijn, dan wordt de andere kant gespiegeld; staan er geen lijnen, dan zegt het programma dat en komen de hoektanden van de kaak eronder.
+- **Oude prothese (copy denture).** Elke tand wordt apart gelezen: waar hij begint en eindigt, hoe hoog hij staat. De nieuwe tanden krijgen dezelfde maat, dezelfde plek en dezelfde hoogte; voortanden en zijtanden hebben elk hun eigen maat. Ook vlak versleten protheses worden als prothese herkend, niet als wal.
+- **Voorbeeld in een andere stand gescand? Het programma past het zelf op de kaak** (`js/passen.js`), als de binnenkant van de prothese of plaat is meegescand. Het meldt dat, met hoe goed het past. Past het nergens, dan zegt het dat op het scherm *Hoektanden en middellijn* en bij de controle; eerst werd zo'n voorbeeld stil overgeslagen.
+- **Lengte van de tanden volgt de beethoogte.** Weinig ruimte tussen kam en occlusievlak: kortere kronen (tot 25 %), zodat ze niet meer afgesneden worden. Veel ruimte: tot 10 % langer. De snijranden blijven waar ze horen. Pas als kronen 8 % korter nog niet passen, gaat het occlusievlak hoger. Te zetten met *Lengte van de tanden volgt de beethoogte*; *Tandlengte (%)* komt erbovenop.
+- **Beethoogte bijstellen** met + en − (0,5 mm per tik), bovenop de automatische hoogte of die van het voorbeeld. Handig bij een versleten oude prothese.
+- **Middellijn en hoektandlijnen op de beetwal.** Een nieuwe beetplaat met wal krijgt drie fijne groefjes op de punten van de modelanalyse, om in de mond te controleren. Verzet de tandarts een lijn (een tweede groef ernaast), dan telt na het scannen die van de tandarts. Punten verslepen kan nu ook bij de beetplaat.
+- **Eenvoudige bediening:** het voorbeeld staat als eigen knop op het scherm *Klopt dit?*, bij *Aanpassen* staan *Beethoogte* en *Lengte van de tanden*, en bij *Klaar* de maat van de voortand en waar de hoektanden vandaan komen. Meldingen staan op de telefoon bovenin, niet meer over de grote knop.
+- **Per patiënt.** Tandmaat, tandlengte en beethoogte gaan bij een nieuwe scan terug naar de beginwaarde; eerst kreeg de volgende patiënt ongemerkt dezelfde tandmaat. Ze staan wel in het project, net als het voorbeeld zelf en de lengte van de tanden.
+- Voorbeeld en tegenkaak mogen ook PLY of OBJ zijn. Het bestandsvenster liet dat al toe, maar het openen lukte niet.
+
+### Gemeten
+
+| Op proefmodellen met bekende maat | Versie 93.1 | Versie 94 |
+|---|---|---|
+| Waswal: hoektand naast de lijn (4 wallen) | 0,4–3,2 mm | 0,0–0,3 mm |
+| Oude prothese: breedte van de nieuwe tanden (6 protheses, 92–110 %) | 92–114 % van de oude | 99–104 % |
+| Oude prothese: hoektand naast de oude | 0,4–2,3 mm | 0,1–0,7 mm |
+| Oude prothese: gemiddeld over alle tanden (grootste) | 0,5–2,7 mm (5,1) | 0,3–0,4 mm (0,8) |
+| Middelste bovensnijtand op een wal van 7,5 / 11 / 14 mm | 10,8 / 10,8 / 10,8 mm | 8,9 / 11,8 / 11,5 mm (lachlijn op 11) |
+
+- Lijnen op de wal: alle gevonden op 0,3 mm nauwkeurig, vanaf 0,3 mm diep en met 0,1 mm ruis; op wallen zonder lijnen geen enkele verzonnen.
+- Voorbeeld in een andere stand: 125 willekeurige standen, alle 125 goed, hooguit 0,004 mm ernaast, gemiddeld 1 s. Met 0,1 mm ruis 0,03 mm. De andere kaak of een wal zonder binnenkant wordt geweigerd.
+- 33 volledige werkstukken in Chrome: alle gesloten, geen zelfdoorsnijding, niets in de kaak.
+
+### Wat nog niet kan of niet bewezen is
+
+- Alles is gemeten op proefkaken, proefwallen en protheses uit de computer. Er was geen echte scan van een waswal of een oude prothese op een tandeloze kaak om mee te proberen.
+- Staan de lijnen verder uit elkaar dan de breedste voortanden (samen 53 mm langs de boog), dan blijven de hoektanden ervoor staan; bij lijnen op 54 mm 2 mm. *Controle* meldt het.
+- Een wal die zonder binnenkant gescand is, moet wel in dezelfde stand als de kaak liggen.
+
+### Werken aan het programma
+
+- `js/tandmaat.js`: `rimLines` (groeven op de wal), `readTeeth` / `wornTeeth` / `oldPlace` / `oldHeight` (tanden van een oude prothese), `crownRoom` en `chooseHeights` (lengte uit de beethoogte). `js/passen.js`: `fitOnJaw`. In `js/main.js` `exampleRef()` (wat is er op het voorbeeld gelezen), `placeExample()`, `canineGoal()`, `fitHeights()`, `sizeToOld()`.
+- `data-case` in `index.html`: instelling die bij één patiënt hoort (in het project, niet op het toestel). `data-persist` blijft een voorkeur van het toestel.
+- `tests/browser/e2e.mjs` bewaart en vergelijkt ook de maat van de tanden en hoe ver de hoektanden van hun punt staan. Nieuwe gevallen `L_…`; een geval met een voorbeeld is fout als een hoektand meer dan 0,8 mm naast zijn punt staat.
+
 ## Nieuw in 93.1: glad pasvlak uit één snede, en ingestelde ruimte blijft ook onder de tanden vrij
 
 ### Voor de gebruiker

@@ -9,7 +9,7 @@ import '../setup.mjs';
 import { openPage, runParts, here, REPO } from './venster.mjs';
 const { parseSTL } = await import(path.join(REPO, 'js/stl.js')), { weld, quality } = await import(path.join(REPO, 'js/mesh.js')), { anatomicJaw } = await import(path.join(REPO, 'js/demo.js'));
 const out = path.join(here, 'out/bediening'); mkdirSync(out, { recursive: true });
-if (!existsSync(path.join(here, 'out/cases/bk_steg_4impl.stl'))) execFileSync(process.execPath, [path.join(here, 'make-cases.mjs')], { stdio: 'ignore' });
+if (!['bk_steg_4impl', 't_plaat_los'].every(n => existsSync(path.join(here, `out/cases/${n}.stl`)))) execFileSync(process.execPath, [path.join(here, 'make-cases.mjs')], { stdio: 'ignore' });
 
 // scan als PLY in meters, zoals een scan-app hem bewaart
 function plyMeters(soup) {
@@ -107,6 +107,23 @@ await runParts('Bediening', [
       const swap = f => [0, 2, 1, 4, 3][Math.floor(f / 10)] * 10 + f % 10, old = { ...J, version: '92.0', teeth: J.teeth.map(t => ({ ...t, fdi: swap(t.fdi) })) }; assert.deepEqual(J.canines, { hand: {} }); assert.ok(J.toothSize.front > 0.9);
       for (const [name, d] of [['project', J], ['oud project', old]]) { await page.evaluate(() => document.getElementById('openProject').value = ''); await page.setInputFiles('#openProject', { name: 'p.ddcad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) }); await page.waitForTimeout(600); await idle(); const t = await teeth(); assert.deepEqual(Object.keys(t), Object.keys(now), name); for (const f of Object.keys(now)) assert.ok(t[f].every((v, i) => Math.abs(v - now[f][i]) < 0.02), `${name}: ${f} ${t[f].map(v => v.toFixed(2))} ≠ ${now[f].map(v => v.toFixed(2))}`); }
       assert.deepEqual(real(errors), []);
+    } finally { await browser.close(); }
+  }],
+  ['telefoon (Engels): waswal die in een andere stand gescand is als voorbeeld, beethoogte +1 mm, project met voorbeeld weer open; bij een nieuwe scan staat alles per patiënt terug', async () => {
+    const { browser, page, errors, tap, view, idle } = await openPage({ lang: 'en' }), C = n => path.join(here, `out/cases/${n}.stl`);
+    try {
+      await tap('[data-work="prothese"]'); await page.setInputFiles('#simple [data-scan]', C('t_bk_lang')); await view('klaarzetten'); await layout(page, 'klaarzetten'); await tap('[data-jaw="boven"]');
+      await page.setInputFiles('#simple [data-copy]', C('t_plaat_los')); await page.waitForTimeout(500); await idle(); assert.match(await page.locator('#simple').innerText(), /Example loaded[\s\S]*Without an example/); await layout(page, 'klaarzetten met voorbeeld');
+      // op de kaak gepast, en de hoektanden van de lijnen op de wal (22,5 mm langs de wal)
+      await tap('[data-do="kaak"]'); await view('kaak'); await page.waitForTimeout(400); assert.match(await page.locator('#simple').innerText(), /on the lines of the wax rim/); await layout(page, 'hoektanden van de wal'); const put = await page.evaluate(() => window.ddcad.S.copySource.placed); assert.ok(put && put.median < 0.05 && put.moved > 30, JSON.stringify(put)); await page.screenshot({ path: `${out}/9_hoektanden_waswal.png` });
+      await tap('[data-do="k-klaar"]'); await view('klaarzetten'); await tap('[data-do="maak"]'); await view(['klaar', 'fout']); await page.waitForFunction(() => !window.ddcad.S.checkPending); await page.waitForTimeout(300); assert.match(await page.locator('#simple').innerText(), /Canines as on the wax rim[\s\S]*Front tooth \d/); await layout(page, 'klaar met waswal');
+      const now = () => page.evaluate(() => { const D = window.ddcad, S = D.S, c = D.canines(); return { off: Math.max(Math.abs(c.R), Math.abs(c.L)), bron: c.bron, front: S.frontScale, top: S.teethPlan.rule.front, len: S.toothLen.central, teeth: Object.fromEntries(S.teeth.map(t => [t.userData.fdi, [...t.position.toArray(), t.userData.dims.md, t.userData.dims.height]])) }; }), a = await now(); assert.ok(a.bron === 'lijnen' && a.off < 0.6, `hoektanden ${a.off.toFixed(2)} mm naast de lijn`);
+      await tap('[data-do="aanpassen"]'); await view('aanpassen'); await layout(page, 'aanpassen prothese'); for (let i = 0; i < 2; i++) await tap('[data-step-id="biteRaise"][data-by="0.5"]'); assert.match(await page.locator('#simple').innerText(), /\+1\.0 mm/); await page.waitForTimeout(900); await page.waitForFunction(() => !document.querySelector('#simple [data-do="klaar"]')?.disabled && !window.ddcad.S.autoRunning, null, { timeout: 120000 }); const b = await now(); assert.ok(Math.abs(b.top - a.top - 1) < 0.05, `1 mm hoger: ${a.top.toFixed(2)} → ${b.top.toFixed(2)}`); assert.ok(b.len >= a.len - 0.01 && b.off < 0.6);
+      await tap('[data-do="klaar"]'); await view('klaar'); const [pr] = await Promise.all([page.waitForEvent('download'), tap('[data-do="project"]')]), text = readFileSync(await pr.path(), 'utf8'), J = JSON.parse(text); assert.ok(J.copySource?.stl.length > 1e5 && J.settings.biteRaise === '1' && J.toothSize.length['1'] > 0.7, 'voorbeeld, beethoogte en tandlengte in het project'); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /settings/.test(localStorage.getItem(k)) && !/autosave/.test(k)) ?? 'x') ?? '{"settings":{}}').settings.biteRaise), undefined, 'beethoogte is geen voorkeur van het toestel');
+      // een nieuwe scan (volgende patiënt): geen voorbeeld, beethoogte weer 0; daarna het project open: alles weer zoals het was
+      const state = () => page.evaluate(() => [document.getElementById('biteRaise').value, document.getElementById('toothScale').value, !!window.ddcad.S.copySource]); await page.evaluate(() => { document.getElementById('toothScale').value = '104'; }); await page.setInputFiles('#fileScan', C('t_bk_lang')); await page.waitForTimeout(500); await idle(); assert.deepEqual(await state(), ['0', '100', false]);
+      await page.setInputFiles('#openProject', { name: 'p.ddcad.json', mimeType: 'application/json', buffer: Buffer.from(text) }); await page.waitForTimeout(600); await idle(); assert.deepEqual(await state(), ['1', '100', true]); const c = await now(); assert.deepEqual(Object.keys(c.teeth), Object.keys(b.teeth)); for (const f of Object.keys(b.teeth)) assert.ok(c.teeth[f].every((v, i) => Math.abs(v - b.teeth[f][i]) < 0.02), `na openen: ${f} ${c.teeth[f].map(v => v.toFixed(2))} ≠ ${b.teeth[f].map(v => v.toFixed(2))}`);
+      assert.deepEqual(await missing(page), [], 'zonder Engelse vertaling'); assert.deepEqual(real(errors), []);
     } finally { await browser.close(); }
   }],
 ]);
