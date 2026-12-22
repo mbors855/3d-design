@@ -2081,6 +2081,25 @@ await test('v92 weefselstops: altijd op de lepel, ook als een referentiepunt ern
   assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...cav]), 1e-6)), 0, 'holte is geen los stuk'); assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...box([20, 0, 0], 3), ...box([-20, 0, 0], 3)]), 1e-6)), 2);
 });
 
+await test('v92 lip- en wangbandjes: smalle uitsparing precies om het bandje, ernaast blijft de rand in de plooi', async () => {
+  const { carveFrena } = await import(J + 'frena.js'), { resampleLoop, axisBasis } = await import(J + 'trim.js'), { smoothOutline } = await import(J + 'scan-edit.js'), { roundTips } = await import(J + 'contour.js'), { TriBVH } = await import(J + 'bvh.js');
+  for (const jaw of ['upper', 'lower']) {
+    const { soup } = anatomicJaw({ jaw }), B = new TriBVH(soup), cast = (o, d) => { const t = B.ray(...o, ...d); return Number.isFinite(t) ? { point: o.map((v, k) => v + d[k] * t) } : null; }, frame = archFrame(autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), jaw, [0, 0, 1]), { an } = A.analyseJaw(cast, frame), basis = axisBasis(frame.N);
+    const fin = p => resampleLoop(roundTips(smoothOutline(resampleLoop(p, 0.6), 2.5), basis, { radius: 3.5 }), 0.6), old = fin(A.proposeOutline(cast, an, 'basis').points), r = carveFrena(fin(A.proposeOutline(cast, an, 'basis', { notchFrena: false }).points), cast, an, 'basis'), near = (L, q) => L.reduce((a, p) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); return d < a[0] ? [d, p] : a; }, [Infinity, null]);
+    assert.equal(r.frena.length, an.frena.length, `${jaw}: elk bandje uitgespaard`); assert.ok(validContour(r.points.map(p => basis.project(p).map(v => v * 10))), `${jaw}: omtrek kruist zichzelf`);
+    const at = an.frena.filter(f => f.side === 'buccal').map(f => an.profiles[f.i]), beside = an.profiles.filter(p => !p.missing && Math.abs(p.t) < 0.6 && at.every(q => Math.hypot(p.crest[0] - q.crest[0], p.crest[1] - q.crest[1]) > 4)), worst = L => Math.max(...beside.map(p => near(L, p.buccal.sulcus.p)[0]));
+    assert.ok(beside.length > 8 && worst(r.points) < 0.9, `${jaw}: rand ${worst(r.points).toFixed(2)} mm van de plooi`); assert.ok(worst(old) > worst(r.points) + 0.5, `${jaw}: eerst ${worst(old).toFixed(2)} mm`);
+    for (const p of at) { const top = near(r.points, p.buccal.sulcus.p)[1]; assert.ok(p.buccal.pts.every(q => Math.hypot(q.p[0] - top[0], q.p[1] - top[1]) > 1.5 || q.h > p.buccal.sulcus.h + 0.2), `${jaw}: rand loopt door het bandje`); }
+  }
+});
+await test('v92 handvat: de onderkant volgt de plaat en steekt nergens in het weefsel', async () => {
+  const { handleGeometry } = await import(J + 'construct.js'), { TriBVH } = await import(J + 'bvh.js');
+  for (const [jaw, opts] of [['upper', { base: 2, labial: 6, sink: 1 }], ['lower', { base: 2, labial: 2, sink: 3.25 }]]) {
+    const { soup } = anatomicJaw({ jaw }), B = new TriBVH(soup), top = (x, y) => { const t = B.ray(x, y, 60, 0, 0, -1); return Number.isFinite(t) ? 60 - t : null; }, frame = archFrame(autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), jaw, [0, 0, 1]), conform = q => { const z = top(q[0], q[1]); return z == null ? null : [q[0], q[1], z + opts.sink]; };
+    for (const p of [{}, { reach: 14, bend: 0.85, height: 10 }, { yaw: 25, width: 20 }]) { const m = weld(handleGeometry(frame, p, { ...opts, conform }), 1e-6), q = quality(m); assert.equal(q.open + q.nonManifold + q.flipped, 0, 'handvat gesloten'); let deep = 0; for (let i = 0; i < m.positions.length; i += 3) { const z = top(m.positions[i], m.positions[i + 1]); if (z != null) deep = Math.max(deep, z - m.positions[i + 2]); } assert.ok(deep <= 0, `${jaw}: ${deep.toFixed(2)} mm in het weefsel`); }
+  }
+});
+
 // ---------- v92: scannen met telefoon en lijnlaser ----------
 await blok(async () => {
   const { MARKERS, CODES, DISC, WALL, sheetPDF, inkAt } = await import(J + 'scan/blad.js');

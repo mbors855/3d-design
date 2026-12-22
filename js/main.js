@@ -29,6 +29,7 @@ import { trimByOutline, trimByEdge, axisBasis, resampleLoop } from './trim.js';
 import { WaxLayer } from './wax.js';
 import { splitParts, partZone, keepOutlineClear, barBlocks, footprintField, wallAroundRelief } from './parts.js';
 import { tidyBorder } from './border.js';
+import { carveFrena } from './frena.js';
 import { gingivaSteps, signedDistanceToSheet, signedDistanceTo, footprintFields } from './gingiva.js';
 import { smoothCapSteps } from './capsmooth.js';
 import { TriBVH } from './bvh.js';
@@ -1365,8 +1366,8 @@ function bearingSurface() {
   const src = scanBase();
   if (S.bearing?.src === src && S.bearing.an === S.anatomy.an) return S.bearing.soup;
   try {
-    const ol = proposeOutline(S.anatomy.cast, S.anatomy.an, 'basis');
-    const soup = trimByOutline(src, smoothOutline(resampleLoop(ol.points, 0.6), 2.5), contourAxis()).soup;
+    const ol = proposeOutline(S.anatomy.cast, S.anatomy.an, 'basis', { notchFrena: false });
+    const soup = trimByOutline(src, carveFrena(smoothOutline(resampleLoop(ol.points, 0.6), 2.5), S.anatomy.cast, S.anatomy.an, 'basis').points, contourAxis()).soup;
     S.bearing = { src, an: S.anatomy.an, soup }; return soup;
   } catch (e) { console.warn('draagvlak', e); return null; }
 }
@@ -2368,13 +2369,15 @@ function autoContour(kind) {
   if (sr) toast(surroundText(sr).replace(/<[^>]+>/g, '').replace(/^./, c => c.toUpperCase()) + (sr.failed ? '.' : '. ↶ Terug zet het terug.'), !!sr.failed);
   if (edgeWanted(kind)) return edgeContour(kind);
   if (!S.anatomy || S.anatomy.soup !== S.scan) runAnatomy();
-  const ol = proposeOutline(S.anatomy.cast, S.anatomy.an, kind), axis = contourAxis();
-  // licht gladstrijken (2,5 mm): geen zaagtand in de rand, frenulum-uitsparingen blijven (afgerond) bestaan.
+  const ol = proposeOutline(S.anatomy.cast, S.anatomy.an, kind, { notchFrena: false }), axis = contourAxis();
+  // licht gladstrijken (2,5 mm): geen zaagtand in de rand. v92: de bandjes worden pas daarna uitgespaard (carveFrena), zodat het
+  // gladstrijken van de smalle V geen brede boog meer maakt.
   // v77: eerst gelijkmatig herbemonsteren (0,6 mm): rond de pad/het tuber lagen de punten 3 à 10 mm uit elkaar, het
   // gladstrijken deed daar niets en de rand kreeg een scherpe V; de lepelrand sneed zichzelf daar (± 50 driehoeken)
   let pts = smoothOutline(resampleLoop(ol.points, 0.6), 2.5);
   // v77: bolle punten (pad, tuber, hamulus) minstens 3,5 mm rond: daar sneed de afgeronde plaatrand anders zichzelf
   pts = resampleLoop(roundTips(pts, axisBasis(axis), { radius: 3.5 }), 0.6);
+  const notch = carveFrena(pts, S.anatomy.cast, S.anatomy.an, kind); pts = notch.points;
   // v72/v73: over een steg heen: de plaat omsluit de steg ruim (afstand per werkstuk, zie partClear); vereniging van
   // plaatgebied en verbrede voetafdruk, dus nooit een zelfkruisende omtrek
   const inc = includedParts(); if (inc.length) pts = keepOutlineClear(pts, inc.map(p => p.soup), axis, partClear(kind), { depthAt: scanDepthAt(axis), minClear: partClear(kind, true) });
@@ -2382,7 +2385,7 @@ function autoContour(kind) {
   if (S.mode === 'contour') setMode('orbit');
   delete S.plates[kind];
   updateContourUI(); refreshScanColors(); refreshOverlay();
-  status(`Automatische omtrek: ${ol.rule}${ol.frena ? ` · ${ol.frena} frenulum-uitsparing(en)` : ''}. Pas aan met Terug/Wis of teken zelf.`);
+  status(`Automatische omtrek: ${ol.rule}${notch.frena.length ? ` · ${notch.frena.length} frenulum-uitsparing(en)` : ''}. Pas aan met Terug/Wis of teken zelf.`);
 }
 $('contourAuto').onclick = () => busy('Omtrek bepalen volgens de anatomie…', async () => autoContour(S.step));
 

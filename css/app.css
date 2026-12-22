@@ -297,7 +297,7 @@ header { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(
 .mode-switch { border-color: #3dc3d0; }
 .mode-switch::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 body.simple .header-menu, .header-menu.drop { display: none; }
-@media (max-width: 850px) { .menu-btn { display: inline-flex; } .header-menu { display: none; } }
+@media (max-width: 1240px) { .menu-btn { display: inline-flex; } .header-menu { display: none; } }
 body.simple .menu-btn { display: inline-flex; }
 body .header-menu.open { display: flex !important; flex-direction: column; gap: 4px; position: absolute; right: 0; top: calc(100% + 6px); z-index: 70; min-width: 210px; padding: 6px; background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px #000a; }
 .header-menu.open > * { justify-content: flex-start; min-height: 44px; font-size: 14px; background: transparent; border-color: transparent; }
@@ -402,3 +402,7 @@ body.dropping .drop-hint { border-color: var(--accent) !important; color: var(--
   body.simple .vundo { bottom: 22px; }
 }
 @media (max-width: 850px) and (orientation: landscape) { body.simple main { flex-direction: row; } body.simple #simple { width: 340px; flex: none; max-height: none; border-radius: 0; margin: 0; } }
+/* kop op een gewoon pc-scherm: naam heel, waarschuwing staat dan in de zijbalk en in het menu */
+header .brand { flex: none; }
+@media (max-width: 1640px) { .badge { display: none; } }
+@media (min-width: 851px) and (max-width: 1500px) { .brand .long { display: none; } .stepnav .hdrstep { max-width: 130px; } }

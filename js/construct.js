@@ -195,22 +195,34 @@ export function handlePath(frame, p, { base = 2, conform = null, labial = 2 } = 
     const c = framePoint(frame, 0, frame.depth + l, 0);
     if (!conform) { foot = framePoint(frame, 0, frame.depth + l, base); break; }
     const hs = [-1, 1].flatMap(i => [-1, 1].map(j => conform([0, 1, 2].map(k => c[k] + side[k] * i * P.width / 2 + fwd[k] * j * P.thickness / 2), N)));
-    if (hs.every(Boolean)) { const d = hs.map(h => vec.dot(vec.sub(h, c), N)); foot = [0, 1, 2].map(k => c[k] + N[k] * Math.min(...d)); }
+    // v92: voet op de hoogste plek onder het handvat; de onderkant volgt de plaat (handleGeometry). Eerst stond de voet op de
+    // laagste hoek met een vlakke onderkant: midden voor stak die tot 3,4 mm door de plaat heen in het lipbandje of de kam.
+    if (hs.every(Boolean)) { const d = footSamples(c, side, fwd, P).map(q => conform(q, N)).filter(Boolean).map(h => vec.dot(vec.sub(h, c), N)); foot = [0, 1, 2].map(k => c[k] + N[k] * Math.max(...d)); }
   }
   foot ??= framePoint(frame, 0, frame.depth + labial, base);
   const tip = [0, 1, 2].map(k => foot[k] + N[k] * P.height + fwd[k] * P.reach);
   const ctrl = [0, 1, 2].map(k => foot[k] + N[k] * P.height * Math.min(1, Math.max(0.15, P.bend)));
   return { foot, tip, ctrl, fwd, side, N, P };
 }
+// rechthoek met ronde hoeken (superellips) als omtrek van het handvat; schalen geeft de ringen voor de onderkant
+const HANDLE_K = 28, HANDLE_RINGS = [1, 0.75, 0.5, 0.25];
+const handleProfile = P => Array.from({ length: HANDLE_K }, (_, k) => { const a = 2 * Math.PI * k / HANDLE_K, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.5 * P.width / 2, Math.sign(s) * Math.abs(s) ** 0.5 * P.thickness / 2]; });
+const footSamples = (c, side, fwd, P) => [c, ...HANDLE_RINGS.flatMap(r => handleProfile(P).map(([u, v]) => [0, 1, 2].map(k => c[k] + side[k] * u * r - fwd[k] * v * r)))]; // − fwd: zelfde draairichting als de ringen van het handvat
 export function handleGeometry(frame, p, opts = {}) {
-  const { foot, tip, ctrl, side, N, P } = handlePath(frame, p, opts);
-  const embed = Math.min(1.2, (opts.sink ?? 1.5) * 0.8), m = 28, K = 28, e = 4;
+  const { foot, tip, ctrl, fwd, side, N, P } = handlePath(frame, p, opts);
+  const embed = Math.min(1.2, (opts.sink ?? 1.5) * 0.8), m = 28, K = HANDLE_K;
   const bez = t => [0, 1, 2].map(k => (1 - t) ** 2 * foot[k] + 2 * (1 - t) * t * ctrl[k] + t * t * tip[k]);
   const der = t => vec.norm([0, 1, 2].map(k => 2 * (1 - t) * (ctrl[k] - foot[k]) + 2 * t * (tip[k] - ctrl[k])));
-  const prof = [];
-  for (let k = 0; k < K; k++) { const a = 2 * Math.PI * k / K, c = Math.cos(a), s = Math.sin(a); prof.push([Math.sign(c) * Math.abs(c) ** (2 / e) * P.width / 2, Math.sign(s) * Math.abs(s) ** (2 / e) * P.thickness / 2]); }
+  const prof = handleProfile(P);
   const rings = [], ring = (C, t, sc = 1) => { const n = vec.norm(vec.cross(side, t)); return prof.map(([u, v]) => [0, 1, 2].map(k => C[k] + side[k] * u * sc + n[k] * v * sc)); };
-  rings.push(ring(foot.map((v, k) => v - N[k] * embed), N));
+  // onderkant: volgt het midden van de plaatwand, zodat hij overal in de plaat zit en nergens eronder uitsteekt
+  let under = null;
+  if (opts.conform) {
+    // per punt telt de hoogste plek binnen ± 1 mm: een smal lipbandje tussen twee punten in wordt zo niet geraakt
+    const S = footSamples(foot, side, fwd, P), d = S.map(q => { let top = null; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 0.6], [0, -0.6]]) { const o = [0, 1, 2].map(k => q[k] + side[k] * a + fwd[k] * b), h = opts.conform(o, N); if (h) { const v = vec.dot(vec.sub(h, o), N); if (top == null || v > top) top = v; } } return top == null ? null : Math.min(0, top); }), ok = d.filter(v => v != null), mean = ok.reduce((a, b) => a + b, 0) / (ok.length || 1);
+    under = S.map((q, i) => q.map((v, k) => v + N[k] * ((d[i] ?? mean) - 0.02)));
+    rings.push(under.slice(1, K + 1));
+  } else rings.push(ring(foot.map((v, k) => v - N[k] * embed), N));
   for (let i = 0; i <= m; i++) { const t = i / m; rings.push(ring(bez(t), der(t))); }
   // afgeronde kop: kwartcirkel over de dikte
   const tEnd = der(1), r = P.thickness / 2;
@@ -218,7 +230,9 @@ export function handleGeometry(frame, p, opts = {}) {
   const out = [], tri = (a, b, c) => out.push(...a, ...b, ...c);
   for (let j = 0; j + 1 < rings.length; j++) for (let k = 0; k < K; k++) { const a = rings[j][k], b = rings[j][(k + 1) % K], c = rings[j + 1][(k + 1) % K], d = rings[j + 1][k]; tri(a, b, c); tri(a, c, d); }
   const cap = (R, flip) => { const c = [0, 1, 2].map(k => R.reduce((s, q) => s + q[k], 0) / R.length); for (let k = 0; k < K; k++) flip ? tri(c, R[(k + 1) % K], R[k]) : tri(c, R[k], R[(k + 1) % K]); };
-  cap(rings[0], true); cap(rings[rings.length - 1], false);
+  if (under) { const R = HANDLE_RINGS.map((_, r) => under.slice(1 + r * K, 1 + (r + 1) * K)); for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; tri(R[r][k], R[r + 1][k2], R[r][k2]); tri(R[r][k], R[r + 1][k], R[r + 1][k2]); } const I = R.at(-1); for (let k = 0; k < K; k++) tri(under[0], I[(k + 1) % K], I[k]); }
+  else cap(rings[0], true);
+  cap(rings[rings.length - 1], false);
   return outward(Float32Array.from(out));
 }
 

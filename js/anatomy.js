@@ -33,7 +33,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 
 /** Hoogte (langs N) van de scan boven het punt q, door van boven te stralen. */
-function surfaceAt(cast, frame, q, reach = 40) {
+export function surfaceAt(cast, frame, q, reach = 40) {
   const hit = cast(add(q, frame.N, reach), frame.N.map(v => -v));
   return hit ? hit.point : null;
 }
@@ -55,23 +55,24 @@ export function analyseArch(cast, frame, { form = 'oval', samples = 60, maxReach
     let crest = null;
     for (let d = -4; d <= 4; d += 0.5) { const p = surfaceAt(cast, frame, add(framePoint(frame, x, y, 0), B, d)); if (p && (!crest || H(p) > H(crest))) crest = p; }
     if (!crest) { profiles.push({ t, missing: true }); continue; }
-    const sides = { buccal: walk(1), lingual: upper ? null : walk(-1) };
+    const walk = sign => crossSection(cast, frame, crest, B.map(v => v * sign), { stepD, maxReach }), sides = { buccal: walk(1), lingual: upper ? null : walk(-1) };
     profiles.push({ t, crest, B, h: H(crest), ...sides });
-    function walk(sign) {
-      const pts = [];
-      for (let d = stepD; d <= maxReach; d += stepD) { const p = surfaceAt(cast, frame, add(crest, B, sign * d)); if (!p) break; pts.push({ d, p, h: H(p) }); }
-      if (pts.length < 3) return { pts, sulcus: null, edge: true };
-      // plooi: eerste duidelijke dal na de kam (≥ 2,5 mm onder de kam, daarna ≥ 0,8 mm omhoog) of de scanrand
-      let iMin = 0;
-      for (let k = 1; k < pts.length; k++) {
-        if (pts[k].h < pts[iMin].h) iMin = k;
-        else if (pts[iMin].h < H(crest) - 2.5 && pts[k].h > pts[iMin].h + 0.8) break;
-      }
-      const rises = pts.slice(iMin).some(q => q.h > pts[iMin].h + 0.8);
-      return { pts, sulcus: pts[iMin], edge: !rises };
-    }
   }
   return summarizeArch(cast, frame, profiles, form);
+}
+/** Dwarsdoorsnede vanaf de kam naar buiten: punten op de scan, de plooi (dal) en of de scan daar al ophoudt (edge). */
+export function crossSection(cast, frame, crest, dir, { stepD = 0.4, maxReach = 22 } = {}) {
+  const H = p => dot(sub(p, frame.O), frame.N), pts = [];
+  for (let d = stepD; d <= maxReach; d += stepD) { const p = surfaceAt(cast, frame, add(crest, dir, d)); if (!p) break; pts.push({ d, p, h: H(p) }); }
+  if (pts.length < 3) return { pts, sulcus: null, edge: true };
+  // plooi: eerste duidelijke dal na de kam (≥ 2,5 mm onder de kam, daarna ≥ 0,8 mm omhoog) of de scanrand
+  let iMin = 0;
+  for (let k = 1; k < pts.length; k++) {
+    if (pts[k].h < pts[iMin].h) iMin = k;
+    else if (pts[iMin].h < H(crest) - 2.5 && pts[k].h > pts[iMin].h + 0.8) break;
+  }
+  const rises = pts.slice(iMin).some(q => q.h > pts[iMin].h + 0.8);
+  return { pts, sulcus: pts[iMin], edge: !rises };
 }
 
 // Frenula, uiteinden (tuber/pad) en statistiek uit de profielen. Apart, zodat het na het afkappen van de
