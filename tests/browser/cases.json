@@ -3,7 +3,8 @@
   "name": "A_lepel",
   "file": "out/cases/ok_steg_volledig.stl",
   "jaw": "onder",
-  "work": "lepel"
+  "work": "lepel",
+  "snel": true
  },
  {
   "name": "B_lepel_scanrand",
@@ -19,7 +20,8 @@
   "pre": {
    "rimOn": true,
    "rimRule": true
-  }
+  },
+  "snel": true
  },
  {
   "name": "A_beet_wal_8mm",
@@ -71,7 +73,8 @@
   "work": "prothese",
   "pre": {
    "coupling": "socket"
-  }
+  },
+  "snel": true
  },
  {
   "name": "C_prothese",
@@ -126,12 +129,14 @@
   "pre": {
    "rimOn": true,
    "beetHandle": true
-  }
+  },
+  "snel": true
  },
  {
   "name": "D_prothese_boven",
   "jaw": "boven",
-  "work": "prothese"
+  "work": "prothese",
+  "snel": true
  },
  {
   "name": "C_prothese_zonder",
@@ -165,5 +170,79 @@
   "copyFile": "out/cases/w_wallen.stl",
   "jaw": "onder",
   "work": "prothese"
+ },
+ {
+  "name": "F_prothese_vinnen",
+  "file": "out/cases/bk_vinnen_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "F_beet_vinnen",
+  "file": "out/cases/bk_vinnen_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "beetplaat",
+  "snel": true
+ },
+ {
+  "name": "F_prothese_glad",
+  "file": "out/cases/bk_glad_weefselzijde.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "T_bk_wal_tuber",
+  "file": "out/cases/t_bk_tuber.stl",
+  "copyFile": "out/cases/t_wal_tuber.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "T_bk_regel_tuber",
+  "file": "out/cases/t_bk_tuber.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "T_bk_lang",
+  "file": "out/cases/t_bk_lang.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "R_prothese_ruimte",
+  "jaw": "boven",
+  "work": "prothese",
+  "settings": {
+   "basisGap": "0.2"
+  }
+ },
+ {
+  "name": "L_waslijnen_boven",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_wal_lijnen.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "L_waslijnen_onder",
+  "jaw": "onder",
+  "copyFile": "out/cases/ok_wal_lijnen.stl",
+  "work": "prothese"
+ },
+ {
+  "name": "L_oude_prothese",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_oud_92.stl",
+  "jaw": "boven",
+  "work": "prothese"
+ },
+ {
+  "name": "L_voorbeeld_los",
+  "file": "out/cases/t_bk_lang.stl",
+  "copyFile": "out/cases/t_plaat_los.stl",
+  "jaw": "boven",
+  "work": "prothese",
+  "snel": true
  }
 ]

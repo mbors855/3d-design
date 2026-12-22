@@ -1,1 +1,13 @@
-{"type":"module"}
+{
+  "name": "digital-denture-cad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node tests/run.mjs",
+    "snel": "node tests/run.mjs --snel",
+    "chrome": "node tests/browser/e2e.mjs",
+    "versie": "node scripts/versie.mjs",
+    "controle": "node scripts/controle.mjs"
+  }
+}

@@ -1,11 +1,14 @@
-// Headless tests (Node 20+):  node tests/run.mjs
+// Headless tests (Node 20+):  node tests/run.mjs      (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs)
 // Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast.
 import assert from 'node:assert/strict';
+import './setup.mjs';
+import { runParallel, claim, report, finish } from './verdeel.mjs';
+await runParallel(new URL(import.meta.url).pathname); // hoofdproces: verdeelt en eindigt hier; een kopie gaat door
 const J = '../js/';
 const { parseName, parse3ox, parseInf, universalToFDI, jawOfTooth, analyseOrders, simulatePrint, classifyGeometry, levenshtein, orderStem } = await import(J + 'orders.js');
 const { listZip, readZipEntry } = await import(J + 'unzip.js');
 const { makeZip } = await import(J + 'zip.js');
-const { weld, quality, tidySheet, boundaryLoops, pointToSurfaceDistances } = await import(J + 'mesh.js');
+const { weld, quality, tidySheet, boundaryLoops, pointToSurfaceDistances, toSoup: toSoupOf } = await import(J + 'mesh.js');
 const { shell } = await import(J + 'shell.js');
 const { extractIntaglio } = await import(J + 'intaglio.js');
 const { demoJaw } = await import(J + 'demo.js');
@@ -34,14 +37,25 @@ function verticalCaster(soup, cell = 1) {
   };
 }
 
-let pass = 0, fail = 0;
-async function test(name, fn) { try { await fn(); pass++; console.log('✓', name); } catch (e) { fail++; console.log('✗', name, '\n   ', e.message); } }
+// blok = tests met gedeelde voorbereiding: één testproces neemt het hele blok (de voorbereiding draait dan één keer)
+let topNo = 0, blokNo = 0, inBlok = null;
+async function blok(fn) {
+  const names = [...fn.toString().matchAll(/await test\((['"`])((?:(?!\1).)*)\1/g)].map(m => m[2]), no = blokNo++;
+  if (!await claim(`b${no}`, names)) return;
+  inBlok = { no, n: 0 }; try { await fn(); } finally { inBlok = null; }
+}
+async function test(name, fn) {
+  if (!await claim(inBlok ? `b${inBlok.no}.${inBlok.n++}` : `t${topNo++}`, name)) return;
+  const t0 = performance.now(); let error = null;
+  try { await fn(); } catch (e) { error = e?.message ?? String(e); }
+  report({ name, ok: error == null, error, ms: performance.now() - t0 });
+}
 
 await test('naam: patiënt eerst', () => { const n = parseName('jansen 1234 beetplaat ok_0.stl'); assert.equal(n.orderNo, '1234'); assert.equal(n.product, 'beetplaat'); assert.equal(n.jaw, 'ok'); assert.equal(n.patient, 'jansen'); });
 await test('naam: product eerst + hoofdletters', () => { const n = parseName('Lepel bk 5678 Pietersen_0_01.stl'); assert.equal(n.base, 'Lepel bk 5678 Pietersen'); assert.equal(n.jaw, 'bk'); assert.equal(n.patient, 'pietersen'); });
 await test('naam: kaak vastgeplakt', () => { const n = parseName('devriesbk 0042.stl'); assert.equal(n.jaw, 'bk'); assert.equal(n.patient, 'devries'); });
 await test('naam: ACTA met datum', () => { const n = parseName('bakker_bk_acta_19_11_2026.stl'); assert.equal(n.date, '2026-11-19'); assert.equal(n.orderNo, null); assert.equal(orderStem('bakker_bk_acta_19_11_2026.stl'), 'bakker_bk_acta_19_11_2026'); });
-await test('naam: vp/vb en kleur', () => { assert.equal(parseName('ten berge vp copydenture 0819_1.stl').jaw, 'ok+bk'); const n = parseName('smit po a3.5 0777_2.stl'); assert.equal(n.shade, 'A3.5'); assert.equal(n.product, 'provisorium'); });
+await test('naam: vp/vb en kleur', () => { assert.equal(parseName('van den linde vp copydenture 0123_1.stl').jaw, 'ok+bk'); const n = parseName('smit po a3.5 0777_2.stl'); assert.equal(n.shade, 'A3.5'); assert.equal(n.product, 'provisorium'); });
 await test('universeel → FDI', () => { assert.equal(universalToFDI(18), 37); assert.equal(universalToFDI(1), 18); assert.equal(universalToFDI(16), 28); assert.equal(universalToFDI(32), 48); assert.equal(jawOfTooth(46), 'ok'); assert.equal(jawOfTooth(16), 'bk'); });
 await test('3ox en inf lezen', () => {
   const ox = parse3ox(`<OrderInfo><ThreeShapeOrderNo>x 1234 lepel ok</ThreeShapeOrderNo><OperatorID>paula</OperatorID><CaseTypeID>Customized impression tray 37</CaseTypeID><DeliveryDate>2026-11-16T10:00:00Z</DeliveryDate><Material>"Denture base"</Material></OrderInfo><ModelElement displayName="Tray"><TypeID uNN="18" typeID="a" typeClass="CustomImpressionTray"/><Material displayName="Denture base" materialFamily="None">m</Material><CAMFile path="\\\\NAS\\x 1234 lepel ok_0.stl"/></ModelElement>`);
@@ -318,7 +332,7 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
 });
 
 // ---------- v65: tandenbibliotheek, opstelling, articulator, inslijpen ----------
-{
+await blok(async () => {
   const THREE = await import('three');
   const BVH = await import('../vendor/three-mesh-bvh.module.js');
   THREE.BufferGeometry.prototype.computeBoundsTree = BVH.computeBoundsTree; THREE.Mesh.prototype.raycast = BVH.acceleratedRaycast;
@@ -420,12 +434,12 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
 
   const { articulatorPoints, mandiblePose } = await import(J + 'articulator.js');
   await test('v65 articulator: protrusie naar voren/omlaag, laterotrusie zijwaarts, starre beweging', () => {
-    const fr = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, -1] }, pts = articulatorPoints(fr, [0, 45, -10], 'upper'); // bovenkaak: N omlaag, U = +z
+    const fr = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, -1] }, pts = articulatorPoints(fr, [0, 45, -10], 'upper'); // bovenkaak: N omlaag, U = +z, voren = +y, dus patiënt-links = −x
     const I = pts.I.clone(), mv = (k, a) => { const M = mandiblePose(pts, k, a); return { i: I.clone().applyMatrix4(M), cl: pts.CL.clone().applyMatrix4(M), cr: pts.CR.clone().applyMatrix4(M) }; };
     const p = mv('protrusion', 4); assert.ok(p.i.y - I.y > 3 && p.i.z < I.z, 'protrusie');
     assert.ok(Math.abs(p.cl.distanceTo(p.cr) - pts.CL.distanceTo(pts.CR)) < 1e-6, 'condylusafstand blijft');
-    const r = mv('right', 4); assert.ok(I.x - r.i.x > 3, 'naar rechts = −X'); assert.ok(r.cl.y > pts.CL.y + 2, 'balanscondylus naar voren');
-    const l = mv('left', 4); assert.ok(l.i.x - I.x > 3, 'naar links = +X');
+    const r = mv('right', 4); assert.ok(r.i.x - I.x > 3, 'naar rechts = +x'); assert.ok(r.cl.y > pts.CL.y + 2, 'balanscondylus naar voren');
+    const l = mv('left', 4); assert.ok(I.x - l.i.x > 3, 'naar links = −x');
     const o = mv('open', 10); assert.ok(o.i.z < I.z - 10, 'openen: incisaal omlaag');
   });
 
@@ -442,10 +456,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(r.verts > 10 && after > -0.03, `na slijpen ${after.toFixed(3)}`);
     assert.deepEqual(Array.from(b.geometry.getAttribute('position').array), Array.from(bPos), 'antagonist onveranderd');
   });
-}
+});
 
 // ---------- v65.3: scanbewerking ----------
-{
+await blok(async () => {
   const E = await import(J + 'scan-edit.js');
   const { demoJaw } = await import(J + 'demo.js');
   const { weld, boundaryLoops, edgeMap } = await import(J + 'mesh.js');
@@ -499,10 +513,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     const holed = E.deleteMask(jaw, hole), loops = s => boundaryLoops(weld(s, 1e-5)).loops.length;
     assert.ok(loops(holed) > loops(jaw)); const c = E.closeHoles(holed); assert.ok(c.filled >= 1); assert.equal(loops(c.soup), loops(jaw));
   });
-}
+});
 
 // ---------- v67: grote scans (snel lassen, uitsnijden met cache, vereenvoudigen met foutgrens) ----------
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), TR = await import(J + 'trim.js'), D = await import(J + 'decimate.js');
   const { anatomicJaw: AJ } = await import(J + 'demo.js');
   // referentie: de oude weld met tekstsleutels
@@ -560,10 +574,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(rep.reduced && rep.reduced.after <= 400000 && rep.reduced.maxDeviation <= 0.0101, JSON.stringify(rep.reduced));
     assert.equal(quality(weld(plate, 1e-6)).watertight, true);
   });
-}
+});
 
 // ---------- v67: omtrek tekenen, overtekenen, wegtrekken ----------
-{
+await blok(async () => {
   const CE = await import(J + 'contour-edit.js'), { ContourSet } = await import(J + 'contour.js');
   const circle = (R = 20, n = 120, z = 0) => Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI; return [R * Math.cos(a), R * Math.sin(a), z]; });
   const radius = p => Math.hypot(p[0], p[1]);
@@ -614,10 +628,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     const s = cs.setPoints('beetplaat', pts, [0, 0, 1]);
     assert.equal(s.closed, true); assert.ok(s.points.length <= 61);
   });
-}
+});
 
 // ---------- v68: vastlopen (snelheid) en plaatrand = scanrand ----------
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), B = await import(J + 'bvh.js'), T = await import(J + 'trim.js'), SH = await import(J + 'shell.js');
   const { WaxLayer } = await import(J + 'wax.js'), { ContourSet, editableOutline } = await import(J + 'contour.js'), C = await import(J + 'csg.js');
   const lower = anatomicJaw({ jaw: 'lower' }).soup;
@@ -708,10 +722,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.equal(q.components, 1, 'mini-blokje (0,5 mm³) weggelaten'); assert.ok(Math.abs(Math.abs(q.volume) - 1000) < 1e-3);
     const r2 = await C.unionSoups([box([0, 0, 0], 5), box([20, 0, 0], 3)]); assert.equal(M.quality(M.weld(r2.soup, 1e-5)).components, 2, 'groot los deel blijft');
   });
-}
+});
 
 // ---- v69: buitenkant als iso-oppervlak (geen scherven meer op betande scans) ----
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), SH = await import(J + 'shell.js'), X = await import(J + 'meshcheck.js'), B = await import(J + 'bvh.js');
   const { dentateJaw } = await import(J + 'demo-dentate.js');
   const dent = (await dentateJaw({ missing: [36, 37], noise: 0.02, columns: 40, rows: 24 })).soup;
@@ -751,10 +765,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     let worst = 0; for (const v of rim) worst = Math.max(worst, bvh.closest(m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]));
     assert.ok(worst < 0.4, `scanrand tot plaat ${worst.toFixed(3)} mm (kartels gladgestreken)`);
   });
-}
+});
 
 // ---- v70: lepel langs de scanrand, nauwkeuriger afdrukruimte, dun weefselblok, binnen een omtrek knippen ----
-{
+await blok(async () => {
   const M = await import(J + 'mesh.js'), SH = await import(J + 'shell.js'), X = await import(J + 'meshcheck.js');
   const TR = await import(J + 'trim.js'), CS = await import(J + 'csg.js');
   const { dentateJaw } = await import(J + 'demo-dentate.js');
@@ -786,6 +800,18 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     const t0 = performance.now(); SH.shell(anatomicJaw({ jaw: 'upper' }).soup, { gap: 0.005, wall: 8, reverse: true, method: 'iso' }, {});
     assert.ok(performance.now() - t0 < 8000, `8 mm iso ${(performance.now() - t0).toFixed(0)} ms (liep rond de rand weg)`);
   });
+  await test('v93 weefselblok: snijvlak 0,002 mm in de plaat, langs de rand 0,005 mm eronder, gesloten en zonder zelfdoorsnijding', async () => {
+    const { TriBVH } = await import(J + 'bvh.js');
+    for (const jaw of ['lower', 'upper']) {
+      const surf = anatomicJaw({ jaw }).soup, base = M.weld(surf, 1e-5), loops = M.boundaryLoops(base).loops, rim = Array.from(loops.sort((p, r) => r.length - p.length)[0], v => [0, 1, 2].map(k => base.positions[v * 3 + k]));
+      const b = SH.shell(surf, { gap: -0.002, allowNegativeGap: true, rimGap: { gap: 0.005, width: 2.5, lines: [rim] }, wall: 2.5, reverse: true, method: 'iso', quick: true }, {}), m = M.weld(b, 1e-6), q = M.quality(m);
+      assert.ok(q.watertight && q.nonManifold === 0 && q.components === 1, `${jaw}: ${JSON.stringify(q)}`); assert.ok(X.selfIntersections(m).pairs <= 10, jaw);
+      const B = new TriBVH(surf), n = [0, 0], bad = [0, 0];
+      for (let i = 0; i < m.positions.length; i += 3) { const p = [0, 1, 2].map(k => m.positions[i + k]), d = B.closest(...p, 0.05); if (d === Infinity) continue; const a = B.face * 9, u = [0, 1, 2].map(k => surf[a + 3 + k] - surf[a + k]), w = [0, 1, 2].map(k => surf[a + 6 + k] - surf[a + k]), up = u[0] * w[1] - u[1] * w[0] > 0 ? 1 : -1, N = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], h = up * Math.sign([0, 1, 2].reduce((s, k) => s + (p[k] - B.point[k]) * N[k], 0)) * d;
+        const r = Math.min(...rim.map(c => Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]))); if (r > 4) { n[0]++; if (Math.abs(h - 0.002) > 0.0005) bad[0]++; } else if (r < 2) { n[1]++; if (Math.abs(h + 0.005) > 0.0012) bad[1]++; } }
+      assert.ok(n[0] > 2000 && n[1] > 200 && bad[0] < 0.01 * n[0] && bad[1] < 0.03 * n[1], `${jaw}: binnen ${bad[0]}/${n[0]}, rand ${bad[1]}/${n[1]}`);
+    }
+  });
   await test('v70 clipToOutline: alleen binnen de omtrek (0,4 mm erbinnen), een inham blijft vrij', async () => {
     const box = []; const P = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => [x * 20, y * 20, z * 5])));
     for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) box.push(...P[a], ...P[b], ...P[c], ...P[a], ...P[c], ...P[d]);
@@ -800,10 +826,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(worst > 0.3, `dichtst bij of buiten de omtrek: ${worst.toFixed(3)} mm (moet ± 0,4 mm erbinnen)`);
     const vol = Math.abs(q.volume), expect = (9.2 * 9.2 - 4.8 * 6.4) * 10; assert.ok(Math.abs(vol - expect) / expect < 0.05, `volume ${vol.toFixed(1)} (verwacht ± ${expect.toFixed(1)})`);
   });
-}
+});
 
 // ---- v71: taalkeuze (Nederlands / English / Deutsch) ----
-{
+await blok(async () => {
   const { tr } = await import(J + 'i18n.js');
   const DATA = (await import(J + 'i18n-data.js')).default;
   const { readFileSync } = await import('node:fs');
@@ -831,10 +857,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.equal(tr('Xyzzy plugh', 'en'), 'Xyzzy plugh');
     assert.equal(tr('12,0 mm', 'en'), '12.0 mm'); assert.equal(tr('12,0 mm', 'de'), '12,0 mm');
   });
-  await test('v71 taal: elke zichtbare tekst in index.html en orders.html heeft een vertaling', () => {
-    const SAME = new Set(['CAD', 'ZIP', 'CSV', 'JSON', 'Digital Denture CAD']); // merknamen: hoeven niet vertaald
+  await test('v71 taal: elke zichtbare tekst in index.html, orders.html en scanner.html heeft een vertaling', () => {
+    const SAME = new Set(['CAD', 'ZIP', 'CSV', 'JSON', 'Digital Denture CAD', 'Digital', 'Denture CAD']); // merknamen: hoeven niet vertaald
     const bad = [];
-    for (const f of ['index.html', 'orders.html']) {
+    for (const f of ['index.html', 'orders.html', 'scanner.html']) {
       const html = readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/<(script|style|noscript|code|kbd)\b[\s\S]*?<\/\1>/g, '<x>');
       const texts = html.split(/<[^>]*>/).map(t => t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim());
       for (const m of html.matchAll(/\s(?:title|placeholder|aria-label)="([^"]*)"/g)) texts.push(m[1]);
@@ -847,10 +873,10 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     }
     assert.ok(!bad.length, 'zonder vertaling:\n' + bad.slice(0, 20).join('\n'));
   });
-}
+});
 
 // ---------- v72 ----------
-{
+await blok(async () => {
   const { splitParts, barBlocks, partZone, keepOutlineClear } = await import(J + 'parts.js');
   const { tidyBorder } = await import(J + 'border.js');
   const { untangle } = await import(J + 'contour.js');
@@ -969,9 +995,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(!/omtrek|verwijder|teruggedraaid/.test(tr(msg, 'de')), tr(msg, 'de'));
     assert.equal(tr('Rand strak: franjes weg (47.325 facetten) · 1 inham dicht (7,0 mm breed) · 2 gaten gedicht. ↶ Terug zet het terug.', 'en'), 'Edge tidied: fringes removed (47,325 faces) · 1 notch closed (7.0 mm wide) · 2 holes closed. ↶ Back restores it.');
   });
-}
+});
 // ---------- v73 ----------
-{
+await blok(async () => {
   const { keepOutlineClear, barBlocks, wallAroundRelief } = await import(J + 'parts.js');
   const { axisBasis, outlinePolygon } = await import(J + 'trim.js');
   const { capUnderRim } = await import(J + 'construct.js');
@@ -1034,6 +1060,17 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(Math.abs(q.volume - (15 * 10 * 3.5 - 2 * 10 * 1.5)) < 0.05, `volume ${q.volume}`);
   });
 
+  await test('v93 pasvlak uit één snede: geen randje rond een tand die door de plaat stak, en ingestelde ruimte blijft ook onder de tand vrij', async () => {
+    await loadManifold();
+    const plate = box(0, 20, 0, 20, 0, 3), tooth = box(8, 12, 8, 12, -4, 8), levels = s => [...new Set([...s].filter((v, i) => i % 3 === 2 && v < 0.5).map(v => Math.round(v * 1e4) / 1e4))].sort((a, b) => a - b);
+    const under = z => [async () => box(-2, 22, -2, 22, -6, z)], one = await unionSubtractClip([plate, tooth], [], under(0.002)), q = quality(weld(one, 1e-6)); // zoals tissueMakers in main.js: 0,002 mm ín de plaat
+    assert.ok(q.watertight && q.nonManifold === 0 && q.components === 1, JSON.stringify(q)); assert.deepEqual(levels(one), [0.002], 'één vlak'); assert.deepEqual(levels(await unionSubtractClip([plate, tooth], [], under(-0.005))), [-0.005, 0], 'zo was het: een randje van 0,005 mm');
+    // ruimte 0,2 mm: de plaat begint op 0,2; de laag ertussen (tot 0,05 mm in de plaat) wordt alleen uit de tand gesneden
+    const high = box(0, 20, 0, 20, 0.2, 3.2), r = {}, free = await unionSubtractClip([high, tooth], [], under(0.002), r, { spacer: async () => box(-2, 22, -2, 22, 0, 0.25) }); const f = quality(weld(free, 1e-6));
+    assert.ok(r.spacer && f.watertight && f.components === 1, JSON.stringify([r, f])); assert.deepEqual(levels(free), [0.2], 'ruimte onder de tand vrij'); assert.ok(Math.abs(f.volume - (400 * 3 + 16 * (8 - 3.2))) < 0.05, `volume ${f.volume}`);
+    const r2 = {}, still = await unionSubtractClip([high, tooth], [], under(0.002), r2, { spacer: async () => { throw Error('laag mislukt'); } }); assert.ok(r2.spacerError && still.length, 'zonder die laag gaat het werk gewoon door');
+  });
+
   await test('v73 rand aanvullen met gewicht: alleen waar het moet, zachte overgang, kruist niet', () => {
     const out = []; for (let x = -10; x < 10; x += 0.5) for (let y = -10; y < 10; y += 0.5) out.push(x, y, 0, x + 0.5, y, 0, x + 0.5, y + 0.5, 0, x, y, 0, x + 0.5, y + 0.5, 0, x, y + 0.5, 0);
     const sheet = Float32Array.from(out), w = p => p[1] > 9.9 ? Math.max(0, Math.min(1, (6 - Math.abs(p[0])) / 3)) : 0;
@@ -1079,9 +1116,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     for (let i = 0; i < cap.length; i += 3) { const x = cap[i], y = cap[i + 1], z = cap[i + 2]; if (Math.abs(x) > 6 || Math.abs(y) < 1.5 || Math.abs(y) > 8) continue; worst = Math.min(worst, z - k * y); }
     assert.ok(worst > inner + 0.3, `onderkant ${worst.toFixed(2)} mm verticaal boven de helling, afdrukruimte ${inner.toFixed(2)}`);
   });
-}
+});
 // ---------- v74: iso-oppervlak van een veld en anatomisch tandvlees ----------
-{
+await blok(async () => {
   const { isoFieldSync } = await import(J + 'isofield.js');
   const { gingivaSteps, signedDistanceToSheet, footprintFields } = await import(J + 'gingiva.js');
   const { anatomicTooth } = await import(J + 'crowns.js');
@@ -1137,9 +1174,9 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(pap > zen + 1.2, `papil ${(pap - h0).toFixed(2)} mm, zenit ${(zen - h0).toFixed(2)} mm`);
     assert.ok(low > 0.3 * level && low < level, `onderkant ${low.toFixed(2)} mm: in de basiswand`);
   });
-}
+});
 // ---------- v75: gladde kap over de steg ----------
-{
+await blok(async () => {
   const { smoothCapSteps } = await import(J + 'capsmooth.js');
   const { signedDistanceToSheet } = await import(J + 'gingiva.js');
   const { barBlocks } = await import(J + 'parts.js');
@@ -1171,7 +1208,7 @@ await test('was: ondersnijdingen langs een schuine insteekas opvullen, bewerken,
     assert.ok(qa.watertight && qa.nonManifold === 0 && qa.components === 1, JSON.stringify(qa));
     assert.equal(selfIntersections(weld(all, 1e-6)).pairs, 0);
   });
-}
+});
 // ---------- v76: middellijn uit symmetrie, tandmaat in verhouding met de kaak ----------
 for (const jawName of ['upper', 'lower']) {
   await test(`v76 middellijn ${jawName}: gedraaide kaak, één kant 6 mm korter gescand → M op de middellijn`, () => {
@@ -1726,7 +1763,7 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
   }
 });
 // ---------- v85: losse elementen in sockets basaal aangepast aan de kam ----------
-{
+await blok(async () => {
   // kam als open oppervlak (hoogteveld z = h(x, y)), element als gesloten cilinder (hals op z = c, as langs a)
   const ridgeSheet = (h, { x0 = -12, x1 = 12, y0 = -12, y1 = 12, step = 0.4 } = {}) => {
     const out = [], P = (x, y) => [x, y, h(x, y)];
@@ -1777,7 +1814,7 @@ await test('v84 anatomische kronen in de goede richting: mesiale kant mesiaal (h
     const c = await crownClearance([near, far], surface, F, { floor: 1 });
     assert.ok(c.length === 1 && c[0].fdi === 46 && c[0].d > 0.4 && c[0].d < 0.8, `alleen 46 te laag: ${JSON.stringify(c)}`);
   });
-}
+});
 // ---------- v86: ruimte boven de kam bij het opstellen ----------
 await test('v86 ruimte boven de kam: 7 op het tuber weg, anders het vlak recht omhoog (kleinste som, ≤ 2,5 mm)', async () => {
   const { roomPlan } = await import(J + 'sockets.js');
@@ -1819,19 +1856,32 @@ await test('v87 gravure: letters als gesloten stempel (buitenlussen en gaten), p
   assert.deepEqual(L.splitTwo('LAB-2026-001'), ['LAB-2026-', '001']);
   assert.equal(L.labelFor(''), '');
 });
-await test('v87 gravure: plek in het verhemelte (bovenkaak, links, 9 mm van de middellijn), diepte volgt het oppervlak; te dun → niet', async () => {
+await test('v93 rechts en links: elk elementnummer staat aan de goede kant van de mond, in beide kaken', async () => {
+  // Los van het programma: een patiënt kijkt naar het noorden (+y), omhoog is +z; zijn rechterhand wijst naar het oosten (+x).
+  const { archFrame, defaultFrame, placeTeeth } = await import(J + 'setup.js'), { otherSide } = await import(J + 'teeth.js'), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const jaw of ['lower', 'upper']) {
+    const occl = jaw === 'lower' ? [0, 0, 1] : [0, 0, -1], east = [25, 0, 0], west = [-25, 0, 0], front = [0, 35, 0], f = archFrame({ R: east, M: front, L: west }, jaw, occl); // in de mond
+    assert.ok(dot(f.X, [-1, 0, 0]) > 0.999, `${jaw}: X wijst naar links (het westen)`); assert.equal(f.swapped, false);
+    for (const t of placeTeeth(jaw === 'upper' ? [16, 13, 11, 21, 23, 26] : [46, 43, 41, 31, 33, 36], f, { occlusalHeight: 8 })) {
+      const q = Math.floor(t.fdi / 10), right = q === 1 || q === 4; assert.equal(t.position.x > 0, right, `${t.fdi} staat ${right ? 'rechts' : 'links'}`);
+    }
+  }
+  // een model op tafel, occlusaal omhoog, front van je af: bij een bovenkaak ligt patiënt-rechts links van je, bij een onderkaak rechts
+  assert.ok(defaultFrame('upper').X[0] === 1 && defaultFrame('lower').X[0] === -1); assert.deepEqual([13, 23, 46, 36].map(otherSide), [23, 13, 36, 46]);
+});
+await test('v87 gravure: plek in het verhemelte (bovenkaak, rechts, 9 mm van de middellijn), diepte volgt het oppervlak; te dun → niet', async () => {
   const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
   await loadManifold();
-  const frame = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'upper' };
+  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'upper' };
   // 'verhemelte': plaat x −25…25, y −15…35, polijstzijde z = 0 (naar N), dikte 'th'
   const slab = th => { const b = [[-25, 25], [-15, 35], [-th, 0]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
     const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
     quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
     quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1)); return Float32Array.from(f); };
-  // zijdelingse elementen op 22 mm van de middellijn (patiënt-links = +X = −x)
-  const teeth = []; for (const [k, y] of [[4, 25], [5, 18], [6, 10], [7, 2]]) { teeth.push({ fdi: 20 + k, p: [-22, y, 3] }, { fdi: 10 + k, p: [22, y, 3] }); }
+  // zijdelingse elementen op 22 mm van de middellijn (patiënt-links = +X = +x)
+  const teeth = []; for (const [k, y] of [[4, 25], [5, 18], [6, 10], [7, 2]]) { teeth.push({ fdi: 10 + k, p: [-22, y, 3] }, { fdi: 20 + k, p: [22, y, 3] }); }
   const plate = slab(2.2), site = await L.findLabelSite(plate, { frame, teeth, text: 'LAB-2026-001' });
-  assert.ok(site.ok, site.reason); assert.equal(site.h, 3); assert.equal(site.lines.length, 1); assert.equal(site.side, 1);
+  assert.ok(site.ok, site.reason); assert.equal(site.h, 3); assert.equal(site.lines.length, 1); assert.equal(site.side, -1);
   assert.ok(Math.abs(site.C[0] + 9) < 1e-6 && Math.abs(site.C[1] - 14) < 1e-6 && Math.abs(site.C[2]) < 1e-6, site.C.join());
   assert.ok(Math.abs(site.U[1] - 1) < 1e-9 && Math.abs(site.W[2] - 1) < 1e-9, 'tekst langs de boog, normaal naar de tong');
   const stamp = L.labelStamp(site, { depth: 0.35 }), out = await unionSubtract([plate], [stamp]);
@@ -1844,21 +1894,439 @@ await test('v87 gravure: plek in het verhemelte (bovenkaak, links, 9 mm van de m
   const thin = await L.findLabelSite(slab(1.6), { frame, teeth, text: 'LAB-2026-001' });
   assert.equal(thin.ok, false); assert.equal(thin.reason, 'basis te dun');
 });
-await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale flens links, tekst rechtop, niet gespiegeld', async () => {
+await test('v87 gravure: lepel in de onderkaak (zonder elementen) — linguale flens rechts, tekst rechtop, niet gespiegeld', async () => {
   const L = await import(J + 'label.js'), { unionSubtract, loadManifold } = await import(J + 'csg.js');
   await loadManifold();
-  const frame = { O: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'lower', width: 40, depth: 30 };
-  // linguale flens links: wand x 12…15, y −15…25, z −10…4 (de tongkant x = 12 kijkt naar de middellijn)
+  const frame = { O: [0, 0, 0], X: [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], jaw: 'lower', width: 40, depth: 30 };
+  // linguale flens rechts: wand x 12…15, y −15…25, z −10…4 (de tongkant x = 12 kijkt naar de middellijn)
   const b = [[12, 15], [-15, 25], [-10, 4]], v = (i, j, k) => [b[0][i], b[1][j], b[2][k]], f = [];
   const quad = (a, c, d, e) => f.push(...a, ...c, ...d, ...a, ...d, ...e);
   quad(v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)); quad(v(0,0,0), v(0,1,0), v(1,1,0), v(1,0,0)); quad(v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1));
   quad(v(0,1,0), v(0,1,1), v(1,1,1), v(1,1,0)); quad(v(0,0,0), v(0,0,1), v(0,1,1), v(0,1,0)); quad(v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1));
   const wall = Float32Array.from(f), site = await L.findLabelSite(wall, { frame, text: '1234 JANSEN' });
-  assert.ok(site.ok, site.reason); assert.equal(site.side, 1); assert.equal(site.h, 3); assert.equal(site.fdi, null);
+  assert.ok(site.ok, site.reason); assert.equal(site.side, -1); assert.equal(site.h, 3); assert.equal(site.fdi, null);
   const near = (a, e, m) => assert.ok(a.every((x, i) => Math.abs(x - e[i]) < 1e-6), `${m}: ${a.map(x => x.toFixed(3))}`);
   near(site.W, [-1, 0, 0], 'naar de tong'); near(site.V, [0, 0, 1], 'letters rechtop'); near(site.U, [0, -1, 0], 'van voor naar achter gelezen');
   near(site.C, [12, 6, -1.5], 'midden'); // ⅕ van de diepte, 1,5 mm onder de kamtop
   const q = quality(weld(await unionSubtract([wall], [L.labelStamp(site)]), 1e-6));
   assert.equal(q.open, 0); assert.equal(q.nonManifold, 0); assert.equal(q.components, 1);
 });
-console.log(`\n${pass}/${pass + fail} geslaagd`); process.exit(fail ? 1 : 0);
+await test('v88 kanaal voor een steg in een weefselzijde: plat voor de analyse (zelfde facetten), een smalle kam niet', async () => {
+  const { flattenChannels } = await import(J + 'channel.js');
+  // hoogteveld als gaas (0,25 mm): z = f(x, y)
+  const sheet = f => { const out = [], g = 0.25; for (let y = -10; y < 35; y += g) for (let x = -30; x < 30; x += g) {
+    const a = [x, y, f(x, y)], b = [x + g, y, f(x + g, y)], c = [x + g, y + g, f(x + g, y + g)], d = [x, y + g, f(x, y + g)];
+    out.push(...a, ...b, ...c, ...a, ...c, ...d); } return Float32Array.from(out); };
+  // boog (straal 20 rond (0, 10)) voor y > 10: kanaal 5 mm breed, 6 mm hoog met loodrechte wanden
+  const r = (x, y) => Math.hypot(x, y - 10), inBand = (x, y) => y > 10 && Math.abs(r(x, y) - 20) < 2.5;
+  const chan = sheet((x, y) => inBand(x, y) ? 6 : 0), res = flattenChannels(chan, { axis: [0, 0, 1] });
+  const bandArea = Math.PI * 20 * 5; // halve ring: π·r·breedte
+  assert.ok(res.area > 0.8 * bandArea && res.area < 1.4 * bandArea, `oppervlak ${res.area.toFixed(0)} (band ${bandArea.toFixed(0)})`);
+  assert.ok(res.rise > 5.5, `hoogte ${res.rise}`); assert.equal(res.soup.length, chan.length);
+  let hiBand = 0, moved = 0;
+  for (let i = 0; i < chan.length; i += 3) { if (inBand(chan[i], chan[i + 1])) hiBand = Math.max(hiBand, res.soup[i + 2]); if (res.soup[i + 2] !== chan[i + 2]) moved++;
+    else if (Math.abs(res.soup[i] - chan[i]) > 0) moved++; }
+  assert.ok(hiBand < 2.2, `kanaal na afvlakken ${hiBand.toFixed(2)} mm (rug langs het midden ≤ 0,6 × 2,5 mm)`);
+  assert.equal(res.near([0, 30, 0]), true, 'boven het kanaal'); assert.equal(res.near([0, 0, 0]), false, 'ver ervandaan');
+  // een smalle, hoge maar glooiende kam (Gauss, σ 1,5 mm, 3 mm hoog) is geen kanaal
+  const ridge = sheet((x, y) => y > 10 ? 3 * Math.exp(-((r(x, y) - 20) ** 2) / (2 * 1.5 ** 2)) : 0), r2 = flattenChannels(ridge, { axis: [0, 0, 1] });
+  assert.equal(r2.area, 0); assert.equal(r2.soup, ridge);
+});
+// v89: dunne vinnen (flapjes van het product, beide kanten meegenomen) uit een weefselzijde
+const V89 = async () => {
+  const { removeFins, findFins } = await import(J + 'fins.js');
+  const { insertBlade, gridSheet } = await import('./blade.mjs');
+  const { toSoup } = await import(J + 'mesh.js'), { TriBVH } = await import(J + 'bvh.js'), { selfIntersections } = await import(J + 'meshcheck.js');
+  const base = toSoup(gridSheet({ size: 12, step: 0.5, h: (x, y) => 0.02 * (x - 6) ** 2 }));
+  const deviation = (soup, ref) => { // grootste afstand tot ref: hoekpunten, ribmiddens en zwaartepunten
+    const T = new TriBVH(ref); let mx = 0;
+    for (let i = 0; i < soup.length; i += 9) for (const [a, b, c] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
+      const d = T.closest(a * soup[i] + b * soup[i + 3] + c * soup[i + 6], a * soup[i + 1] + b * soup[i + 4] + c * soup[i + 7], a * soup[i + 2] + b * soup[i + 5] + c * soup[i + 8], 5);
+      if (d > mx) mx = d; }
+    return mx; };
+  const withFin = (o, src = base) => toSoup(insertBlade(weld(src, 1e-5), o));
+  return { removeFins, findFins, base, deviation, withFin, selfIntersections, anatomicJaw, gridSheet, toSoup };
+};
+await test('v89 vinnen: rechte vin (0,2–0,4 mm) en omgeslagen of aangedrukt flapje weg, gat dichtgeritst, terug op het oppervlak', async () => {
+  const { removeFins, findFins, base, deviation, withFin, selfIntersections } = await V89();
+  for (const [o, name] of [
+    [{ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.3 }, 'rechte vin 0,3 mm'],
+    [{ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.2 }, 'rechte vin 0,2 mm'],
+    [{ axis: 'y', at: 6, from: 2, to: 10, depth: 1.0, t: 0.4 }, 'rechte vin 0,4 mm'],
+    [{ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: 0.1 }, 'omgeslagen flapje'],
+    [{ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: -0.05 }, 'aangedrukt flapje'],
+  ]) {
+    const s = withFin(o), r = removeFins(s), m = weld(r.soup, 1e-6), q = quality(m);
+    assert.deepEqual([r.report.fins, r.report.filled, r.report.open], [1, 1, 0], name);
+    assert.deepEqual([q.holes, q.nonManifold, q.flipped, q.components], [1, 0, 0, 1], name + ': één rand, manifold, één deel');
+    assert.equal(selfIntersections(m).pairs, 0, name + ': snijdende paren');
+    assert.equal(findFins(r.soup).reduce((a, b) => a + b, 0), 0, name + ': daarna niets meer gevonden');
+    const d = deviation(r.soup, base); assert.ok(d < 0.02, `${name}: ${d.toFixed(3)} mm van het oppervlak zonder vin`);
+    assert.ok(r.designedFrom > 0 && r.designedFrom < r.soup.length / 9, name + ': vulling achteraan, als aangevuld');
+  }
+  // het aangedrukte flapje snijdt het oppervlak: vooraf snijdende paren
+  assert.ok(selfIntersections(weld(withFin({ axis: 'x', at: 5, from: 2, to: 10, shape: 'flap', width: 1.5, t: 0.3, c: -0.05 }), 1e-6)).pairs > 10);
+});
+await test('v89 vinnen: een kaak, een dikke vin (0,6 mm) en een kanaal voor een steg blijven precies gelijk', async () => {
+  const { removeFins, findFins, base, withFin, gridSheet, toSoup } = await V89();
+  for (const jaw of ['upper', 'lower']) {
+    const s = anatomicJaw({ jaw }).soup, r = removeFins(s, { designedFrom: 123 });
+    assert.equal(findFins(s).reduce((a, b) => a + b, 0), 0, jaw); assert.equal(r.soup, s, jaw + ': zelfde scan'); assert.equal(r.designedFrom, 123);
+  }
+  const thick = withFin({ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.6 }), r = removeFins(thick);
+  assert.equal(r.report.fins, 0, 'vin van 0,6 mm (geen flapje meer)'); assert.equal(r.soup, thick);
+  // kanaal van 5 mm breed met loodrechte wanden van 6 mm (zoals voor een steg, v88): wanden ver uit elkaar
+  const chan = toSoup(gridSheet({ size: 20, step: 0.25, h: (x, y) => Math.abs(y - 10) < 2.5 ? 6 : 0 }));
+  assert.equal(findFins(chan).reduce((a, b) => a + b, 0), 0, 'kanaal');
+});
+await test('v89 vinnen: aangevuld deel blijft achteraan, vin dwars op de scanrand: inham dicht, één rand zonder vlinders', async () => {
+  const { removeFins, base, withFin, deviation } = await V89();
+  // aangevuld (paars): de laatste 200 facetten van de scan, ver van de vin
+  const s = withFin({ axis: 'x', at: 6, from: 2, to: 10, depth: 1.5, t: 0.3 }), nf = s.length / 9;
+  const order = new Uint32Array(nf).map((_, i) => i); // scan zó dat facetten met y > 11 achteraan staan (aangevuld)
+  const yc = i => (s[i * 9 + 1] + s[i * 9 + 4] + s[i * 9 + 7]) / 3, sorted = Array.from(order).sort((a, b) => (yc(a) > 11) - (yc(b) > 11) || a - b);
+  const s2 = new Float32Array(s.length); sorted.forEach((f, i) => s2.set(s.subarray(f * 9, f * 9 + 9), i * 9));
+  const df = sorted.findIndex(f => yc(f) > 11), r = removeFins(s2, { designedFrom: df });
+  const n2 = r.soup.length / 9, yc2 = i => (r.soup[i * 9 + 1] + r.soup[i * 9 + 4] + r.soup[i * 9 + 7]) / 3;
+  for (let i = 0; i < r.designedFrom; i++) assert.ok(yc2(i) <= 11, 'gescand vóór designedFrom');
+  for (let i = r.designedFrom; i < r.designedFrom + (nf - df); i++) assert.ok(yc2(i) > 11, 'aangevuld blijft aangevuld');
+  // vin vanaf de rand van de scan naar binnen: na het weghalen een smalle inham, die dicht gaat (rand weer als eerst)
+  const e = withFin({ axis: 'y', at: 6, from: 0, to: 6, depth: 1.2, t: 0.3 }), re = removeFins(e), m = weld(re.soup, 1e-6), bl = boundaryLoops(m);
+  assert.deepEqual([re.report.fins, re.report.filled, re.report.open], [1, 1, 0]);
+  assert.equal(bl.loops.length, 1); assert.equal(bl.branching, false, 'geen vlinder in de rand');
+  const d = deviation(re.soup, base); assert.ok(d < 0.02, `${d.toFixed(3)} mm`);
+});
+await test('v89 vinnen: de vulling volgt de kromming van de kaak (plooi, buccaal, aan de rand) tot op 0,05 mm', async () => {
+  const { removeFins, deviation, withFin } = await V89();
+  const jaw = anatomicJaw({ jaw: 'upper', frena: false }).soup; // zonder frenula: daaronder is het echte oppervlak onbekend
+  for (const [o, name] of [
+    [{ axis: 'x', at: 38, from: -6, to: 6, depth: 1.5, t: 0.3 }, 'labiaal, front'],
+    [{ axis: 'y', at: -16, from: 21, to: 27, depth: 1.2, t: 0.2 }, 'buccaal'],
+    [{ axis: 'x', at: 36, from: 8, to: 14, shape: 'flap', width: 1.5, t: 0.4, c: 0.08 }, 'omgeslagen flapje in de plooi'],
+    [{ axis: 'y', at: 17, from: 30, to: 40, depth: 1.2, t: 0.3 }, 'dwars over de plooi tot de scanrand'],
+  ]) {
+    const r = removeFins(withFin(o, jaw)), fill = r.soup.subarray(r.designedFrom * 9);
+    const d = deviation(fill, jaw); assert.ok(d < 0.05, `${name}: vulling tot ${d.toFixed(3)} mm van de kaak`);
+  }
+});
+await test('v90 demokaak: langere kam en hangend tuber (bult onder het distale deel van de 7); standaard precies gelijk', async () => {
+  const a = anatomicJaw({ jaw: 'upper' }), b = anatomicJaw({ jaw: 'upper', tuber: 0, xEnd: 24 });
+  assert.equal(a.soup.length, b.soup.length); assert.ok(a.soup.every((v, i) => v === b.soup[i]), 'zonder tuber en met de standaardlengte precies gelijk');
+  const L = anatomicJaw({ jaw: 'upper', xEnd: 29 }), T = anatomicJaw({ jaw: 'upper', xEnd: 29, tuber: 3.5 });
+  assert.equal(L.truth.archY.xEnd, 29); assert.equal(L.soup.length, T.soup.length);
+  const { y0, k } = T.truth.archY, H = T.truth.heightAt, H0 = L.truth.heightAt, crest = x => [x, y0 - k * x * x];
+  // op de kam: niets in het front en bij de 6 (≥ 15 mm langs de boog voor het einde), de bult op het einde
+  for (const x of [0, 10, 20]) assert.ok(Math.abs(H(...crest(x)) - H0(...crest(x))) < 0.01, `kam bij x = ${x}`);
+  const top = H(...crest(28.6)) - H0(...crest(28.6)); assert.ok(top > 3 && top < 3.5, `bult op het kameinde ${top.toFixed(2)} mm`);
+  // dwars op de kam (σ 4,5 mm): 9 mm palatinaal nog geen 0,1 × de top
+  const [cx, cy] = crest(28.6), dx = 2 * k * 28.6, l = Math.hypot(1, dx), p = [cx - dx / l * -9, cy - 1 / l * 9];
+  assert.ok(H(...p) - H0(...p) < 0.1 * top + 0.01, 'smal: alleen onder de kam');
+});
+// ---------- v91: bijsnijlijn zonder frenulum-inkeping; randringen die achteruit lopen ----------
+await test('v91 scan voorbereiden: bijsnijlijn zonder frenulum-inkeping — geen inham dicht over een frenulum, de analyse vindt ze daarna nog allemaal', async () => {
+  const { trimByOutline, axisBasis } = await import(J + 'trim.js'); const { smoothOutline, cleanRim } = await import(J + 'scan-edit.js');
+  const { untangle } = await import(J + 'contour.js'); const { tidyBorder } = await import(J + 'border.js'); const { keepComponentNear } = await import(J + 'prep.js');
+  for (const opts of [{}, { xEnd: 29 }]) {
+    const { soup } = anatomicJaw({ jaw: 'upper', ...opts });
+    const lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'upper', [0, 0, 1]);
+    const { an } = A.analyseJaw(verticalCaster(soup), frame);
+    assert.equal(an.frena.length, 3, 'labiaal en twee buccale frenula');
+    // zoals prepareScan: voorgestelde omtrek, gladgestreken (4 mm), + 5 mm, alleen de kaak, rand opschonen, inhammen dicht
+    const prep = notchFrena => {
+      const ol = A.proposeOutline(verticalCaster(soup), an, 'basis', { notchFrena });
+      const t = trimByOutline(soup, untangle(smoothOutline(ol.points, 4), axisBasis(frame.N)), frame.N, { margin: 5 });
+      return tidyBorder(cleanRim(keepComponentNear(t.soup, lm.M).soup).soup, { fringe: 1.5, notchWidth: 10 });
+    };
+    const oud = prep(true), nieuw = prep(false);
+    // de inkeping bij elk frenulum werd na het bijsnijden een 'inham' in de scanrand en dichtgemaakt (frenulum weg)
+    assert.ok(oud.report.notches.length >= 4, `met inkeping: ${oud.report.notches.length} inhammen dicht`);
+    assert.ok(nieuw.report.notches.length <= 2, `zonder inkeping alleen achter (hamulus): ${nieuw.report.notches.length}`);
+    const { an: an2 } = A.analyseJaw(verticalCaster(nieuw.soup), frame);
+    assert.equal(an2.frena.length, 3, `na het voorbereiden nog alle frenula: ${an2.frena.map(f => f.t.toFixed(2))}`);
+    assert.ok(an2.frena.some(f => Math.abs(f.t) < 0.05), 'labiaal frenulum (midden)');
+  }
+});
+await test('v91 randringen: een ring die plaatselijk achteruit loopt wordt daar gladgemaakt, de rest blijft precies gelijk', async () => {
+  const { unfoldRings } = await import(J + 'shell.js');
+  // cirkelvormige rand (r = 10 mm, 200 punten), normaal omhoog, richting naar buiten; bij punt 100 kantelt de normaal 30°
+  // tegen de looprichting in (zoals in een hoek van de lepelrand): de bovenste ring (2 mm hoog) springt daar 1 mm terug
+  const ns = 200, qP = new Float64Array(ns * 3), qN = new Float64Array(ns * 3), qT = new Float64Array(ns * 3), qH = new Float64Array(ns).fill(2), qI = new Float64Array(ns), rq = 0.5;
+  for (let q = 0; q < ns; q++) {
+    const a = 2 * Math.PI * q / ns, tilt = q === 100 ? Math.PI / 6 : 0, tx = -Math.sin(a), ty = Math.cos(a);
+    qP.set([10 * Math.cos(a), 10 * Math.sin(a), 0], q * 3); qT.set([Math.cos(a), Math.sin(a), 0], q * 3);
+    qN.set([-tx * Math.sin(tilt), -ty * Math.sin(tilt), Math.cos(tilt)], q * 3);
+  }
+  const makeRings = () => [0, 1, 2, 3, 4].map(s => { const phi = Math.PI / 2 * (1 - s / 4), cs = Math.cos(phi), sn = Math.sin(phi), R = new Float32Array(ns * 3); for (let q = 0; q < ns; q++) for (let j = 0; j < 3; j++) { const o = q * 3 + j; R[o] = qP[o] + (qH[q] - rq) * qN[o] - rq * qT[o] + rq * (sn * qT[o] + cs * qN[o]); } return R; });
+  const back = rings => { let n = 0; for (const R of rings) for (let q = 0; q < ns; q++) { const a = q * 3, b = ((q + 1) % ns) * 3, d = [0, 1, 2].map(j => R[b + j] - R[a + j]), e = [0, 1, 2].map(j => qP[b + j] - qP[a + j]); if (d[0] * e[0] + d[1] * e[1] + d[2] * e[2] < 0.25 * Math.hypot(...d) * Math.hypot(...e)) n++; } return n; };
+  const before = makeRings(), N0 = Float64Array.from(qN); assert.ok(back(before) > 0, 'eerst achteruit');
+  const r = unfoldRings(makeRings, before, false, qP, qH, qI, qN, qT, ns);
+  assert.ok(r.rounds > 0 && r.left === 0, JSON.stringify(r));
+  assert.equal(back(makeRings()), 0, 'daarna overal vooruit');
+  for (const q of [0, 50, 150]) for (let j = 0; j < 3; j++) assert.equal(qN[q * 3 + j], N0[q * 3 + j], `punt ${q} onveranderd`);
+  // niets te doen: niets veranderd
+  const flat = Float64Array.from(qN), r2 = unfoldRings(makeRings, makeRings(), false, qP, qH, qI, qN, qT, ns);
+  assert.equal(r2.points, 0); assert.ok(qN.every((v, i) => v === flat[i]));
+});
+// ---------- v92 ----------
+await blok(async () => {
+  const { guessJaw, jawFromName } = await import(J + 'jawguess.js');
+  const { readMesh } = await import(J + 'meshread.js');
+  const { writeSTL } = await import(J + 'stl.js');
+  const turn = (s, a, b) => { const o = new Float32Array(s.length), [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; for (let i = 0; i < s.length; i += 3) { const x = s[i] * ca - s[i + 1] * sa, y = s[i] * sa + s[i + 1] * ca, z = s[i + 2]; o[i] = x + 20; o[i + 1] = y * cb - z * sb; o[i + 2] = y * sb + z * cb - 9; } return o; };
+  await test('v92 kaak herkennen: boven en onder aan de vorm, ook gedraaid of op zijn kop; zonder verhemelte niet zeker', () => {
+    for (const opts of [{ torus: true }, { asym: 1 }]) { const up = anatomicJaw({ jaw: 'upper', ...opts }).soup; for (const [a, b] of [[0.8, 0.5], [2.2, Math.PI - 0.2]]) { const g = guessJaw(turn(up, a, b)); assert.equal(g.jaw, 'upper'); assert.ok(g.sure > 0.9, `boven ${g.sure}`); } }
+    // onderkaak: labmodel met een vlakke sokkel in de tongruimte → zeker; smalle hoefijzerscan → wel 'onder', maar dan vraagt het programma het
+    const low = anatomicJaw({ jaw: 'lower' }).soup; let z = Infinity; for (let i = 2; i < low.length; i += 3) z = Math.min(z, low[i]);
+    const base = new Float32Array(low.length + 18); base.set(low); base.set([-40, -35, z + 1, 40, -35, z + 1, 40, 35, z + 1, -40, -35, z + 1, 40, 35, z + 1, -40, 35, z + 1], low.length);
+    for (const [a, b] of [[0.8, 0.5]]) { const g = guessJaw(turn(base, a, b)), h = guessJaw(turn(low, a, b)); assert.equal(g.jaw, 'lower'); assert.ok(g.sure > 0.7, `sokkel ${g.sure}`); assert.equal(h.jaw, 'lower'); assert.ok(h.sure < 0.5, `hoefijzer ${h.sure}`); }
+  });
+  await test('v92 kaak uit de bestandsnaam', () => {
+    for (const n of ['jansen 1234 bk.stl', 'UpperJaw.stl', 'scan_bovenkaak_2.ply', 'Oberkiefer.obj', 'maxilla-final.stl']) assert.equal(jawFromName(n), 'upper', n);
+    for (const n of ['1234_ok_0.stl', 'LowerJawScan.stl', 'onderkaak.stl', 'mandibula.ply', 'Unterkiefer 1.stl']) assert.equal(jawFromName(n), 'lower', n);
+    for (const n of ['scan.stl', 'look.stl', 'boven en onder.stl', 'bokaal.stl']) assert.equal(jawFromName(n), null, n);
+  });
+  await test('v92 PLY en OBJ: zelfde driehoeken als de STL, veelhoeken gesplitst, meters en centimeters omgerekend', () => {
+    const V = [[0, 0, 0], [60, 0, 0], [60, 50, 0], [0, 50, 0], [30, 25, 20]], F = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2, 1]], enc = t => new TextEncoder().encode(t), tris = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2], [0, 2, 1]];
+    const want = Float32Array.from(tris.flatMap(t => t.flatMap(i => V[i]))), same = (s, what) => { assert.equal(s.length, want.length, what); for (let i = 0; i < s.length; i++) assert.ok(Math.abs(s[i] - want[i]) < 1e-4, `${what} ${i}: ${s[i]} ≠ ${want[i]}`); };
+    const head = (fmt, T, I) => `ply\nformat ${fmt} 1.0\ncomment test\nelement vertex 5\nproperty ${T} x\nproperty ${T} y\nproperty ${T} z\nproperty uchar red\nelement face 5\nproperty list uchar ${I} vertex_indices\nproperty uchar vlag\nend_header\n`;
+    const ascii = readMesh(enc(head('ascii', 'float', 'int') + V.map(v => v.map(x => x / 1000).join(' ') + ' 255').join('\n') + '\n' + F.map(f => `${f.length} ${f.join(' ')} 1`).join('\n') + '\n').buffer, 'a.ply'); assert.equal(ascii.factor, 1000); same(ascii.soup, 'PLY tekst (meters)');
+    for (const [fmt, le] of [['binary_little_endian', true], ['binary_big_endian', false]]) {
+      const h = enc(head(fmt, 'double', 'uint')), d = new DataView(new ArrayBuffer(5 * 25 + F.reduce((a, f) => a + 2 + 4 * f.length, 0))); let o = 0;
+      for (const v of V) { for (const x of v) { d.setFloat64(o, x, le); o += 8; } d.setUint8(o++, 9); } for (const f of F) { d.setUint8(o++, f.length); for (const i of f) { d.setUint32(o, i, le); o += 4; } d.setUint8(o++, 1); }
+      const b = new Uint8Array(h.length + o); b.set(h); b.set(new Uint8Array(d.buffer), h.length); const r = readMesh(b.buffer, 'b.ply'); assert.equal(r.factor, 1); same(r.soup, fmt);
+    }
+    const obj = readMesh(enc('# app\no kaak\n' + V.map(v => 'v ' + v.map(x => x / 10).join(' ') + ' 0.5 0.5 0.5').join('\n') + '\nvn 0 0 1\n' + F.map((f, k) => 'f ' + f.map(i => `${k % 2 ? i - 5 : i + 1}//1`).join(' ')).join('\n')).buffer, 'c.obj'); assert.equal(obj.factor, 10); same(obj.soup, 'OBJ (centimeters, ook negatieve nummers)');
+    same(readMesh(writeSTL(want), 'd.stl').soup, 'STL'); assert.throws(() => readMesh(enc('ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n').buffer, 'e.ply'), /alleen losse punten/);
+  });
+});
+
+// ---------- v92: scans van apps en van de telefoon ----------
+const veld = (nx, ny, f, skip = () => false, flip = () => false) => { const o = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (skip(i, j)) continue; const p = (a, b) => [a, b, f(a, b)], A = p(i, j), B = p(i + 1, j), C = p(i + 1, j + 1), D = p(i, j + 1); for (const t of [[A, B, C], [A, C, D]]) o.push(...(flip(i, j) ? [t[0], t[2], t[1]] : t).flat()); } return Float32Array.from(o); };
+await test('v92 omgekeerde vlekken: de meerderheid bepaalt de kant, daarna zijn alle gaten te vinden en dicht', async () => {
+  const { orientPatches, edgeMap, boundaryLoops } = await import(J + 'mesh.js'), { repairScan } = await import(J + 'prep.js'), { tidyBorder } = await import(J + 'border.js'), f = (x, y) => 5 * Math.sin(x / 9) * Math.cos(y / 8);
+  const hole = (i, j) => (i > 30 && i < 38 && j > 10 && j < 17) || (i === 5 && j === 20), turned = (i, j) => (i > 8 && i < 19 && j > 5 && j < 14) || (i === 29 && j === 12), soup = veld(50, 30, f, hole, turned), up = s => { let n = 0; for (let i = 0; i < s.length; i += 9) if ((s[i + 3] - s[i]) * (s[i + 7] - s[i + 1]) - (s[i + 4] - s[i + 1]) * (s[i + 6] - s[i]) > 0) n++; return n / (s.length / 9); };
+  const o = orientPatches(weld(soup, 1e-5)); assert.equal(o.flips, 2 * (10 * 8 + 1)); const T = edgeMap(o.mesh); let same = 0; for (let e = 0; e < T.n; e++) same += T.same[e]; assert.equal(same, 0); assert.equal(boundaryLoops(o.mesh).loops.length, 3);
+  const good = veld(50, 30, f, hole), g = orientPatches(weld(good, 1e-5)); assert.equal(g.flips, 0);
+  const r = repairScan(soup, { maxHoleEdges: 10 }); assert.equal(r.report.turned, 162); assert.equal(r.report.holesFilled, 1); assert.equal(r.report.holesLeft, 1); assert.equal(up(r.soup), 1);
+  const t = tidyBorder(r.soup, { designedFrom: r.report.designedFrom, fringe: 0, notchWidth: 0 }); assert.equal(t.report.holes, 1); const m = weld(t.soup, 1e-5); assert.equal(boundaryLoops(m).loops.length, 1); assert.equal(quality(m).nonManifold, 0);
+});
+await test('v92 weefselstops: altijd op de lepel, ook als een referentiepunt ernaast of op de rand ligt; losse stukken worden gemeld', async () => {
+  const { stopPoints } = await import(J + 'construct.js'), { looseParts, flipAll } = await import(J + 'mesh.js'), s = veld(40, 40, () => 0, (i, j) => Math.hypot(i - 19.5, j - 19.5) > 18);
+  const P = stopPoints(s, [[20, 20, 0], [37.6, 20, 0], [20, 44, 0], [20, 90, 0], [20.4, 20, 0]]); assert.equal(P.length, 3); assert.deepEqual(P[0], [20, 20, 0]); for (const p of P) assert.ok(Math.hypot(p[0] - 20, p[1] - 20) < 16.6, `stop op ${p}`); assert.ok(P[1][0] > 33 && P[2][1] > 33);
+  const box = (c, h) => { const v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map(q => q.map((x, k) => c[k] + h * (x - 0.5))), q = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]; return q.flatMap(([a, b, d, e]) => [a, b, d, a, d, e].flatMap(i => v[i])); }, cav = [...toSoupOf(flipAll(weld(Float32Array.from(box([0, 0, 0], 2)), 1e-6)))];
+  assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...cav]), 1e-6)), 0, 'holte is geen los stuk'); assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...box([20, 0, 0], 3), ...box([-20, 0, 0], 3)]), 1e-6)), 2);
+});
+
+await test('v92 lip- en wangbandjes: smalle uitsparing precies om het bandje, ernaast blijft de rand in de plooi', async () => {
+  const { carveFrena } = await import(J + 'frena.js'), { resampleLoop, axisBasis } = await import(J + 'trim.js'), { smoothOutline } = await import(J + 'scan-edit.js'), { roundTips } = await import(J + 'contour.js'), { TriBVH } = await import(J + 'bvh.js');
+  for (const jaw of ['upper', 'lower']) {
+    const { soup } = anatomicJaw({ jaw }), B = new TriBVH(soup), cast = (o, d) => { const t = B.ray(...o, ...d); return Number.isFinite(t) ? { point: o.map((v, k) => v + d[k] * t) } : null; }, frame = archFrame(autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), jaw, [0, 0, 1]), { an } = A.analyseJaw(cast, frame), basis = axisBasis(frame.N);
+    const fin = p => resampleLoop(roundTips(smoothOutline(resampleLoop(p, 0.6), 2.5), basis, { radius: 3.5 }), 0.6), old = fin(A.proposeOutline(cast, an, 'basis').points), r = carveFrena(fin(A.proposeOutline(cast, an, 'basis', { notchFrena: false }).points), cast, an, 'basis'), near = (L, q) => L.reduce((a, p) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); return d < a[0] ? [d, p] : a; }, [Infinity, null]);
+    assert.equal(r.frena.length, an.frena.length, `${jaw}: elk bandje uitgespaard`); assert.ok(validContour(r.points.map(p => basis.project(p).map(v => v * 10))), `${jaw}: omtrek kruist zichzelf`);
+    const at = an.frena.filter(f => f.side === 'buccal').map(f => an.profiles[f.i]), beside = an.profiles.filter(p => !p.missing && Math.abs(p.t) < 0.6 && at.every(q => Math.hypot(p.crest[0] - q.crest[0], p.crest[1] - q.crest[1]) > 4)), worst = L => Math.max(...beside.map(p => near(L, p.buccal.sulcus.p)[0]));
+    assert.ok(beside.length > 8 && worst(r.points) < 0.9, `${jaw}: rand ${worst(r.points).toFixed(2)} mm van de plooi`); assert.ok(worst(old) > worst(r.points) + 0.5, `${jaw}: eerst ${worst(old).toFixed(2)} mm`);
+    for (const p of at) { const top = near(r.points, p.buccal.sulcus.p)[1]; assert.ok(p.buccal.pts.every(q => Math.hypot(q.p[0] - top[0], q.p[1] - top[1]) > 1.5 || q.h > p.buccal.sulcus.h + 0.2), `${jaw}: rand loopt door het bandje`); }
+  }
+});
+await test('v92 handvat: de onderkant volgt de plaat en steekt nergens in het weefsel', async () => {
+  const { handleGeometry } = await import(J + 'construct.js'), { TriBVH } = await import(J + 'bvh.js');
+  for (const [jaw, opts] of [['upper', { base: 2, labial: 6, sink: 1 }], ['lower', { base: 2, labial: 2, sink: 3.25 }]]) {
+    const { soup } = anatomicJaw({ jaw }), B = new TriBVH(soup), top = (x, y) => { const t = B.ray(x, y, 60, 0, 0, -1); return Number.isFinite(t) ? 60 - t : null; }, frame = archFrame(autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), jaw, [0, 0, 1]), conform = q => { const z = top(q[0], q[1]); return z == null ? null : [q[0], q[1], z + opts.sink]; };
+    for (const p of [{}, { reach: 14, bend: 0.85, height: 10 }, { yaw: 25, width: 20 }]) { const m = weld(handleGeometry(frame, p, { ...opts, conform }), 1e-6), q = quality(m); assert.equal(q.open + q.nonManifold + q.flipped, 0, 'handvat gesloten'); let deep = 0; for (let i = 0; i < m.positions.length; i += 3) { const z = top(m.positions[i], m.positions[i + 1]); if (z != null) deep = Math.max(deep, z - m.positions[i + 2]); } assert.ok(deep <= 0, `${jaw}: ${deep.toFixed(2)} mm in het weefsel`); }
+  }
+});
+
+// ---------- v92: scannen met telefoon en lijnlaser ----------
+await blok(async () => {
+  const { MARKERS, CODES, DISC, WALL, sheetPDF, inkAt } = await import(J + 'scan/blad.js');
+  const { Scan, gaps } = await import(J + 'scan/meting.js');
+  const { Cloud, orient, surface } = await import(J + 'scan/vlak.js');
+  const { LijnSim } = await import('./lijnsim.mjs'); const { TriBVH } = await import(J + 'bvh.js');
+  const mids = s => { const o = []; for (let i = 0; i < s.length; i += 9) o.push([0, 1, 2].map(k => (s[i + k] + s[i + 3 + k] + s[i + 6 + k]) / 3)); return o; };
+  const pct = (e, x) => { const a = [...e].sort((p, q) => p - q); return a[Math.floor(x * (a.length - 1))]; };
+  await test('v92 scanblad: merktekens zijn ook gedraaid niet te verwarren; PDF heeft twee A4-bladzijden op ware grootte', () => {
+    const turn = c => { let o = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (c >> (y * 4 + x) & 1) o |= 1 << (x * 4 + (3 - y)); return o; }, bits = n => { let c = 0; for (; n; n &= n - 1) c++; return c; }, all = CODES.map(c => { const r = [c]; for (let k = 0; k < 3; k++) r.push(turn(r[k])); return r; });
+    for (let i = 0; i < all.length; i++) { for (let k = 1; k < 4; k++) assert.ok(bits(all[i][0] ^ all[i][k]) >= 3, `teken ${i} lijkt gedraaid op zichzelf`); for (let j = 0; j < i; j++) for (const c of all[j]) assert.ok(bits(all[i][0] ^ c) >= 3, `teken ${i} lijkt op ${j}`); }
+    assert.equal(MARKERS.filter(m => m.on === 'disc').length, DISC.count); for (const m of MARKERS.filter(q => q.on === 'wall')) for (const c of m.c) assert.ok(Math.abs(c[0]) < WALL.width / 2 - 3 && c[1] > 3 && c[1] < WALL.height - 3);
+    assert.ok(inkAt(0, 0.02, 0.5) && !inkAt(0, 1.2, 0.5));
+    const pdf = new TextDecoder('latin1').decode(sheetPDF(t => t + ' ü')), at = [...pdf.matchAll(/(\d{10}) 00000 n/g)].map(m => +m[1]); assert.equal((pdf.match(/MediaBox \[0 0 595\.276 841\.89\]/g) ?? []).length, 2); at.forEach((o, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj`, o), `verwijzing ${i + 1}`)); assert.ok(pdf.includes('55 84 m 155 84 l S'), 'lijn van 100 mm'); assert.ok(pdf.includes('q 2.834646 0 0 2.834646'), 'schaal mm → punten');
+  });
+  await test('v92 lijnscan: brandpunt, draaihoek en gipsvorm uit nagebootste camerabeelden; stilstand, te snel en ontbrekend blad tellen niet mee', () => {
+    const N = 120, sim = new LijnSim({ frames: N }), S = new Scan(), { w, h } = sim; let info, last;
+    for (let i = 0; i < 5; i++) info = S.frame(sim.frame(i * 22), w, h); assert.equal(info.disc, 16); assert.ok(info.wall >= 5, `wandkaart ${info.wall}`); assert.ok(Math.abs(S.K.f / sim.K.f - 1) < 0.006, `brandpunt ${S.K.f} ≠ ${sim.K.f}`);
+    let t = 0; for (let i = 0; i < 24; i++) { last = sim.frame(i); info = S.frame(last, w, h, { record: true, t: t += 250 }); assert.ok(!info.why, info.why); assert.ok(Math.abs(((info.deg - 3 * i + 540) % 360) - 180) < 0.15, `hoek ${info.deg} ≠ ${3 * i}`); } assert.equal(info.side, 'l'); assert.ok(info.off < 4 && info.high > 55 && info.high < 68 && Math.abs(info.dist - 290) < 25, JSON.stringify([info.off, info.high, info.dist]));
+    const n = S.frames.length; assert.equal(n, 24); S.frame(last, w, h, { record: true, t: t += 250 }); assert.equal(S.frames.length, n, 'hetzelfde beeld telt niet dubbel'); info = S.frame(sim.frame(25), w, h, { record: true, t: t += 30 }); assert.equal(info.why, 'snel'); assert.equal(S.frames.length, n);
+    const blank = last.slice(); blank.fill(128, 0, w * 380 * 4); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'wand'); blank.fill(128); assert.equal(S.frame(blank, w, h, { record: true, t: t += 250 }).why, 'schijf'); assert.equal(S.frames.length, n);
+    const told = [], b = S.build({ tell: v => told.push(v) }), B = new TriBVH(sim.model.soup), e = mids(b.soup).map(p => B.closest(...p)); assert.ok(b.soup.length / 9 > 6000, `${b.soup.length / 9} driehoeken`); assert.ok(pct(e, 0.5) < 0.08 && pct(e, 0.95) < 0.4, `afwijking ${pct(e, 0.5)} / ${pct(e, 0.95)}`); assert.equal(told.at(-1), 1);
+    const c = S.build({ scale: 0.97 }), size = s => { let a = Infinity, z = -Infinity; for (let i = 2; i < s.length; i += 3) { a = Math.min(a, s[i]); z = Math.max(z, s[i]); } return z - a; }; assert.ok(Math.abs(size(c.soup) / size(b.soup) - 0.97) < 0.02, 'gemeten testlijn bepaalt de maat'); S.reset(); assert.throws(() => S.build(), /Te weinig beelden/);
+  });
+  await test('v92 laserlijn: het midden klopt bij een smalle en een brede lijn, een kleurgrens is geen lijn, een schuin afgesneden eind telt licht', async () => {
+    const { laserPeaks, keepChains } = await import(J + 'scan/laser.js'), w = 360, h = 280; let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+    for (const [sig, slope] of [[1.6, 0.25], [4, 0.6], [7, 0.25], [4, 1.4]]) { // lijnbreedte in pixels, richting (kolommen per rij)
+      const c = Math.hypot(1, slope), x0 = w / 2 - slope * h / 2, off = (x, y) => (x - x0 - slope * y) / c, im = new Uint8ClampedArray(w * h * 4).fill(255), cut = y => y > 190; // onderin houdt de lijn schuin op
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4, wood = x < 40, g = cut(y + (x - x0 - slope * y) * 0.8) ? 0 : Math.exp(-(off(x, y) ** 2) / (2 * sig * sig)); im[o] = (wood ? 130 : 190) + 62 * g + 5 * rnd(); im[o + 1] = (wood ? 112 : 188) + 6 * g + 5 * rnd(); im[o + 2] = (wood ? 90 : 186) + 4 * g + 5 * rnd(); }
+      const raw = laserPeaks(im, w, h, { d: 8 }), pk = keepChains(raw), e = [], wrong = [], strong = []; assert.ok(raw.d >= 2.2 * sig, `venster ${raw.d} bij σ ${sig}`);
+      for (let i = 0; i < pk.length; i += 4) { const y = pk[i + 1], d = Math.abs(off(pk[i], y)); assert.ok(pk[i] > 55 || d < 6, 'de rand van de tafel is geen lijn'); if (y > 30 && y < 150) { e.push(d); strong.push(pk[i + 2]); } if (d > 1) wrong.push(pk[i + 2]); }
+      assert.ok(e.length > 60, `${e.length} pieken bij σ ${sig}, helling ${slope}`); assert.ok(pct(e, 0.5) < 0.15 && pct(e, 0.95) < 0.4, `midden ${pct(e, 0.5).toFixed(2)} / ${pct(e, 0.95).toFixed(2)} px bij σ ${sig}, helling ${slope}`); assert.ok(!wrong.length || pct(wrong, 1) < 0.6 * pct(strong, 0.5), `scheve piek telt ${(pct(wrong, 1) / pct(strong, 0.5)).toFixed(2)} mee`);
+    }
+  });
+  await test('v92 oppervlak uit laserlijnen: ruimte tussen de lijnen dicht, een echt gat blijft open, niets buiten de rand', () => {
+    const f = (x, y) => 10 - (x * x + y * y) / 60, C = new Cloud(); let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5; for (let x = -16; x <= 16; x += 1.6) for (let y = -15; y <= 15; y += 0.2) if (Math.hypot(x - 7, y) > 4.5) C.add(x, y, f(x, y) + 0.05 * rnd(), 0, -200, 200, 1); for (let k = 0; k < 30; k++) C.add(40 * rnd(), 40 * rnd(), 25 + 10 * rnd(), 0, -200, 200, 1); // losse spiegelingen
+    const o = orient(C), s = surface(C, o), m = mids(s), e = m.map(([x, y, z]) => Math.abs(z - f(x, y))); assert.ok(m.length > 8000, `${m.length}`); assert.ok(pct(e, 0.5) < 0.02 && pct(e, 1) < 0.15, `afwijking ${pct(e, 0.5)} / ${pct(e, 1)}`); assert.ok(m.every(([x, y]) => Math.abs(x) < 16.7 && Math.abs(y) < 15.7), 'buiten de rand'); assert.ok(m.every(([x, y]) => Math.hypot(x - 7, y) > 2.8), 'echt gat is dichtgemaakt');
+    const g = gaps(s); assert.ok(g > 0.01 && g < 0.1, `gaten ${g}`); const q = quality(weld(s, 1e-5)); assert.equal(q.nonManifold, 0);
+  });
+});
+// ---------- v93: hoektanden in de modelanalyse ----------
+await blok(async () => {
+  const C2 = await import(J + 'canines.js'), { archFrame, placeTeeth, framePoint } = await import(J + 'setup.js'), { layoutArch, toothDimensions } = await import(J + 'teeth.js'), { TriBVH } = await import(J + 'bvh.js');
+  const castOf = soup => { const T = new TriBVH(soup); return (o, d) => { const t = T.ray(o[0], o[1], o[2], d[0], d[1], d[2], 1e-6, 1e5); return Number.isFinite(t) ? { point: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t] } : null; }; };
+  const jaw = (o, { noise = 0, shift = 0 } = {}) => {
+    const { soup, truth } = anatomicJaw(o); if (noise) { let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5, M = new Map(); for (let i = 0; i < soup.length; i += 3) { const k = soup[i] + ',' + soup[i + 1]; let g = M.get(k); if (g == null) M.set(k, g = (rnd() + rnd() + rnd()) * 2 * noise); soup[i + 2] += g; } }
+    const info = occlusalAxis(soup), lm = autoLandmarks(soup, info); if (shift) lm.M = [lm.M[0] + shift, lm.M[1], lm.M[2]]; const frame = archFrame(lm, o.jaw, info.axis), cast = castOf(soup); return { truth, lm, frame, cast, an: A.analyseJaw(cast, frame, {}).an };
+  };
+  await test('v93 middellijn: precies op de symmetrie-as (bovenkaak met en zonder torus, onderkaak)', () => {
+    for (const o of [{ jaw: 'upper' }, { jaw: 'upper', torus: true }, { jaw: 'upper', xEnd: 29 }, { jaw: 'lower' }]) { const { soup } = anatomicJaw(o), lm = autoLandmarks(soup, occlusalAxis(soup)); assert.ok(Math.abs(lm.M[0]) < 0.3, `${JSON.stringify(o)}: ${lm.M[0].toFixed(2)} mm naast het midden`); }
+  });
+  await test('v93 papil: gevonden binnen 0,8 mm (ruis, torus, plooien, smalle kaak, scheve middellijn, papil op de kam); zonder papil niets verzonnen', () => {
+    for (const [o, v] of [[{}, {}], [{ torus: true }, { noise: 0.05 }], [{ rugae: 1 }, {}], [{ papilla: 10 }, { noise: 0.05 }], [{ papilla: 3 }, {}], [{ asym: 0.5 }, {}], [{}, { shift: 2 }], [{ papillaHeight: 2 }, { shift: -2, noise: 0.05 }]]) { const j = jaw({ jaw: 'upper', ...o }, v), p = C2.findPapilla(j.cast, j.an); assert.ok(p, `${JSON.stringify([o, v])}: niet gevonden`); const e = Math.hypot(p.p[0] - j.truth.papilla[0], p.p[1] - j.truth.papilla[1]); assert.ok(e < 0.8, `${JSON.stringify([o, v])}: ${e.toFixed(2)} mm ernaast`); }
+    for (const o of [{}, { torus: true }, { asym: 0.5 }]) { const j = jaw({ jaw: 'upper', papilla: null, ...o }); assert.equal(C2.findPapilla(j.cast, j.an), null, JSON.stringify(o)); } const low = jaw({ jaw: 'lower' }); assert.equal(C2.findPapilla(low.cast, low.an), null, 'onderkaak');
+  });
+  await test('v93 hoektandpunten: bovenkaak op één lijn met de papil, onderkaak vóór het wangbandje; zonder houvast een gemiddelde dat niets verandert; zelf gezette punten gaan voor', () => {
+    const up = jaw({ jaw: 'upper' }), c = C2.canineAnalysis(up.cast, up.an); assert.equal(c.source, 'papil'); assert.ok(c.sure); assert.deepEqual([c.points.R.fdi, c.points.L.fdi], [13, 23]); assert.ok(c.points.R.xy[0] < 0 && c.points.L.xy[0] > 0, 'rechts en links');
+    for (const k of ['R', 'L']) assert.ok(Math.abs(c.points[k].xy[1] - c.papilla.y) < 0.3, 'op de lijn door de papil, loodrecht op de middellijn'); assert.ok(c.width > 27 && c.width < 38, `${c.width}`); assert.ok(Math.abs(c.skew) < 0.5);
+    const lo = jaw({ jaw: 'lower', frenaAt: 0.63 }), d = C2.canineAnalysis(lo.cast, lo.an); assert.equal(d.source, 'bandje'); assert.deepEqual([d.points.R.fdi, d.points.L.fdi], [43, 33]); for (const k of ['R', 'L']) { const b = lo.an.frena.filter(f => f.side === 'buccal' && (k === 'R' ? f.t < -0.2 : f.t > 0.2)).sort((p, q) => q.deficit - p.deficit)[0], q = [0, 1, 2].map(i => b.at[i] - lo.frame.O[i]), dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], at = C2.archSides(d.arch).near(dot(q, lo.frame.X), dot(q, lo.frame.Y)).s; assert.ok(Math.abs(d.premolar[k].s - at) < 0.2, `eerste premolaar bij het bandje (${(d.premolar[k].s - at).toFixed(2)} mm langs de boog)`); }
+    const no = jaw({ jaw: 'upper', papilla: null }), e = C2.canineAnalysis(no.cast, no.an); assert.equal(e.source, 'geschat'); assert.equal(e.sure, false); assert.equal(C2.fitToCanines(e, { avail: [50, 50] }), null); assert.ok(Math.abs(e.reach - e.mean) < 0.01);
+    const P = [0.3, 24, -5], pap = C2.canineAnalysis(no.cast, no.an, { hand: { P } }); assert.equal(pap.source, 'papil'); assert.ok(pap.papilla.hand && Math.abs(pap.points.R.p[1] - 24) < 0.6, 'lijn door de aangewezen papil');
+    const R = framePoint(up.frame, -18, 20), h = C2.canineAnalysis(up.cast, up.an, { hand: { R } }); assert.equal(h.source, 'hand'); assert.deepEqual(h.points.R.p, R); assert.ok(h.points.R.hand && !h.points.L.hand && Math.abs(h.points.L.s - c.points.L.s) < 1e-9);
+  });
+  await test('v93 maat uit de hoektandpunten: voortanden vullen tot het punt, zijtanden de rest; samen hooguit 20 % verschil en niet voorbij de kam', () => {
+    const w = [1, 2, 3, 4, 5, 6, 7].map(t => toothDimensions(10 + t, 1).md), can = reach => ({ sure: true, reach, widths: w }), len = r => (w[0] + w[1] + w[2]) * r.front + (w[3] + w[4] + w[5] + (r.omit7 ? 0 : w[6])) * r.back + (r.omit7 ? 0.75 : 0.9);
+    const a = C2.fitToCanines(can(C2.canineReach(w, 1.04)), { avail: [57, 58], omit7: false }); assert.ok(Math.abs(a.front - 1.04) < 1e-9 && !a.omit7 && !a.limited, JSON.stringify(a)); assert.ok(len(a) < 58.01);
+    const b = C2.fitToCanines(can(C2.canineReach(w, 1.05)), { avail: [42.5, 43.5], omit7: true }); assert.equal(b.limited, 'kam'); assert.ok(b.front < 1.05 && b.front - b.back <= 0.2001 && len(b) < 43.6, JSON.stringify(b)); const s = C2.fitToCanines(can(40), { avail: [60, 60], omit7: false }); assert.ok(s.front === 1.14 && s.limited === 'maat');
+    // na het aansluiten: de kronen nemen 8 % minder plaats in dan hun breedte
+    const now = { front: 1, back: 1, reach: { R: 17.2, L: 17.3 }, ends: [40, 40.2] }, r = C2.refineToCanines(can(18.5), { avail: [46, 46], omit7: true }, now); assert.ok(Math.abs(17.25 * r.front - 18.5) < 0.02, `${r.front}`);
+  });
+  await test('v93 opstellen met een eigen maat voor de voortanden en kortere kronen waar de hoogte op is', () => {
+    const front = 1.1, back = 0.9, sc = f => f % 10 <= 3 ? front : back, arch = t => [30 * t, 20 - 20 * t * t], ids = [13, 12, 11, 21, 22, 23, 14, 24], L = layoutArch(ids, { jaw: 'upper', arch, scale: sc }), at = f => L.find(t => t.fdi === f);
+    assert.ok(Math.abs(at(13).distance - C2.canineReach(C2.toothWidths('upper'), front)) < 1e-6); assert.ok(Math.abs(at(14).distance - at(13).distance - (toothDimensions(13, front).md + toothDimensions(14, back).md) / 2 - 0.15) < 1e-6);
+    const up = jaw({ jaw: 'upper' }), T = placeTeeth(ids, up.frame, { scale: sc, occlusalHeight: 12, heightOf: f => f % 10 === 3 ? 0.85 : 1 }), t = f => T.find(q => q.fdi === f), top = q => { let m = -Infinity; for (let i = 1; i < q.soup.length; i += 3) m = Math.max(m, q.soup[i]); return m; };
+    assert.ok(Math.abs(t(13).dims.height - 10 * front * 0.85) < 1e-6 && Math.abs(t(13).dims.md - 7.5 * front) < 1e-6, 'korter, niet smaller'); assert.ok(top(t(13)) < top(t(11))); assert.ok(Math.abs(t(14).dims.md - 7 * back) < 1e-6);
+  });
+});
+
+// ---------- v94: de maat van de tanden uit het voorbeeld, de kaak en de beethoogte ----------
+await blok(async () => {
+  const C2 = await import(J + 'canines.js'), T = await import(J + 'tandmaat.js'), B = await import(J + 'biterim.js'), K = await import(J + 'construct.js'), { unionSubtract } = await import(J + 'csg.js'), { archFrame, placeTeeth } = await import(J + 'setup.js'), { toothDimensions } = await import(J + 'teeth.js'), { TriBVH } = await import(J + 'bvh.js'), THREE = await import('three');
+  const castOf = soup => { const Q = new TriBVH(soup); return (o, d) => { const t = Q.ray(o[0], o[1], o[2], d[0], d[1], d[2], 1e-6, 1e5); return Number.isFinite(t) ? { point: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t] } : null; }; };
+  const jaw = o => { const { soup } = anatomicJaw(o), info = occlusalAxis(soup), frame = archFrame(autoLandmarks(soup, info), o.jaw, info.axis), cast = castOf(soup), an = A.analyseJaw(cast, frame, {}).an; return { frame, cast, an, crest: A.crestArch(an) }; };
+  const world = t => { const m = new THREE.Matrix4().compose(t.position, t.quaternion, new THREE.Vector3(1, 1, 1)), v = new THREE.Vector3(), o = new Float32Array(t.soup.length); for (let i = 0; i < o.length; i += 3) v.set(t.soup[i], t.soup[i + 1], t.soup[i + 2]).applyMatrix4(m).toArray(o, i); return { soup: o, m: m.elements }; };
+  const ids = (up, n) => [...Array(n)].flatMap((_, i) => up ? [11 + i, 21 + i] : [41 + i, 31 + i]), flat = (f, p) => [f.X, f.Y, f.N].map(a => a.reduce((s, v, k) => s + v * (p[k] - f.O[k]), 0));
+  // een oude prothese: tanden van een bekende maat op de boog van de kaak
+  const old = (j, n, scale, h) => { const up = j.frame.jaw === 'upper', L = placeTeeth(ids(up, n), j.frame, { arch: A.setupArch(j.an, { concept: 'gysi', scale, extend: 6 }), scale, occlusalHeight: h }); return { list: L, soup: concat(L.map(t => world(t).soup)) }; };
+  const concat = a => { const o = new Float32Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+  await test('v94 oude prothese lezen: aantal tanden, hoektanden binnen 0,7 mm, snijranden en knobbels binnen 0,1 mm (boven 92 en 108 %, onder 97 %)', () => {
+    for (const [o, n, scale, h] of [[{ jaw: 'upper', xEnd: 29 }, 7, 0.92, 12], [{ jaw: 'upper', xEnd: 29 }, 6, 1.08, 14], [{ jaw: 'lower' }, 6, 0.97, 11]]) {
+      const j = jaw(o), up = o.jaw === 'upper', d = old(j, n, scale, h), rim = B.analyseRim(d.soup, j.frame, j.crest), r = T.readTeeth(d.soup, j.frame, rim, C2.toothWidths(o.jaw)), tag = JSON.stringify([o.jaw, n, scale]); assert.equal(rim.kind, 'teeth', tag); assert.ok(r?.sure, `${tag}: niet te lezen`);
+      for (const [k, q] of [['R', up ? 1 : 4], ['L', up ? 2 : 3]]) { assert.equal(r.sides[k].n, n, `${tag}: ${r.sides[k].n} tanden ${k}`); const c = d.list.find(t => t.fdi === q * 10 + 3), p = flat(j.frame, c.position.toArray()), o3 = T.oldPlace(r, k, 3), s = r.ref.project(p[0], p[1]).s - r.sMid; assert.ok(Math.abs(s - o3.s) < 0.7, `${tag}: hoektand ${k} ${(s - o3.s).toFixed(2)} mm ernaast`);
+        for (let t = 1; t <= n; t++) { const w = world(d.list.find(x => x.fdi === q * 10 + t)).soup; let top = -Infinity; for (let i = 0; i < w.length; i += 3) top = Math.max(top, flat(j.frame, [w[i], w[i + 1], w[i + 2]])[2]); assert.ok(Math.abs(T.oldPlace(r, k, t).top - top) < 0.1, `${tag}: top ${q}${t} ${(T.oldPlace(r, k, t).top - top).toFixed(2)} mm ernaast`); } }
+      assert.equal(T.oldPlace(r, 'R', n + 1), null); const c = T.oldPlace(r, 'L', 4); assert.ok(Math.abs(T.oldHeight(r)(...c.p) - c.top) < 0.05, 'hoogte langs de rij'); assert.ok(Math.abs(r.size - scale) < 0.07, `${tag}: maat ${r.size}`);
+      // vlak gesleten (alles boven het occlusievlak − 1 mm eraf): lijkt op een wal, maar de tanden zijn nog te zien; een echte wal niet
+      const f = j.frame, flatTop = Float32Array.from(d.soup); for (let i = 0; i < flatTop.length; i += 3) { const p = flat(f, [flatTop[i], flatTop[i + 1], flatTop[i + 2]]), e = p[2] - (rim.plane.a + rim.plane.bx * p[0] + rim.plane.by * p[1] - 1); if (e > 0) for (let k = 0; k < 3; k++) flatTop[i + k] -= f.N[k] * e; }
+      const w = B.analyseRim(flatTop, f, j.crest), t = w.kind === 'rim' ? T.wornTeeth(flatTop, f, w, C2.toothWidths(o.jaw)) : T.readTeeth(flatTop, f, w, C2.toothWidths(o.jaw)); assert.ok(t?.sure, `${tag}: versleten tanden niet herkend (${w.kind})`); for (const k of ['R', 'L']) assert.ok(Math.abs(t.canine[k].s - r.canine[k].s) < 0.9, `${tag}: versleten, hoektand ${k} ${(t.canine[k].s - r.canine[k].s).toFixed(2)} mm`);
+    }
+    const j = jaw({ jaw: 'upper' }), wax = K.biteRim(j.frame, { width: 8, anteriorWidth: 5, height: 12, embed: 3, arch: A.setupArch(j.an, { concept: 'gysi', extend: 0 }) }); assert.equal(T.wornTeeth(wax, j.frame, B.analyseRim(wax, j.frame, j.crest), C2.toothWidths('upper')), null, 'een wal is geen prothese');
+  });
+  await test('v94 lijnen op de beetwal: groeven gesloten, na het scannen teruggelezen binnen 0,35 mm; een tweede lijn van de tandarts gaat voor; zonder lijnen niets verzonnen', async () => {
+    for (const o of [{ jaw: 'upper' }, { jaw: 'lower' }]) {
+      const j = jaw(o), can = C2.canineAnalysis(j.cast, j.an), arch = A.setupArch(j.an, { concept: 'gysi', extend: 0 }), sides = C2.archSides(can.arch), geo = { width: 8, anteriorWidth: 5, height: 13, embed: 3, arch }, plain = K.biteRim(j.frame, geo);
+      const near = xy => { let t = 0, d = Infinity; for (let i = 0; i <= 2000; i++) { const u = -1 + i / 1000, p = arch(u), e = Math.hypot(p[0] - xy[0], p[1] - xy[1]); if (e < d) { d = e; t = u; } } return t; }, at = (k, d = 0) => sides.at(k === 'R' ? -1 : 1, can.points[k].s + d), cut = async (soup, list) => { const G = K.rimGrooves(j.frame, list.map(xy => ({ t: near(xy), from: 4 })), geo); assert.equal(G.length, list.length); for (const g of G) { const q = quality(weld(g, 1e-6)); assert.ok(q.watertight && q.volume > 0, 'groef is een gesloten prisma'); } const r = await unionSubtract([soup], G), q = quality(weld(r, 1e-6)); assert.ok(q.watertight && q.components === 1, 'wal met lijnen gesloten'); return r; };
+      const read = soup => { const rim = B.analyseRim(soup, j.frame, j.crest); assert.equal(rim.kind, 'rim', rim.reason); const along = q => rim.ref.project(q[0], q[1]).s - rim.ref.sMid; return { along, r: T.rimLines(soup, j.frame, rim, { reach: C2.canineReach(can.widths), own: { mid: along([0, can.arch(0)[1]]), R: along(at('R')), L: along(at('L')) } }) }; };
+      const none = read(plain).r; assert.ok(!none.mid && !none.R && !none.L && !none.smile, `${o.jaw}: lijn verzonnen`);
+      const one = await cut(plain, [[0, can.arch(0)[1]], at('R'), at('L')]), a = read(one); for (const [k, q] of [['mid', [0, can.arch(0)[1]]], ['R', at('R')], ['L', at('L')]]) assert.ok(a.r[k] && Math.abs(a.r[k].s - a.along(q)) < 0.35, `${o.jaw} ${k}: ${a.r[k] ? (a.r[k].s - a.along(q)).toFixed(2) + ' mm' : 'niet gevonden'}`);
+      const two = read(await cut(one, [at('R', 2.4), at('L', 2.4)])); for (const k of ['R', 'L']) assert.ok(Math.abs(two.r[k].s - two.along(at(k, 2.4))) < 0.7, `${o.jaw} ${k}: de lijn van de tandarts telt niet (${(two.r[k].s - two.along(at(k, 2.4))).toFixed(2)} mm)`);
+    }
+    assert.equal(K.rimGrooves(jaw({ jaw: 'upper' }).frame, [{ t: 0, from: 9 }], { height: 10 }).length, 0, 'te kort voor een lijn');
+  });
+  await test('v94 hoektanden van het voorbeeld gaan voor op papil en wangbandje, een zelf gezet punt gaat daar weer voor; één lijn wordt gespiegeld', () => {
+    const j = jaw({ jaw: 'upper' }), c = C2.canineAnalysis(j.cast, j.an), S = C2.archSides(c.arch), at = (k, s) => S.at(k === 'R' ? -1 : 1, s), g = C2.canineAnalysis(j.cast, j.an, { given: { source: 'lijnen', R: at('R', 20), L: at('L', 21), arch: c.arch } });
+    assert.equal(g.source, 'lijnen'); assert.ok(g.sure && Math.abs(g.points.R.s - 20) < 0.05 && Math.abs(g.points.L.s - 21) < 0.05 && Math.abs(g.reach - 20.5) < 0.05); const m = C2.canineAnalysis(j.cast, j.an, { given: { source: 'lijnen', R: at('R', 20), L: null } }); assert.ok(Math.abs(m.points.L.s - 20) < 0.05, 'gespiegeld');
+    const e = C2.canineAnalysis(j.cast, j.an, { given: { source: 'lijnen', R: null, L: null, arch: c.arch } }); assert.equal(e.source, 'papil'); const far = C2.canineAnalysis(j.cast, j.an, { given: { source: 'prothese', R: at('R', 4), L: at('L', 4) } }); assert.equal(far.source, 'papil', 'een onmogelijke plek telt niet');
+    const p = c.points.R.p.map((v, i) => v + (i === 0 ? -1 : 0)), h = C2.canineAnalysis(j.cast, j.an, { given: { source: 'lijnen', R: at('R', 20), L: at('L', 20) }, hand: { R: p } }); assert.equal(h.source, 'hand'); assert.deepEqual(h.points.R.p, p); assert.ok(C2.fixedCanines(g) && C2.fixedCanines(h) && !C2.fixedCanines(c));
+    // vaste hoektanden: de maat mag verder van het gemiddelde, en eerst worden de zijtanden kleiner
+    const w = C2.toothWidths('upper'), fit = { avail: [60, 60], omit7: false }, wide = source => C2.fitToCanines({ sure: true, source, reach: C2.canineReach(w, 1.17), widths: w }, fit); assert.ok(Math.abs(wide('lijnen').front - 1.17) < 1e-6 && Math.abs(wide('papil').front - 1.14) < 1e-6); const tight = C2.fitToCanines({ sure: true, source: 'lijnen', reach: C2.canineReach(w, 1.05), widths: w }, { avail: [43.5, 43.5], omit7: true }); assert.ok(tight.front > 1.03 && tight.back < 0.9 && tight.back >= 0.82, JSON.stringify(tight));
+  });
+  await test('v94 lengte uit de beethoogte: kort als er weinig plaats is, natuurlijk als het past, hooguit 10 % langer; lachlijn en eigen lengte tellen mee; voortanden onderling hooguit 6 %', () => {
+    const j = jaw({ jaw: 'upper' }), F = j.frame, P = (x, y) => [0, 1, 2].map(k => F.O[k] + F.X[k] * x + F.Y[k] * y), q = [P(-60, -60), P(60, -60), P(60, 80), P(-60, 80)], ground = Float32Array.from([...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]]), arch = A.setupArch(j.an, { concept: 'gysi', extend: 6 }), height = t => toothDimensions(10 + t, 1).height, len = [];
+    for (const h of [8.5, 12.6, 18]) { const L = placeTeeth(ids(true, 6), F, { arch, occlusalHeight: h }).map(t => ({ fdi: t.fdi, soup: t.soup, m: world(t).m })), room = T.crownRoom(L, ground, F, { floor: 1.15, over: 1 }), c = T.chooseHeights(room, { upper: true, height }); len.push(c.k.get(1) * height(1)); assert.equal(room.size, 12); for (const a of [1, 2, 3]) for (const b of [1, 2, 3]) assert.ok(Math.abs(c.k.get(a) - c.k.get(b)) < 0.0601, `${h}: voortanden schelen ${(c.k.get(a) - c.k.get(b)).toFixed(3)}`); for (const [t, k] of c.k) { assert.ok(k >= 0.75 - 1e-9 && k <= 1.1 + 1e-9, `${h}: ${t} × ${k}`); const own = Math.min(room.get(10 + t).k, room.get(20 + t).k); assert.ok(k <= Math.max(0.75, own) + 1e-6, `${h}: ${t} past niet (${k.toFixed(2)} > ${own.toFixed(2)})`); } }
+    assert.ok(len[0] < 0.9 * height(1) && Math.abs(len[1] - height(1)) < 0.6 && len[2] > 1.05 * height(1) && len[2] <= 1.1 * height(1) + 1e-6, `lengtes ${len.map(v => v.toFixed(2)).join(' ')}`);
+    const wide = new Map(ids(true, 6).map(f => [f, { k: 1.35, room: 3 }])), central = o => T.chooseHeights(wide, { upper: true, height, ...o }).k.get(1) * height(1); assert.ok(Math.abs(central({ smile: 9.5 }) - 10) < 0.05, `lachlijn: ${central({ smile: 9.5 })}`); assert.ok(Math.abs(central({ manual: 0.9 }) / central({}) - 0.9) < 0.01, 'eigen lengte'); assert.ok(central({ size: { front: 1.18, back: 1 } }) * 1.18 < 12.81, 'nooit langer dan de langste tanden die er zijn');
+    assert.deepEqual([0.8, 1, 1.05, 2].map(v => +T.lengthFor(v).toFixed(3)), [0.8, 1, 1, 1.1]);
+  });
+  await test('v94 beethoogte op een wal: hoger of lager zonder dat boog of helling verandert; voortanden en zijtanden met een eigen maat', () => {
+    const j = jaw({ jaw: 'upper' }), arch = A.setupArch(j.an, { concept: 'gysi', extend: 0 }), rim = B.analyseRim(K.biteRim(j.frame, { width: 8, anteriorWidth: 5, height: 12, embed: 3, arch }), j.frame, j.crest), a = B.rimPlan(rim, { jaw: 'upper' }), b = B.rimPlan(rim, { jaw: 'upper', raise: 1.5 }), c = B.rimPlan(rim, { jaw: 'upper', scale: f => f % 10 <= 3 ? 1.15 : 0.9 });
+    for (const t of [-0.8, -0.3, 0, 0.5]) { const p = a.arch(t), q = b.arch(t); assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9); assert.ok(Math.abs(b.heightAt(...p) - a.heightAt(...p) - 1.5) < 1e-9 && Math.abs(b.rule.at(0, 1, p) - a.rule.at(0, 1, p) - 1.5) < 1e-9); } assert.ok(Math.abs(b.rule.front - a.rule.front - 1.5) < 1e-9);
+    const w = C2.toothWidths('upper'); assert.ok(Math.abs(c.sCan - (w[0] + w[1] + w[2] / 2) * 1.15) < 1e-6 && Math.abs(c.sPre - (w[0] + w[1] + w[2]) * 1.15 - w[3] / 2 * 0.9) < 1e-6);
+  });
+  await test('v94 voorbeeld in een andere stand: binnen 0,05 mm terug op de kaak (gedraaid, ondersteboven, ruis); ligt het al goed dan blijft het liggen; een wal zonder binnenkant of de andere kaak past niet', async () => {
+    const { fitOnJaw } = await import(J + 'passen.js'), { trimByOutline } = await import(J + 'trim.js'), v = new THREE.Vector3(), move = (s, m) => { const o = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) v.set(s[i], s[i + 1], s[i + 2]).applyMatrix4(m).toArray(o, i); return o; }, rough = (s, a) => s.map((x, i) => x + a * Math.sin(Math.round(x * 997) + Math.round(s[i - i % 3] * 313) + i % 3)), made = {};
+    for (const o of [{ jaw: 'upper' }, { jaw: 'lower' }]) { const { soup } = anatomicJaw(o), j = jaw(o), out = A.proposeOutline(j.cast, j.an, 'basis'), under = trimByOutline(soup, out.points, j.frame.N).soup, arch = A.setupArch(j.an, { concept: 'gysi', extend: 0 }), rim = K.biteRim(j.frame, { width: 8, anteriorWidth: 5, height: 13, embed: 0, arch }); made[o.jaw] = { under, rim, ex: concat([shell(under, { gap: 0, wall: 2 }), rim]) }; }
+    for (const o of ['upper', 'lower']) { const { under, ex } = made[o], still = fitOnJaw(ex, under); assert.ok(still.same && still.moved === 0 && still.cover > 0.95, `${o}: lag al goed (${still?.cover})`);
+      for (const [ax, ang, t, a] of o === 'upper' ? [[[0, 0, 1], 2.4, [30, -20, 15], 0], [[1, 0.2, 0], Math.PI, [0, 5, -40], 0.05]] : [[[0.3, 1, 0.4], 0.9, [-60, 10, 5], 0]]) { const T0 = new THREE.Matrix4().makeTranslation(...t).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...ax).normalize(), ang)), r = fitOnJaw(move(a ? rough(ex, a) : ex, T0), under); assert.ok(r && !r.same, `${o} ${JSON.stringify([ax, ang])}: niet gepast`); const back = move(move(ex, T0), r.M); let m = 0; for (let i = 0; i < ex.length; i += 90) m = Math.max(m, Math.hypot(back[i] - ex[i], back[i + 1] - ex[i + 1], back[i + 2] - ex[i + 2])); assert.ok(m < 0.05, `${o} ${JSON.stringify([ax, ang, a])}: ${m.toFixed(3)} mm ernaast`); }
+    }
+    assert.equal(fitOnJaw(made.upper.rim, made.upper.under), null, 'een losse wal heeft geen binnenkant'); assert.equal(fitOnJaw(made.upper.ex, made.lower.under), null, 'bovenprothese op de onderkaak');
+  });
+  await test('v94 oude opstelling overnemen per tand: staat elke tand al op zijn plek, dan kantelt de rij niet meer', async () => {
+    const { fitToReference } = await import(J + 'copysetup.js'), j = jaw({ jaw: 'upper', xEnd: 29 }), d = old(j, 6, 1, 12), N = new THREE.Vector3(...j.frame.N), items = d.list.map((t, i) => ({ fdi: t.fdi, soup: t.soup, M: new THREE.Matrix4().compose(t.position.clone().addScaledVector(N, i % 2 ? 0.3 : -0.3), t.quaternion, new THREE.Vector3(1, 1, 1)) })), r = fitToReference(items, d.soup, { whole: false });
+    assert.equal(r.global.moved, 0); items.forEach((it, i) => { const e = new THREE.Vector3().setFromMatrixPosition(it.M).distanceTo(d.list[i].position); assert.ok(e < 0.15, `${it.fdi}: ${e.toFixed(2)} mm ernaast`); });
+  });
+});
+
+// ---------- v95: scannen met alleen een film (zonder laser) ----------
+await blok(async () => {
+  const { pyramid, klt, Mal } = await import(J + 'scan/volgen.js'); const { bundle, rms, similar, centre } = await import(J + 'scan/standen.js'); const { Film, roiFrom } = await import(J + 'scan/film.js'), { keur } = await import(J + 'scan/keuring.js'); const { Diepte } = await import(J + 'scan/diepte.js');
+  const { FilmSim } = await import('./filmsim.mjs'); const { TriBVH } = await import(J + 'bvh.js'); const { rodrigues, mul } = await import(J + 'scan/camera.js');
+  const rnd = (s => () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; })(77);
+  const mids = s => { const o = []; for (let i = 0; i < s.length; i += 9) o.push([0, 1, 2].map(k => (s[i + k] + s[i + 3 + k] + s[i + 6 + k]) / 3)); return o; };
+  const pct = (e, x) => { const a = [...e].sort((p, q) => p - q); return a[Math.floor(x * (a.length - 1))]; };
+  const run = S => { const F = new Film(); for (let i = 0; i < S.n; i++) F.add(S.frame(i), S.w, S.h, i / 10); const r = F.solve({}), { seeds, jobs } = F.plan(), maps = jobs.map(j => { const D = new Diepte({ K: F.K, cams: F.cams, frames: F.keys, size: F.size, roi: F.roi, step: F.raster, ...j }); D.grow(seeds); D.widen(); D.trim(); return { ...j, gw: D.gw, gh: D.gh, h: D.h, hs: D.hs, ht: D.ht, info: D.info }; }); return { F, r, m: F.build(maps) }; };
+  await test('v95 volgen: een stukje beeld teruggevonden op 0,08 pixel, ook gedraaid (6°), gezoomd, lichter en met minder contrast', () => {
+    const w = 400, h = 400, A = new Uint8Array(w * h), B = new Uint8Array(w * h), blob = []; for (let i = 0; i < 900; i++) blob.push([rnd() * w, rnd() * h, 1.5 + 4 * rnd(), rnd() < 0.5 ? -1 : 1]);
+    const at = (x, y) => { let v = 128; for (const [a, b, r, s] of blob) { const d = ((x - a) ** 2 + (y - b) ** 2) / (r * r); if (d < 9) v += s * 60 * Math.exp(-d); } return v; };
+    const ang = 0.1, sc = 1.03, c = Math.cos(ang) * sc, s = Math.sin(ang) * sc, t = [9.3, -6.7], cx = 200, cy = 200; // B(p) = A(M⁻¹(p − c − t) + c)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { A[y * w + x] = Math.max(0, Math.min(255, Math.round(at(x, y)))); const u = x - cx - t[0], v = y - cy - t[1], D = c * c + s * s, ax = (c * u + s * v) / D + cx, ay = (-s * u + c * v) / D + cy; B[y * w + x] = Math.max(0, Math.min(255, Math.round(30 + 0.8 * at(ax, ay)))); }
+    const PA = pyramid(A, w, h, 4), PB = pyramid(B, w, h, 4); let worst = 0;
+    for (const [x, y] of [[170, 180], [230, 210], [200, 160], [185, 235]]) { const ex = c * (x - cx) - s * (y - cy) + cx + t[0], ey = s * (x - cx) + c * (y - cy) + cy + t[1], q = klt(PA, PB, x, y, x + 5, y - 5, { M: [c, -s, s, c], top: 3 }); assert.ok(q && Math.hypot(q.x - ex, q.y - ey) < 0.6, `klt ${q?.x}, ${q?.y} ≠ ${ex}, ${ey}`); const M = new Mal(PA, x, y, { r: 10 }), p = [q.x, q.y, 1, 0, 0, 1], n = M.find(PB, p); assert.ok(n > 0.95, `gelijkenis ${n}`); worst = Math.max(worst, Math.hypot(p[0] - ex, p[1] - ey)); assert.ok(Math.abs(p[2] - c) < 0.04 && Math.abs(p[4] - s) < 0.04, `vervorming ${p.slice(2)}`); }
+    assert.ok(worst < 0.08, `${worst.toFixed(3)} pixel ernaast`);
+  });
+  await test('v95 standen: camera’s, brandpunt en punten uit gevolgde punten; 2 % verkeerde punten tellen niet mee', () => {
+    const N = 16, K = { f: 1700, cx: 539.5, cy: 959.5, k1: 0.01 }, pts = Array.from({ length: 500 }, () => { const r = 30 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(); return [r * Math.cos(a), r * Math.sin(a), 12 - r * r / 90 + 2 * rnd()]; }), cams = [];
+    for (let i = 0; i < N; i++) { const az = -1.2 + 1.4 * i / (N - 1), el = 1.0 + 0.1 * Math.sin(i), C = [200 * Math.cos(el) * Math.cos(az), 200 * Math.cos(el) * Math.sin(az), 200 * Math.sin(el)], z = C.map(v => -v / 200), x0 = [z[1], -z[0], 0], l = Math.hypot(...x0), x = x0.map(v => v / l), y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], R = [...x, ...y, ...z]; cams.push({ R, t: [0, 1, 2].map(k => -(R[k * 3] * C[0] + R[k * 3 + 1] * C[1] + R[k * 3 + 2] * C[2])) }); }
+    const see = (c, X) => { const { R, t } = c, a = R[0] * X[0] + R[1] * X[1] + R[2] * X[2] + t[0], b = R[3] * X[0] + R[4] * X[1] + R[5] * X[2] + t[1], z = R[6] * X[0] + R[7] * X[1] + R[8] * X[2] + t[2], u = a / z, v = b / z, d = 1 + K.k1 * (u * u + v * v); return [K.cx + K.f * u * d, K.cy + K.f * v * d]; };
+    const F = new Film(); F.size = [1080, 1920]; F.keys = cams.map(() => ({ sharp: 1 })); F.tracks = pts.map(X => { const T = { f: [], u: [], v: [] }; cams.forEach((c, i) => { let [u, v] = see(c, X); u += 0.15 * (rnd() + rnd() - 1); v += 0.15 * (rnd() + rnd() - 1); if (rnd() < 0.02) u += 25; T.f.push(i); T.u.push(u); T.v.push(v); }); return T; });
+    const a = F.place({ f: 0.85 }); assert.equal(F.cams.filter(Boolean).length, N); assert.ok(a.med < 0.15, `fout ${a.med}`); assert.ok(Math.abs(F.K.f / K.f - 1) < 0.005, `brandpunt ${F.K.f.toFixed(1)} ≠ ${K.f}`);
+    const S = similar(F.cams.map(centre), cams.map(centre)), e = Math.max(...S.err); assert.ok(e < 0.4, `camera tot ${e.toFixed(3)} mm naast de echte plek`);
+  });
+  await test('v95 film met scanblad (nagebootst): elk beeld geplaatst, maat uit het blad, kaakvorm binnen 0,2 mm (mediaan)', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 40, ss: 1, blur: 0.6 }), { r, m } = run(S), B = new TriBVH(m.soup);
+    assert.ok(r.sheet && r.placed >= r.keys - 1, JSON.stringify(r)); assert.ok(m.metric && m.gaps < 0.05, `gaten ${m.gaps}`); const e = mids(S.model.tissue).map(p => B.closest(...p)); assert.ok(pct(e, 0.5) < 0.2 && pct(e, 0.9) < 0.8, `afwijking ${pct(e, 0.5).toFixed(3)} / ${pct(e, 0.9).toFixed(3)} mm`);
+  });
+  await test('v95 film zonder scanblad: de tafel valt weg, het model staat rechtop; de maat volgt uit één afstand', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 40, ss: 1, blur: 0.6, sheet: false }), { r, m, F } = run(S); assert.ok(!r.sheet && !m.metric && m.table, JSON.stringify({ ...r, table: m.table }));
+    const s = m.soup; let lo = Infinity, hi = -Infinity, flat = 0, n = s.length / 9; for (let i = 2; i < s.length; i += 3) { lo = Math.min(lo, s[i]); hi = Math.max(hi, s[i]); } for (let i = 0; i < s.length; i += 9) { if (Math.max(s[i + 2], s[i + 5], s[i + 8]) < lo + 1) flat++; } assert.ok(hi - lo > 12 && hi - lo < 40, `hoogte ${(hi - lo).toFixed(1)}`); assert.ok(flat < 0.12 * n, `onderste mm: ${(100 * flat / n).toFixed(0)} % (tafel?)`);
+    assert.ok(roiFrom({ blad: 56 })([0, 0, 5]) && !roiFrom({ blad: 56 })([0, 0, 0.2]) && roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 4]) && !roiFrom({ tafel: { n: [0, 0, 1], d: 0 } })([3, 3, 0.5]));
+  });
+  await test('v96 film keuren: goed gaat door; te glad, te kort, te licht, te donker, bewogen en een halve ronde krijgen elk hun eigen melding', () => {
+    const O = { w: 540, h: 960, frames: 40, ss: 1 }, read = (S, change = g => g) => { const F = new Film(); for (let i = 0; i < S.n; i++) F.add(change(S.frame(i), i), S.w, S.h, i / 10); return keur(F); }, good = new FilmSim(O), all = Array.from({ length: O.frames }, (_, i) => good.frame(i)), from = change => read({ ...O, n: O.frames, frame: i => all[i] }, change);
+    const a = from(); assert.ok(a.oordeel !== 'slecht' && !a.punten.some(p => p !== 'klein'), JSON.stringify(a)); assert.equal(a.maten.rond, 360); assert.ok(a.maten.mm > 3.4 && a.maten.mm < 4.6 && a.punten.includes('klein'), `op dit kleine formaat hoort ‘klein in beeld’ erbij: ${JSON.stringify(a)}`);
+    const b = read(new FilmSim({ ...O, surf: 'glad', bump: 0, noise: 5 })); assert.ok(b.oordeel === 'slecht' && b.punten[0] === 'glad', 'glad: ' + JSON.stringify(b));
+    assert.equal(from(g => g.map(v => Math.min(255, v * 1.45))).punten.includes('wit'), true, 'te licht'); assert.ok(from(g => g.map(v => v * 0.2)).punten.includes('donker'), 'te donker');
+    const smear = (g, i) => { if (i % 2) return g; const o = new Uint8Array(g.length), n = 19; for (let y = 0; y < O.h; y++) { let s = 0; for (let x = 0; x < O.w; x++) { s += g[y * O.w + x] - (x >= n ? g[y * O.w + x - n] : 0); o[y * O.w + x] = s / Math.min(n, x + 1); } } return o; }; assert.ok(from(smear).punten.includes('wazig'), 'bewogen');
+    const h = read(new FilmSim({ ...O, turns: 0.45, frames: 24 })); assert.ok(h.oordeel !== 'slecht' && h.punten.includes('rond') && Math.abs(h.maten.rond - 162) < 12, 'halve ronde: ' + JSON.stringify(h));
+    const still = new Film(); for (let i = 0; i < 20; i++) still.add(all[0], O.w, O.h, i / 10); assert.deepEqual(keur(still).punten, ['kort'], 'stilstaand'); assert.deepEqual(keur(new Film()).punten, ['kort'], 'niets gelezen');
+  });
+  await test('v95 stilstaande film of een te glad model: een duidelijke melding en niets verzonnen', () => {
+    const S = new FilmSim({ w: 540, h: 960, frames: 20, ss: 1 }), one = S.frame(3), F = new Film(); for (let i = 0; i < 20; i++) F.add(one, S.w, S.h, i / 10); assert.throws(() => F.solve({}), /^Error: Te weinig/);
+    const G = new FilmSim({ w: 540, h: 960, frames: 30, ss: 1, surf: 'glad', bump: 0, sheet: false }); let msg = null, m = null; try { m = run(G).m; } catch (e) { msg = e.message; } assert.ok(msg ? /^(Te weinig|Er is te weinig)/.test(msg) : m.soup.length / 9 < 60000, msg ?? `${m.soup.length / 9} driehoeken op een glad model`);
+  });
+});
+await finish(); process.exit(0);

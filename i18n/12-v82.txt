@@ -3,7 +3,6 @@ Voorbeeld: oude prothese of beetwal ⟫ Reference: old denture or bite rim ⟫ V
 Oude prothese / beetwal (STL) ⟫ Old denture / bite rim (STL) ⟫ Alte Prothese / Bisswall (STL)
 Voorbeeld (oude prothese / beetwal) ⟫ Reference (old denture / bite rim) ⟫ Vorlage (alte Prothese / Bisswall)
 Doorzichtigheid voorbeeld ⟫ Opacity reference ⟫ Deckkraft Vorlage
-Geen voorbeeld. Kopieprothese of beetwal: open de oude prothese of de gescande beetwal en haal in stap Scan & mesh de weefselzijde eruit; die blijft dan hier als voorbeeld. Of laad hier een STL in dezelfde stand als de scan (bijv. het model met de beetwal erop). ⟫ No reference. Copy denture or bite rim: open the old denture or the scanned bite rim and extract the tissue side in the Scan & mesh step; it then stays here as the reference. Or load an STL here in the same position as the scan (e.g. the model with the bite rim on it). ⟫ Keine Vorlage. Kopieprothese oder Bisswall: Öffnen Sie die alte Prothese oder den gescannten Bisswall und lösen Sie im Schritt Scan & Mesh die Gewebeseite heraus; sie bleibt dann hier als Vorlage. Oder laden Sie hier eine STL in derselben Lage wie der Scan (z. B. das Modell mit dem Bisswall darauf).
 Met ⚡ of 'Opstelling overnemen': bij een oude prothese komen de nieuwe elementen op de plek van de oude, bij een beetwal worden ze op de wal opgesteld. ⟫ With ⚡ or 'Copy setup': for an old denture the new teeth go where the old ones were, for a bite rim they are set up on the rim. ⟫ Mit ⚡ oder „Aufstellung übernehmen": bei einer alten Prothese kommen die neuen Zähne an die Stelle der alten, bei einem Bisswall werden sie auf dem Wall aufgestellt.
 Beetwal: {0} ⟫ Bite rim: {0} ⟫ Bisswall: {0}
 bovenkant voor {0} / achter {1} mm boven de kam ⟫ top anterior {0} / posterior {1} mm above the ridge ⟫ Oberkante vorn {0} / hinten {1} mm über dem Kamm
@@ -23,7 +22,6 @@ te kort ({0} mm rechts, {1} mm links van de middellijn) ⟫ too short ({0} mm ri
 geen wal en geen tanden (ruwheid {0} mm, vlak {1} %) ⟫ no rim and no teeth (roughness {0} mm, flat {1} %) ⟫ kein Wall und keine Zähne (Rauheit {0} mm, eben {1} %)
 geen vlakke bovenkant (ruwheid {0} mm, vlak {1} %) ⟫ no flat top (roughness {0} mm, flat {1} %) ⟫ keine ebene Oberkante (Rauheit {0} mm, eben {1} %)
 Voorbeeld inlezen… ⟫ Reading the reference… ⟫ Vorlage wird eingelesen…
-Voorbeeld geladen (oude prothese of beetwal). Staat het in dezelfde stand als de scan? ⟫ Reference loaded (old denture or bite rim). Is it in the same position as the scan? ⟫ Vorlage geladen (alte Prothese oder Bisswall). Liegt sie in derselben Lage wie der Scan?
 Geen voorbeeld: laad een oude prothese of beetwal. ⟫ No reference: load an old denture or bite rim. ⟫ Keine Vorlage: Laden Sie eine alte Prothese oder einen Bisswall.
 Het voorbeeld heeft geen tanden en geen beetwal ({0}). ⟫ The reference has no teeth and no bite rim ({0}). ⟫ Die Vorlage hat keine Zähne und keinen Bisswall ({0}).
 Tanden opstellen op de beetwal ⟫ Setting up the teeth on the bite rim ⟫ Zähne auf dem Bisswall aufstellen

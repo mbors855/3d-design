@@ -149,12 +149,13 @@ export function fitToReference(items, refSoup, opts = {}) {
   return r.value;
 }
 /** Zelfde als fitToReference, als generator (pauzeert met yield als due() waar is). */
-export function* fitSteps(items, refSoup, { crownFrom = 1.5, maxPoints = 400, perTooth = true, due = () => false } = {}) {
+export function* fitSteps(items, refSoup, { crownFrom = 1.5, maxPoints = 400, perTooth = true, whole = true, due = () => false } = {}) {
   const ref = referenceOf(refSoup);
   if (due()) yield 'opstelling overnemen';
   const entries = items.map(it => ({ fdi: it.fdi, s: crownSamples(it.soup, { crownFrom, maxPoints }), M: it.M, M0: it.M.clone() }));
-  // 1. de hele opstelling (behoudt onderlinge stand): grof naar fijn
-  const g = yield* runIcp(ref, entries, { iters: 30, from: 5, to: 1.2, trim: 0.75, due });
+  // 1. de hele opstelling (behoudt onderlinge stand): grof naar fijn. v94: niet als elk element al op zijn eigen oude tand staat
+  // (whole = false): steile labiale vlakken geven weinig houvast in de hoogte, en de rij kon dan 2–3 mm kantelen
+  const g = whole ? yield* runIcp(ref, entries, { iters: 30, from: 5, to: 1.2, trim: 0.75, due }) : { last: null, total: new THREE.Matrix4() };
   const afterGlobal = entries.map(e => e.M.clone());
   // heeft het voorbeeld wel tanden? (een lepel of beetplaat met wal niet): mediane dekking op 1 mm
   const cov = entries.map(e => coverage(ref, e, 1.0).cover).sort((a, b) => a - b), med = cov[Math.floor(cov.length / 2)] ?? 0;

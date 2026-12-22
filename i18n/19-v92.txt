@@ -1,0 +1,248 @@
+# v92: eenvoudige bediening, inklapbare instellingen, PLY/OBJ, kaak herkennen, vanzelf bewaren
+Alle instellingen ⟫ All settings ⟫ Alle Einstellungen
+Eenvoudig ⟫ Simple ⟫ Einfach
+Elke stap en instelling apart ⟫ Every step and setting separately ⟫ Jeder Schritt und jede Einstellung einzeln
+Grote knoppen, één vraag per scherm ⟫ Large buttons, one question per screen ⟫ Große Tasten, eine Frage pro Bildschirm
+Eenvoudige bediening ⟫ Simple controls ⟫ Einfache Bedienung
+Menu ⟫ Menu ⟫ Menü
+Scannen met de telefoon ⟫ Scan with the phone ⟫ Mit dem Handy scannen
+📷 Scannen ⟫ 📷 Scan ⟫ 📷 Scannen
+Groot beeld ⟫ Large view ⟫ Großes Bild
+Hulp ⟫ Help ⟫ Hilfe
+Beeld ⟫ View ⟫ Ansicht
+Boven ⟫ Top ⟫ Oben
+Voor ⟫ Front ⟫ Vorne
+Sleep de scan hierheen ⟫ Drop the scan here ⟫ Scan hierher ziehen
+📂 Open scan ⟫ 📂 Open scan ⟫ 📂 Scan öffnen
+Open een scan (STL, PLY, OBJ) of kies ⟫ Open a scan (STL, PLY, OBJ) or choose ⟫ Öffne einen Scan (STL, PLY, OBJ) oder wähle
+Rand en opbouw ⟫ Border and build-up ⟫ Rand und Aufbau
+Rand en aansluiting ⟫ Border and fit ⟫ Rand und Anschluss
+Boog, hoogte en concept ⟫ Arch, height and concept ⟫ Bogen, Höhe und Konzept
+Tandvlees fijn afstellen ⟫ Fine-tune the gingiva ⟫ Zahnfleisch fein einstellen
+Sockets en opbouw ⟫ Sockets and build-up ⟫ Sockets und Aufbau
+# startscherm
+Wat ga je maken? ⟫ What do you want to make? ⟫ Was möchtest du herstellen?
+Prothese ⟫ Denture ⟫ Prothese
+Individuele afdruklepel ⟫ Custom impression tray ⟫ Individueller Abformlöffel
+Plaat op de kaak, met of zonder wal ⟫ Plate on the jaw, with or without rim ⟫ Platte auf dem Kiefer, mit oder ohne Wall
+Basis met tanden ⟫ Base with teeth ⟫ Basis mit Zähnen
+Kies de scan ⟫ Choose the scan ⟫ Scan auswählen
+STL, PLY of OBJ van de scanner. Alles blijft op dit toestel. ⟫ STL, PLY or OBJ from the scanner. Everything stays on this device. ⟫ STL, PLY oder OBJ vom Scanner. Alles bleibt auf diesem Gerät.
+Verder met je laatste werkstuk ⟫ Continue with your last work piece ⟫ Mit dem letzten Werkstück weitermachen
+Proberen met een voorbeeldkaak ⟫ Try it with a sample jaw ⟫ Mit einem Beispielkiefer ausprobieren
+Bewaard project openen ⟫ Open a saved project ⟫ Gespeichertes Projekt öffnen
+# klopt dit?
+Klopt dit? ⟫ Is this right? ⟫ Stimmt das?
+Bovenkaak herkend ⟫ Upper jaw recognised ⟫ Oberkiefer erkannt
+Onderkaak herkend ⟫ Lower jaw recognised ⟫ Unterkiefer erkannt
+De kaak is niet zeker te herkennen. Kies boven of onder. ⟫ The jaw cannot be recognised with certainty. Choose upper or lower. ⟫ Der Kiefer ist nicht sicher zu erkennen. Wähle oben oder unten.
+De bestandsnaam zegt iets anders dan de vorm van de scan. Kies zelf de juiste kaak. ⟫ The file name says something different from the shape of the scan. Choose the right jaw yourself. ⟫ Der Dateiname sagt etwas anderes als die Form des Scans. Wähle selbst den richtigen Kiefer.
+Deze maat past niet bij een kaak. Klopt de schaal van het bestand? ⟫ This size does not fit a jaw. Is the scale of the file right? ⟫ Diese Größe passt nicht zu einem Kiefer. Stimmt der Maßstab der Datei?
+Steg gevonden ⟫ Bar found ⟫ Steg gefunden
+Los onderdeel gevonden ⟫ Separate part found ⟫ Loses Teil gefunden
+Eroverheen ⟫ Over it ⟫ Darüber
+Zonder ⟫ Without ⟫ Ohne
+Projectcode ⟫ Project code ⟫ Projektcode
+Mag leeg blijven. Wordt in het werkstuk gegraveerd. ⟫ May stay empty. Is engraved in the work piece. ⟫ Darf leer bleiben. Wird ins Werkstück graviert.
+Tegenkaak geladen, andere kiezen ⟫ Opposing jaw loaded, choose another ⟫ Gegenkiefer geladen, anderen wählen
+Andere scan kiezen ⟫ Choose another scan ⟫ Anderen Scan wählen
+Maak de lepel ⟫ Make the tray ⟫ Löffel herstellen
+Maak de beetplaat ⟫ Make the baseplate ⟫ Basisplatte herstellen
+Maak de prothese ⟫ Make the denture ⟫ Prothese herstellen
+# bezig
+De lepel wordt gemaakt ⟫ Making the tray ⟫ Der Löffel wird erstellt
+De beetplaat wordt gemaakt ⟫ Making the baseplate ⟫ Die Basisplatte wird erstellt
+De prothese wordt gemaakt ⟫ Making the denture ⟫ Die Prothese wird erstellt
+Scan schoonmaken ⟫ Clean the scan ⟫ Scan bereinigen
+Kaak herkennen ⟫ Recognise the jaw ⟫ Kiefer erkennen
+Plooi en lipbandjes zoeken ⟫ Find the fold and frena ⟫ Umschlagfalte und Bändchen suchen
+Rand bepalen ⟫ Set the border ⟫ Rand bestimmen
+Tanden opstellen ⟫ Set up the teeth ⟫ Zähne aufstellen
+Oude opstelling overnemen ⟫ Copy the old setup ⟫ Alte Aufstellung übernehmen
+Op de tegenkaak zetten ⟫ Fit to the opposing jaw ⟫ Auf den Gegenkiefer stellen
+Werkstuk maken ⟫ Make the work piece ⟫ Werkstück erstellen
+Dit duurt meestal minder dan een minuut. ⟫ This usually takes less than a minute. ⟫ Das dauert meist weniger als eine Minute.
+# fout
+Dat lukte niet ⟫ That did not work ⟫ Das hat nicht geklappt
+Het werkstuk kon niet gemaakt worden. ⟫ The work piece could not be made. ⟫ Das Werkstück konnte nicht erstellt werden.
+Klopt de gekozen kaak? Staat de hele kaak op de scan? Bij twijfel: bekijk het bij Alle instellingen, daar staat elke stap los. ⟫ Is the chosen jaw right? Is the whole jaw on the scan? If in doubt, look under All settings, where every step is separate. ⟫ Stimmt der gewählte Kiefer? Ist der ganze Kiefer auf dem Scan? Im Zweifel unter Alle Einstellungen nachsehen, dort steht jeder Schritt einzeln.
+Opnieuw proberen ⟫ Try again ⟫ Erneut versuchen
+Kaak of werkstuk wijzigen ⟫ Change jaw or work piece ⟫ Kiefer oder Werkstück ändern
+# klaar
+De lepel is klaar ⟫ The tray is ready ⟫ Der Löffel ist fertig
+De beetplaat is klaar ⟫ The baseplate is ready ⟫ Die Basisplatte ist fertig
+De prothese is klaar ⟫ The denture is ready ⟫ Die Prothese ist fertig
+Klaar, met aandachtspunten ⟫ Ready, with points to check ⟫ Fertig, mit Hinweisen
+Het model is gesloten en klaar voor de printer. ⟫ The model is closed and ready for the printer. ⟫ Das Modell ist geschlossen und druckbereit.
+Bekijk deze punten voordat je gaat printen. ⟫ Check these points before you print. ⟫ Prüfe diese Punkte vor dem Druck.
+Laatste controle loopt nog… ⟫ Last check still running… ⟫ Letzte Prüfung läuft noch…
+Nog {0} punten ⟫ {0} more points ⟫ Noch {0} Punkte
+Dikte {0} mm ⟫ Thickness {0} mm ⟫ Stärke {0} mm
+Afdrukruimte {0} mm ⟫ Impression space {0} mm ⟫ Abformspalt {0} mm
+Pasvlak op {0} mm ⟫ Fit within {0} mm ⟫ Passung auf {0} mm
+{0} tanden ⟫ {0} teeth ⟫ {0} Zähne
+Code gegraveerd: ⟫ Code engraved: ⟫ Code graviert:
+Ik heb de rand en het pasvlak bekeken ⟫ I have checked the border and the fitting surface ⟫ Ich habe Rand und Passfläche geprüft
+Ik heb de rand, het pasvlak en de tanden bekeken ⟫ I have checked the border, the fitting surface and the teeth ⟫ Ich habe Rand, Passfläche und Zähne geprüft
+Bewaren of mailen ⟫ Save or mail ⟫ Speichern oder mailen
+Aanpassen ⟫ Adjust ⟫ Anpassen
+Bestand bekijken ⟫ View the file ⟫ Datei ansehen
+Project bewaren ⟫ Save project ⟫ Projekt speichern
+Nieuw werkstuk ⟫ New work piece ⟫ Neues Werkstück
+Zeker? Tik nog een keer ⟫ Sure? Tap once more ⟫ Sicher? Noch einmal tippen
+# aanpassen
+Minder ⟫ Less ⟫ Weniger
+Meer ⟫ More ⟫ Mehr
+Ruimte voor afdrukmateriaal ⟫ Space for impression material ⟫ Platz für Abformmaterial
+Gaatjes voor afdrukmateriaal ⟫ Holes for impression material ⟫ Löcher für Abformmaterial
+Walhoogte automatisch ⟫ Rim height automatic ⟫ Wallhöhe automatisch
+Walhoogte boven de kam ⟫ Rim height above the ridge ⟫ Wallhöhe über dem Kamm
+Ondersnijdingen opvullen ⟫ Fill undercuts ⟫ Unterschnitte auffüllen
+Grootte van de tanden ⟫ Size of the teeth ⟫ Größe der Zähne
+Vorm van de voortanden ⟫ Shape of the front teeth ⟫ Form der Frontzähne
+Tanden en basis ⟫ Teeth and base ⟫ Zähne und Basis
+Eén geheel ⟫ One piece ⟫ Ein Stück
+Losse tanden ⟫ Separate teeth ⟫ Lose Zähne
+Dikte van de basis ⟫ Thickness of the base ⟫ Stärke der Basis
+Ook de tegenkaak opstellen ⟫ Set up the opposing jaw too ⟫ Auch den Gegenkiefer aufstellen
+Elke wijziging wordt meteen verwerkt. ⟫ Every change is applied right away. ⟫ Jede Änderung wird sofort übernommen.
+Wordt opnieuw gemaakt… ⟫ Being remade… ⟫ Wird neu erstellt…
+Lepel opnieuw maken… ⟫ Remaking the tray… ⟫ Löffel neu erstellen…
+Beetplaat opnieuw maken… ⟫ Remaking the baseplate… ⟫ Basisplatte neu erstellen…
+Prothese opnieuw maken… ⟫ Remaking the denture… ⟫ Prothese neu erstellen…
+Rand verslepen ⟫ Drag the border ⟫ Rand ziehen
+Tanden verslepen ⟫ Drag the teeth ⟫ Zähne ziehen
+Pak de lijn met je vinger en sleep. De rest van de rand gaat vloeiend mee. ⟫ Grab the line with your finger and drag. The rest of the border follows smoothly. ⟫ Fasse die Linie mit dem Finger und ziehe. Der übrige Rand folgt fließend.
+Overtekenen ⟫ Redraw ⟫ Neu zeichnen
+Gladder ⟫ Smoother ⟫ Glatter
+Ernaast slepen draait het beeld. Twee vingers: zoomen. ⟫ Dragging next to it turns the view. Two fingers: zoom. ⟫ Daneben ziehen dreht die Ansicht. Zwei Finger: zoomen.
+Klaar, maak opnieuw ⟫ Done, remake ⟫ Fertig, neu erstellen
+Sleep de oranje bol aan de punt van het handvat. ⟫ Drag the orange ball at the tip of the handle. ⟫ Ziehe die orange Kugel an der Griffspitze.
+Twee vingers op het handvat: breder of smaller. ⟫ Two fingers on the handle: wider or narrower. ⟫ Zwei Finger auf dem Griff: breiter oder schmaler.
+Houd een tand even vast en sleep hem. De rij sluit vanzelf weer aan. ⟫ Hold a tooth for a moment and drag it. The row closes up again by itself. ⟫ Halte einen Zahn kurz fest und ziehe ihn. Die Reihe schließt von selbst wieder auf.
+Eén tand ⟫ One tooth ⟫ Ein Zahn
+Groep ⟫ Group ⟫ Gruppe
+Hele rij ⟫ Whole row ⟫ Ganze Reihe
+Ernaast slepen draait het beeld. De pijlen linksonder in beeld zetten een stap terug. ⟫ Dragging next to it turns the view. The arrows at the bottom left of the view go back a step. ⟫ Daneben ziehen dreht die Ansicht. Die Pfeile unten links im Bild gehen einen Schritt zurück.
+# meldingen
+Scan inlezen… ⟫ Reading the scan… ⟫ Scan einlesen…
+De maten stonden in {0} en zijn omgerekend naar millimeters. ⟫ The sizes were in {0} and have been converted to millimetres. ⟫ Die Maße waren in {0} und wurden in Millimeter umgerechnet.
+meters ⟫ metres ⟫ Metern
+centimeters ⟫ centimetres ⟫ Zentimetern
+{0} herkend: de kaak op de opdrachtbon is aangepast. ⟫ {0} recognised: the jaw on the order form has been changed. ⟫ {0} erkannt: der Kiefer auf dem Auftragszettel wurde angepasst.
+Dit bestand kan ik niet openen. Kies een STL, PLY of OBJ. ⟫ This file cannot be opened. Choose an STL, PLY or OBJ. ⟫ Diese Datei kann nicht geöffnet werden. Wähle eine STL, PLY oder OBJ.
+Laatste werkstuk openen… ⟫ Opening the last work piece… ⟫ Letztes Werkstück öffnen…
+Het laatste werkstuk is niet meer op dit toestel bewaard. ⟫ The last work piece is no longer saved on this device. ⟫ Das letzte Werkstück ist nicht mehr auf diesem Gerät gespeichert.
+Geen geldig PLY-bestand. ⟫ Not a valid PLY file. ⟫ Keine gültige PLY-Datei.
+{0}-bestand zonder punten. ⟫ {0} file without points. ⟫ {0}-Datei ohne Punkte.
+Dit {0}-bestand bevat alleen losse punten, geen oppervlak. Exporteer uit de scanner een mesh (driehoeken). ⟫ This {0} file only contains loose points, no surface. Export a mesh (triangles) from the scanner. ⟫ Diese {0}-Datei enthält nur lose Punkte, keine Oberfläche. Exportiere aus dem Scanner ein Netz (Dreiecke).
+# v92: scannen met telefoon, scanblad en lijnlaser
+Scannen · Digital Denture CAD ⟫ Scanning · Digital Denture CAD ⟫ Scannen · Digital Denture CAD
+Naar ontwerpen ⟫ To design ⟫ Zum Entwurf
+Scannen ⟫ Scanning ⟫ Scannen
+Model scannen ⟫ Scan a model ⟫ Modell scannen
+Met een geprint scanblad, een lijnlaser en je telefoon. ⟫ With a printed scan sheet, a line laser and your phone. ⟫ Mit einem gedruckten Scanblatt, einem Linienlaser und deinem Handy.
+Scanblad ⟫ Scan sheet ⟫ Scanblatt
+Twee bladzijden. Print op 100%, knip uit en plak op karton. ⟫ Two pages. Print at 100%, cut out and glue to cardboard. ⟫ Zwei Seiten. Mit 100 % drucken, ausschneiden und auf Karton kleben.
+Scanblad (PDF) ⟫ Scan sheet (PDF) ⟫ Scanblatt (PDF)
+Lijnlaser ⟫ Line laser ⟫ Linienlaser
+Een waterpas- of kruislijnlaser is goed, rood of groen. Zet alleen de staande lijn aan. ⟫ A levelling or cross-line laser is fine, red or green. Use the vertical line only. ⟫ Ein Nivellier- oder Kreuzlinienlaser ist gut, rot oder grün. Nur die senkrechte Linie einschalten.
+Telefoon op een standaard ⟫ Phone on a stand ⟫ Handy auf einem Stativ
+Rechtop, ± 30 cm van het model, vrij steil van boven. ⟫ Upright, about 30 cm from the model, looking down steeply. ⟫ Hochkant, etwa 30 cm vom Modell, recht steil von oben.
+Droog, mat model ⟫ Dry, matt model ⟫ Trockenes, mattes Modell
+Gips of geprint. Glimt het, poeder het dan dun. Geen fel licht erop. ⟫ Plaster or printed. If it shines, powder it lightly. No bright light on it. ⟫ Gips oder gedruckt. Glänzt es, dünn pudern. Kein helles Licht darauf.
+Testlijn op je print ⟫ Test line on your print ⟫ Testlinie auf deinem Druck
+Meet de lijn van 100 mm na. Zo klopt de maat van de scan. ⟫ Measure the 100 mm line. That keeps the size of the scan right. ⟫ Miss die 100-mm-Linie nach. So stimmt die Größe des Scans.
+Kijk nooit in de laser en richt hem niet op iemand. ⟫ Never look into the laser and do not point it at anyone. ⟫ Nie in den Laser schauen und ihn nicht auf Personen richten.
+Film gebruiken ⟫ Use a video ⟫ Video verwenden
+Geen laser? ⟫ No laser? ⟫ Kein Laser?
+Camera openen ⟫ Open the camera ⟫ Kamera öffnen
+Zonder laser ⟫ Without a laser ⟫ Ohne Laser
+Een scan-app op je telefoon ⟫ A scanning app on your phone ⟫ Eine Scan-App auf dem Handy
+Scan het model met de app en bewaar het als PLY, OBJ of STL. Open dat bestand daarna in het ontwerpprogramma; de maat wordt vanzelf omgerekend naar millimeters. ⟫ Scan the model with the app and save it as PLY, OBJ or STL. Then open that file in the design program; the size is converted to millimetres automatically. ⟫ Scanne das Modell mit der App und speichere es als PLY, OBJ oder STL. Öffne die Datei danach im Entwurfsprogramm; die Größe wird automatisch in Millimeter umgerechnet.
+Silhouet uit een film ⟫ Silhouette from a video ⟫ Silhouette aus einem Video
+Geeft alleen de buitenvorm. Het verhemelte en de plooi ontbreken: niet bruikbaar voor een lepel, plaat of prothese. ⟫ Only gives the outer shape. The palate and the fold are missing: not usable for a tray, plate or denture. ⟫ Ergibt nur die Außenform. Gaumen und Umschlagfalte fehlen: nicht brauchbar für Löffel, Platte oder Prothese.
+Openen ⟫ Open ⟫ Öffnen
+Naar het ontwerpprogramma ⟫ To the design program ⟫ Zum Entwurfsprogramm
+Terug ⟫ Back ⟫ Zurück
+Zet alles klaar ⟫ Set everything up ⟫ Alles aufstellen
+Schijf in beeld ⟫ Disc in view ⟫ Scheibe im Bild
+Wandkaart in beeld ⟫ Wall card in view ⟫ Wandkarte im Bild
+Laserlijn over schijf, model en wandkaart ⟫ Laser line across disc, model and wall card ⟫ Laserlinie über Scheibe, Modell und Wandkarte
+Laser schuin van opzij ⟫ Laser at an angle from the side ⟫ Laser schräg von der Seite
+Telefoon hoog en dichtbij ⟫ Phone high and close ⟫ Handy hoch und nah
+Zet de telefoon hoger: dan is de plooi te zien ⟫ Put the phone higher so the fold can be seen ⟫ Handy höher stellen, damit die Umschlagfalte zu sehen ist
+Te veel licht: doe een lamp uit of ga uit de zon ⟫ Too much light: switch off a lamp or move out of the sun ⟫ Zu viel Licht: eine Lampe ausschalten oder aus der Sonne gehen
+Zet de telefoon dichterbij ⟫ Move the phone closer ⟫ Handy näher stellen
+Lijn door het midden ⟫ Line through the centre ⟫ Linie durch die Mitte
+Laat de lijn door het midden van de schijf lopen ⟫ Let the line run through the centre of the disc ⟫ Linie durch die Mitte der Scheibe laufen lassen
+Start de scan ⟫ Start the scan ⟫ Scan starten
+Zet de hele schijf met merktekens in beeld ⟫ Get the whole disc with markers in view ⟫ Die ganze Scheibe mit Markierungen ins Bild bringen
+Zet de wandkaart achter de schijf, in beeld ⟫ Put the wall card behind the disc, in view ⟫ Wandkarte hinter die Scheibe stellen, im Bild
+Houd de telefoon stil… ⟫ Keep the phone still… ⟫ Handy ruhig halten…
+Laat de laserlijn ook over de wandkaart lopen ⟫ Let the laser line run across the wall card too ⟫ Laserlinie auch über die Wandkarte laufen lassen
+Laat de laserlijn over de schijf lopen ⟫ Let the laser line run across the disc ⟫ Laserlinie über die Scheibe laufen lassen
+Houd de laser stil en recht ⟫ Keep the laser still and straight ⟫ Laser ruhig und gerade halten
+Draai iets langzamer ⟫ Turn a little slower ⟫ Etwas langsamer drehen
+Zet de laser verder opzij van de telefoon ⟫ Move the laser further to the side of the phone ⟫ Laser weiter seitlich vom Handy aufstellen
+Laat de laserlijn over het model lopen ⟫ Let the laser line run across the model ⟫ Laserlinie über das Modell laufen lassen
+Goed zo, draai rustig door ⟫ Good, keep turning calmly ⟫ Gut so, ruhig weiterdrehen
+Gepauzeerd ⟫ Paused ⟫ Pausiert
+Alles staat goed ⟫ Everything is set ⟫ Alles steht richtig
+De film wordt gelezen ⟫ Reading the video ⟫ Das Video wird gelesen
+Zet de laser nu rechts en draai nog een ronde ⟫ Now put the laser on the right and turn once more ⟫ Laser jetzt rechts aufstellen und noch eine Runde drehen
+Zet de laser nu links en draai nog een ronde ⟫ Now put the laser on the left and turn once more ⟫ Laser jetzt links aufstellen und noch eine Runde drehen
+Mooi, je kunt stoppen ⟫ Good, you can stop ⟫ Gut, du kannst aufhören
+Draai de schijf langzaam rond ⟫ Turn the disc slowly ⟫ Scheibe langsam drehen
+Bovenaanzicht van wat er al gemeten is ⟫ Top view of what has been measured so far ⟫ Draufsicht auf das bereits Gemessene
+laser links ⟫ laser left ⟫ Laser links
+laser rechts ⟫ laser right ⟫ Laser rechts
+Ongeveer een halve minuut per ronde. Wat grijs blijft, is nog niet gemeten. ⟫ About half a minute per turn. What stays grey has not been measured yet. ⟫ Etwa eine halbe Minute pro Runde. Was grau bleibt, ist noch nicht gemessen.
+Pauze ⟫ Pause ⟫ Pause
+Verder ⟫ Continue ⟫ Weiter
+Opnieuw beginnen ⟫ Start over ⟫ Neu beginnen
+De scan wordt uitgerekend ⟫ Calculating the scan ⟫ Der Scan wird berechnet
+Verder scannen ⟫ Keep scanning ⟫ Weiter scannen
+Terug naar het begin ⟫ Back to the start ⟫ Zurück zum Anfang
+De scan heeft gaten ⟫ The scan has holes ⟫ Der Scan hat Lücken
+De scan is klaar ⟫ The scan is ready ⟫ Der Scan ist fertig
+Draai nog een ronde, met de laser aan de andere kant en de telefoon wat hoger. ⟫ Turn once more, with the laser on the other side and the phone a little higher. ⟫ Noch eine Runde drehen, mit dem Laser auf der anderen Seite und dem Handy etwas höher.
+Bekijk hem rondom en kies de kaak. ⟫ Check it all round and choose the jaw. ⟫ Sieh ihn dir rundum an und wähle den Kiefer.
+Meetruis {0} mm ⟫ Noise {0} mm ⟫ Messrauschen {0} mm
+{0}% gemeten ⟫ {0}% measured ⟫ {0} % gemessen
+{0}% aangevuld ⟫ {0}% filled in ⟫ {0} % ergänzt
+Bedoeld voor een individuele lepel. Gebruik voor een beetplaat of prothese een labscanner, tot je zelf hebt gemeten hoe nauwkeurig jouw opstelling is. ⟫ Meant for a custom tray. For a baseplate or denture use a lab scanner until you have measured yourself how accurate your setup is. ⟫ Gedacht für einen individuellen Löffel. Für Basisplatte oder Prothese einen Laborscanner verwenden, bis du selbst gemessen hast, wie genau dein Aufbau ist.
+Nog een ronde ⟫ One more turn ⟫ Noch eine Runde
+STL bewaren ⟫ Save STL ⟫ STL speichern
+Lepel ontwerpen ⟫ Design the tray ⟫ Löffel entwerfen
+Toch ontwerpen ⟫ Design anyway ⟫ Trotzdem entwerfen
+Print beide bladzijden op 100%. ⟫ Print both pages at 100%. ⟫ Beide Seiten mit 100 % drucken.
+Vul de lengte in die je meet, tussen 80 en 120 mm. ⟫ Enter the length you measure, between 80 and 120 mm. ⟫ Gib die gemessene Länge ein, zwischen 80 und 120 mm.
+De rekenmodule kon niet starten. Ververs de pagina. ⟫ The calculation module could not start. Reload the page. ⟫ Das Rechenmodul konnte nicht starten. Lade die Seite neu.
+De camera werkt hier niet. Open deze pagina in Safari of Chrome via https, of kies Film gebruiken. ⟫ The camera does not work here. Open this page in Safari or Chrome via https, or choose Use a video. ⟫ Die Kamera funktioniert hier nicht. Öffne diese Seite in Safari oder Chrome über https oder wähle Video verwenden.
+De camera is niet toegestaan. Sta hem toe bij de instellingen van deze website en probeer het opnieuw. ⟫ The camera is not allowed. Allow it in the settings of this website and try again. ⟫ Die Kamera ist nicht erlaubt. Erlaube sie in den Einstellungen dieser Website und versuche es erneut.
+De camera ging niet open. Sluit andere apps die de camera gebruiken en probeer het opnieuw. ⟫ The camera did not open. Close other apps that use the camera and try again. ⟫ Die Kamera ließ sich nicht öffnen. Schließe andere Apps, die die Kamera verwenden, und versuche es erneut.
+Deze film is niet te lezen. Kies een MP4 of MOV. ⟫ This video cannot be read. Choose an MP4 or MOV. ⟫ Dieses Video ist nicht lesbar. Wähle MP4 oder MOV.
+De film laden duurt te lang. ⟫ Loading the video takes too long. ⟫ Das Laden des Videos dauert zu lange.
+Te weinig beelden. Draai de schijf een hele ronde terwijl de laserlijn over het model loopt. ⟫ Too few images. Turn the disc a full turn while the laser line runs across the model. ⟫ Zu wenige Bilder. Drehe die Scheibe eine ganze Runde, während die Laserlinie über das Modell läuft.
+Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen? ⟫ Too few points were measured on the model. Is the model in the middle of the disc and does the laser line run across it? ⟫ Es wurden zu wenige Punkte auf dem Modell gemessen. Steht das Modell in der Mitte der Scheibe und läuft die Laserlinie darüber?
+Er ging iets mis bij het rekenen. Probeer het nog eens. ⟫ Something went wrong while calculating. Please try again. ⟫ Beim Berechnen ist etwas schiefgegangen. Versuche es noch einmal.
+# teksten op het scanblad zelf
+Scanblad 1 van 2: draaischijf ⟫ Scan sheet 1 of 2: turning disc ⟫ Scanblatt 1 von 2: Drehscheibe
+Scanblad 2 van 2: wandkaart ⟫ Scan sheet 2 of 2: wall card ⟫ Scanblatt 2 von 2: Wandkarte
+Knip de cirkel uit en plak hem op karton. Zet het model in het midden. ⟫ Cut out the circle and glue it to cardboard. Put the model in the middle. ⟫ Kreis ausschneiden und auf Karton kleben. Modell in die Mitte stellen.
+Plak de kaart vlak op een doos en zet hem rechtop achter de schijf. ⟫ Glue the card flat onto a box and stand it upright behind the disc. ⟫ Karte flach auf eine Schachtel kleben und aufrecht hinter die Scheibe stellen.
+Meet na: deze lijn moet precies 100 mm zijn ⟫ Check: this line must be exactly 100 mm long ⟫ Nachmessen: diese Linie muss genau 100 mm lang sein
+Print op 100%, zonder aanpassen aan de pagina. ⟫ Print at 100%, without fitting to the page. ⟫ Mit 100 % drucken, ohne Anpassen an die Seite.
+# v92: gaten dicht vóór het bijsnijden
+Gaten dichten… ⟫ Closing holes… ⟫ Löcher werden geschlossen…
+Gaten ⟫ Holes ⟫ Löcher
+: 1 gat gedicht met een glad vlak ⟫ : 1 hole closed with a smooth surface ⟫ : 1 Loch mit einer glatten Fläche geschlossen
+: {0} gaten gedicht met een glad vlak ⟫ : {0} holes closed with a smooth surface ⟫ : {0} Löcher mit einer glatten Fläche geschlossen
+{0}: 1 stuk zit los van de rest ⟫ {0}: 1 piece is not attached to the rest ⟫ {0}: 1 Stück hängt nicht am Rest
+{0}: {1} stukken zitten los van de rest ⟫ {0}: {1} pieces are not attached to the rest ⟫ {0}: {1} Stücke hängen nicht am Rest
+In deze voorbeeldweergave kan de camera niet aan. Neem een film op met de camera-app en kies daarna Film gebruiken. ⟫ The camera cannot be used in this preview. Record a video with the camera app and then choose Use a video. ⟫ In dieser Vorschau lässt sich die Kamera nicht nutzen. Nimm mit der Kamera-App ein Video auf und wähle dann Video verwenden.
+Brede laserlijn: plak het venster van de laser af tot een staande spleet van 1 mm ⟫ Wide laser line: tape the laser window down to an upright 1 mm slit ⟫ Breite Laserlinie: Klebe das Laserfenster bis auf einen senkrechten Spalt von 1 mm ab
+De laserlijn was breed ({0} mm). De kam en de plooi zijn daardoor minder scherp. ⟫ The laser line was wide ({0} mm). This makes the ridge and the sulcus less sharp. ⟫ Die Laserlinie war breit ({0} mm). Kamm und Umschlagfalte sind dadurch weniger scharf.
+{0}: loopt achter rechts {1} mm minder ver door dan links. Klopt dat niet? Versleep de rand, of scan dat stuk opnieuw. ⟫ {0}: ends {1} mm earlier at the back on the right than on the left. If that is not right, drag the border or rescan that part. ⟫ {0}: endet hinten rechts {1} mm früher als links. Stimmt das nicht, ziehe den Rand oder scanne diesen Teil neu.
+{0}: loopt achter links {1} mm minder ver door dan rechts. Klopt dat niet? Versleep de rand, of scan dat stuk opnieuw. ⟫ {0}: ends {1} mm earlier at the back on the left than on the right. If that is not right, drag the border or rescan that part. ⟫ {0}: endet hinten links {1} mm früher als rechts. Stimmt das nicht, ziehe den Rand oder scanne diesen Teil neu.

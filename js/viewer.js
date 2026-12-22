@@ -49,10 +49,11 @@ export class Viewer extends EventTarget {
     this.gizmoHelper = this.gizmo.getHelper();
     this.scene.add(this.gizmoHelper);
     this.groups = {};
-    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'copySource', 'plates', 'teeth', 'overlay']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
+    for (const name of ['scan', 'parts', 'ghost', 'wax', 'antagonist', 'copySource', 'plates', 'teeth', 'overlay', 'file']) { this.groups[name] = new THREE.Group(); this.groups[name].name = name; this.scene.add(this.groups[name]); }
     this.scanMesh = null;
     this.antagonistMesh = null;
     this.bounds = null;
+    this.solo = null; // v93: alleen deze groep tekenen (het STL-bestand aan het einde); de rest houdt zijn eigen zichtbaarheid
     this.raycaster = new THREE.Raycaster();
     this.raycaster.firstHitOnly = true;
     this._queued = false;
@@ -73,9 +74,13 @@ export class Viewer extends EventTarget {
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = '100%'; this.canvas.style.height = '100%';
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this._offset(); this.camera.updateProjectionMatrix();
     this.render();
   }
+  // v93: pad = [boven, rechts, onder, links]: pixels die door knoppen in beeld bedekt zijn. Het model komt passend en in het
+  // midden van wat er over is; null = het hele beeld.
+  setPad(pad) { if (JSON.stringify(pad) === JSON.stringify(this.pad ?? null)) return; this.pad = pad; this._offset(); this.camera.updateProjectionMatrix(); this.render(); }
+  _offset() { const r = this.container.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height), p = this.pad; if (p) this.camera.setViewOffset(w, h, (p[1] - p[3]) / 2, (p[2] - p[0]) / 2, w, h); else if (this.camera.view) this.camera.clearViewOffset(); }
 
   render() {
     if (this._queued) return;
@@ -89,6 +94,8 @@ export class Viewer extends EventTarget {
   // de omtreklijn zichtbaar óp een gegenereerde plaat, maar verdwijnt hij nog wel achter de kam.
   _draw() {
     const r = this.renderer, ov = this.groups.overlay, scan = this.scanMesh;
+    if (this.solo) { const was = [...Object.values(this.groups), this.gizmoHelper].map(g => [g, g.visible]); for (const [g] of was) g.visible = g === this.solo; r.render(this.scene, this.camera); for (const [g, v] of was) g.visible = v; return; }
+    this.groups.file.visible = false;
     let depthTested = false;
     if (ov.children.length && scan && this.groups.scan.visible && scan.visible) ov.traverse(o => { if (o.material?.depthTest) depthTested = true; });
     if (!depthTested) { r.render(this.scene, this.camera); return; } // alles altijd zichtbaar: één pass is genoeg
@@ -241,14 +248,30 @@ export class Viewer extends EventTarget {
     this.render();
   }
 
-  fit(box = this.bounds) {
+  // v92: scan en zichtbaar werkstuk samen passend in beeld
+  fitAll() {
+    if (this.solo) return this.fit(new THREE.Box3().setFromObject(this.solo));
+    const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
+    for (const g of [this.groups.plates, this.groups.teeth]) if (g?.visible) for (const c of g.children) if (c.visible) box.expandByObject(c);
+    this.fit(box.isEmpty() ? undefined : box);
+  }
+  fit(box = this.solo ? new THREE.Box3().setFromObject(this.solo) : this.bounds) {
     if (!box) { this.render(); return; }
     const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 50;
     const dir = this.camera.position.clone().sub(this.controls.target);
     if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0.7);
     dir.normalize();
-    const dist = size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) * 1.05;
-    this.controls.target.copy(center);
+    // v92: passend op breedte én hoogte van het beeld (op de telefoon was de kaak klein of viel hij opzij weg): de hoeken
+    // van de doos in het beeldvlak, elk met zijn eigen diepte
+    let dist = size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) * 1.05;
+    this.controls.target.copy(center); this.camera.position.copy(center).addScaledVector(dir, dist); this.camera.lookAt(center); this.camera.updateMatrixWorld();
+    const e = this.camera.matrixWorld.elements, p = this.pad ?? [0, 0, 0, 0], H = this.canvas.clientHeight || 1, T = Math.tan(this.camera.fov * Math.PI / 360), tv = T * Math.max(0.3, 1 - (p[0] + p[2]) / H), th = T * (this.camera.aspect || 1) * Math.max(0.3, 1 - (p[1] + p[3]) / (this.canvas.clientWidth || 1)); let need = 0;
+    for (let k = 0; k < 8; k++) {
+      const q = [k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z].map((v, i) => v - center.getComponent(i));
+      const along = j => q[0] * e[j * 4] + q[1] * e[j * 4 + 1] + q[2] * e[j * 4 + 2];
+      need = Math.max(need, Math.abs(along(0)) / th + along(2), Math.abs(along(1)) / tv + along(2));
+    }
+    if (need > 1) dist = need * 1.04;
     this.camera.position.copy(center).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.05, dist / 200); this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();
@@ -257,6 +280,7 @@ export class Viewer extends EventTarget {
   }
 
   sceneBox() {
+    if (this.solo) return new THREE.Box3().setFromObject(this.solo);
     const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
     for (const g of [this.groups.teeth, this.groups.plates]) if (g.visible && g.children.length) box.union(new THREE.Box3().setFromObject(g));
     return box.isEmpty() ? null : box;
@@ -467,3 +491,17 @@ export function makeMesh(soup, color, opts = {}) {
 }
 
 export { THREE };
+
+// v93: naambordje bij een punt (vaste grootte in pixels, altijd leesbaar naar de kijker toe). px = hoogte van het bordje, view = hoogte
+// van het beeld in pixels, lift = hoeveel bordhoogtes boven het punt (negatief: eronder).
+const labelTex = new Map();
+export function makeLabel(text, point, { color = '#ffffff', px = 22, view = 600, fov = 35, lift = 0.75 } = {}) {
+  const id = `${text}|${color}`; let t = labelTex.get(id);
+  if (!t) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), H = 64, font = '600 38px system-ui, -apple-system, "Segoe UI", sans-serif'; x.font = font; const w = Math.ceil(x.measureText(text).width) + 36; c.width = w; c.height = H;
+    x.font = font; x.fillStyle = 'rgba(8,26,38,.88)'; x.beginPath(); x.roundRect ? x.roundRect(2, 2, w - 4, H - 4, 20) : x.rect(2, 2, w - 4, H - 4); x.fill(); x.lineWidth = 3; x.strokeStyle = color; x.stroke(); x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, H / 2 + 2);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; labelTex.set(id, t = { tex, ratio: w / H });
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.tex, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true })), h = px / Math.max(120, view) * 2 * Math.tan(fov * Math.PI / 360);
+  s.scale.set(h * t.ratio, h, 1); s.center.set(0.5, -lift); s.position.set(...(point.isVector3 ? point.toArray() : point)); s.renderOrder = 16; s.raycast = () => {}; return s;
+}

@@ -4,6 +4,7 @@ import { listZip, readZipEntry } from './unzip.js';
 import { decodeText, stlMetrics, analyseOrders, simulatePrint, PRINTERS, PRODUCTS, classifyGeometry, suggestedName, namingStyle } from './orders.js';
 import { putHandoff } from './handoff.js';
 import { parseSTL } from './stl.js';
+import { saveFile } from './bewaren.js';
 
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => Number(v).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -134,7 +135,7 @@ $('patients').addEventListener('click', async e => {
   const name = (dl || op)?.dataset.download ?? (dl || op)?.dataset.open; if (!name) return;
   const read = SOURCES.get(name); if (!read) return toast('Bestand niet meer beschikbaar.', true);
   const buf = await read();
-  if (dl) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'model/stl' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(`Opgeslagen: ${name} → ${WHERE}`); return; }
+  if (dl) { download(name, buf, 'model/stl', `Opgeslagen: ${name} → ${WHERE}`); return; }
   const o = R.orders.find(x => x.stl.some(s => s.file === name));
   try {
     await putHandoff({ name, buffer: buf, extract: true, product: o?.product, jaw: o?.jaw, caseName: o ? suggestedName(o, R.patients.find(p => p.orders.includes(o))?.name ?? '') : name });
@@ -181,7 +182,7 @@ function renderNaming() {
 }
 
 // ---------- export ----------
-function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const download = (name, data, type, done) => saveFile(data, name, type).then(ok => { if (ok && done) toast(done); }, e => toast(`Downloaden lukt hier niet (${e?.code ?? e}).`, true));
 $('exportCsv').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['ordernr', 'patiënt', 'order', 'werkstuk', 'kaak', 'elementen', 'levering', 'operator', 'bron', 'stl', 'volume_ml', 'gesloten', 'niveau', 'melding'].map(h => tr(h))]; // v71: in de gekozen taal

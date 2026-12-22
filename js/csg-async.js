@@ -61,12 +61,14 @@ async function viaWorker(op, args, report, fallback) {
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
 
-export function unionSubtractClip(soups, cutters, makers = [], report = {}) {
-  return viaWorker('unionSubtractClip', { soups, cutters, makers }, report, () => C.unionSubtractClip(soups, cutters, makers, report));
+// v93: spacer (zie csg.js) gaat als laatste maker mee
+const withSpacer = (makers, spacer) => spacer ? [...makers, spacer] : makers;
+export function unionSubtractClip(soups, cutters, makers = [], report = {}, { spacer = null } = {}) {
+  return viaWorker('unionSubtractClip', { soups, cutters, makers: withSpacer(makers, spacer), extra: { spacer: !!spacer } }, report, () => C.unionSubtractClip(soups, cutters, makers, report, { spacer }));
 }
 /** unionSubtractClip + kwaliteit + plaatselijk herstel (csg.healedResult), alles in de worker. */
-export function unionSubtractClipHealed(soups, cutters, makers = [], report = {}, { healMax = 60 } = {}) {
-  return viaWorker('unionSubtractClipHealed', { soups, cutters, makers, extra: { healMax } }, report, async () => C.healedResult(await C.unionSubtractClip(soups, cutters, makers, report), report, healMax));
+export function unionSubtractClipHealed(soups, cutters, makers = [], report = {}, { healMax = 60, spacer = null } = {}) {
+  return viaWorker('unionSubtractClipHealed', { soups, cutters, makers: withSpacer(makers, spacer), extra: { healMax, spacer: !!spacer } }, report, async () => C.healedResult(await C.unionSubtractClip(soups, cutters, makers, report, { spacer }), report, healMax));
 }
 export function unionSubtract(soups, cutters, report = {}) {
   return viaWorker('unionSubtract', { soups, cutters }, report, () => C.unionSubtract(soups, cutters, report));
@@ -102,6 +104,16 @@ export async function repairSelfIntersectionsAsync(soup, opts = {}) {
   if (!p) return fallback();
   try { const out = await p; const r = report.repairSI; return { soup: r.changed ? out : soup, ...r }; }
   catch (err) { if (err?.workerCrash) return fallback(); throw err; }
+}
+/** v89: dunne vinnen uit een weefselzijde (fins.js) in de worker: { soup, designedFrom, report } zoals removeFins. */
+export async function removeFinsAsync(soup, opts = {}) {
+  const report = {}, fallback = async () => (await import('./fins.js')).removeFins(soup, opts);
+  const p = run('fins', { soups: [soup], extra: { opts } }, report);
+  if (!p) return fallback();
+  try {
+    const out = await p, { designedFrom, ...rep } = report.fins;
+    return rep.fins ? { soup: out, designedFrom, report: rep } : { soup, designedFrom: opts.designedFrom ?? null, report: rep };
+  } catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
 /** Voor tests: de worker uitzetten (alles in de pagina). */
 export function disableCsgWorker() { dead = true; }

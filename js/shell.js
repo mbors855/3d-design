@@ -20,7 +20,7 @@ export async function shellAsync(soup, opts = {}, report = {}, pause = () => new
   return r.value;
 }
 
-function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = null, smoothing = 2, allowNegativeGap = false, maxScale = 1.3, rimSeal = 0, checkThin = false, method = 'iso', round = 0.9, quick = false, trimSpikes = false, hInner = null } = {}, report = {}) {
+function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = null, smoothing = 2, allowNegativeGap = false, maxScale = 1.3, rimSeal = 0, checkThin = false, method = 'iso', round = 0.9, quick = false, trimSpikes = false, hInner = null, rimGap = null } = {}, report = {}) {
   let lastPause = performance.now();
   const due = () => { const t = performance.now(); if (t - lastPause < 100) return false; lastPause = t; return true; };
   if (!Number.isFinite(gap) || (gap < 0 && !allowNegativeGap) || !Number.isFinite(wall) || wall <= 0) throw Error('Vul een geldige ruimte en positieve dikte in.');
@@ -76,6 +76,14 @@ function* shellSteps(soup, { gap = 0, wall = 2, reverse = false, draftAngle = nu
     const dr = rimDistances(work, [rim], rimSeal);
     for (let v = 0; v < vCount; v++) if (dr[v] < rimSeal) { const t = dr[v] / rimSeal; gapAt[v] = gap * t * t * (3 - 2 * t); }
     report.rimSeal = rimSeal;
+  }
+  // v93: langs een lijn een eigen ruimte (rimGap = { gap, width, lines }: tot 'width' mm van die gesloten lijnen 'rimGap.gap', daarna
+  // in 0,5 mm naar 'gap'); lines = [[[x, y, z], …], …]
+  if (rimGap) {
+    const seg = new Float32Array(rimGap.lines.reduce((s, l) => s + l.length, 0) * 9); let o = 0;
+    for (const l of rimGap.lines) l.forEach((a, i) => { const b = l[(i + 1) % l.length]; seg.set([...a, ...b, ...b], o); o += 9; });
+    const line = new TriBVH(seg), reach = rimGap.width + 0.5;
+    for (let v = 0; v < vCount; v++) { const d = line.closest(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2], reach); if (d === Infinity) continue; const t = Math.max(0, (d - rimGap.width) / 0.5); gapAt[v] = rimGap.gap * (1 - t) + gap * t; }
   }
   if (method === 'iso') return yield* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkThin, due, hInner }, report);
   // Oude methode (t/m v68, alleen nog ter vergelijking): elk punt langs zijn gladgemaakte normaal verschuiven.
@@ -298,14 +306,21 @@ function* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkTh
   // binnenring: zonder ruimte (of met afsluitzone) de scanrand zelf (alle punten, exact of gladgestreken); met ruimte
   // zonder afsluitzone de gelijkmatige ring op de binnen-iso-hoogte
   const freeInner = sheetGap && !seal;
-  const A0 = freeInner ? ring((q, o, R) => { for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + qN[o + j] * qI[q]; }) : A;
-  const rings = [A0];
-  if (segs) {
-    for (let s = 0; s <= segs; s++) {
-      const phi = Math.PI / 2 * (1 - s / segs), cs = Math.cos(phi), sn = Math.sin(phi);
-      rings.push(ring((q, o, R) => { const rr = rq[q]; for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + (qH[q] - rr) * qN[o + j] - rr * qT[o + j] + rr * (sn * qT[o + j] + cs * qN[o + j]); }));
-    }
-  } else rings.push(ring((q, o, R) => { for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + qH[q] * qN[o + j]; }));
+  const makeRings = () => {
+    const A0 = freeInner ? ring((q, o, R) => { for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + qN[o + j] * qI[q]; }) : A;
+    const rs = [A0];
+    if (segs) {
+      for (let s = 0; s <= segs; s++) {
+        const phi = Math.PI / 2 * (1 - s / segs), cs = Math.cos(phi), sn = Math.sin(phi);
+        rs.push(ring((q, o, R) => { const rr = rq[q]; for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + (qH[q] - rr) * qN[o + j] - rr * qT[o + j] + rr * (sn * qT[o + j] + cs * qN[o + j]); }));
+      }
+    } else rs.push(ring((q, o, R) => { for (let j = 0; j < 3; j++) R[o + j] = qP[o + j] + qH[q] * qN[o + j]; }));
+    return rs;
+  };
+  let rings = makeRings();
+  // v91: loopt een ring plaatselijk achteruit (zwaluwstaart), dan daar het randframe gladmaken en opnieuw (zie unfoldRings)
+  if (!quick) { const uf = unfoldRings(makeRings, rings, freeInner, qP, qH, qI, qN, qT, ns); if (uf.points) report.ringsUnfolded = uf; if (uf.rounds) rings = makeRings(); }
+  const A0 = rings[0];
   const T = rings[rings.length - 1];
   mark('randhoogtes');
   const outerRaw = yield* isoSurface({ ref, level: lvOut, h, seeds: seedsFor(lvOutFn), inside: (x, y, z) => uAt(x, y, z) <= -r - 2 * h, due, label: 'buitenkant' });
@@ -365,6 +380,48 @@ function* isoShell({ work, normals, rim, gapAt, gap, wall, round, quick, checkTh
   return concatSoups(parts);
 }
 
+// v91: randringen die plaatselijk achteruit lopen. Waar de randnormaal of de buitenhoogte over een paar tiende mm veel
+// verandert (een hoek in de lepelrand langs de scanrand, naast een steg), maakte de bovenste ring een lusje (zwaluwstaart)
+// en sneden de afgeronde rand en de aansluiting op de buitenkant zichzelf (B_lepel_scanrand: 32 paren, hersteld met een lap
+// tot 0,53 mm). Daar hoogte, normaal en richting langs de rand gladmaken (Gauss 0,6 mm over ± 2,4 mm), en zo nodig ruimer
+// (× 1,5 per ronde, hooguit 5), tot elke ring overal vooruit loopt (cos > 0,25 met de randlijn). Wordt het niet beter, dan
+// alles terug. Past qH, qI, qN en qT ter plekke aan; geeft { rounds, points, left }.
+export function unfoldRings(makeRings, rings, withInner, qP, qH, qI, qN, qT, ns) {
+  const bad = new Uint8Array(ns);
+  const scan = () => {
+    bad.fill(0); let n = 0;
+    for (let k = withInner ? 0 : 1; k < rings.length; k++) {
+      const R = rings[k];
+      for (let q = 0; q < ns; q++) {
+        const a = q * 3, b = ((q + 1) % ns) * 3;
+        const dx = R[b] - R[a], dy = R[b + 1] - R[a + 1], dz = R[b + 2] - R[a + 2], bx = qP[b] - qP[a], by = qP[b + 1] - qP[a + 1], bz = qP[b + 2] - qP[a + 2];
+        const l = Math.hypot(dx, dy, dz) * Math.hypot(bx, by, bz);
+        if (l > 1e-12 && dx * bx + dy * by + dz * bz < 0.25 * l) { if (!bad[q]) n++; bad[q] = 1; }
+      }
+    }
+    return n;
+  };
+  let n = scan(), rounds = 0; const points = n; if (!n) return { rounds: 0, points: 0, left: 0 };
+  const keep = [Float64Array.from(qH), Float64Array.from(qI), Float64Array.from(qN), Float64Array.from(qT)];
+  for (let sig = 2; n && rounds < 5; rounds++, sig *= 1.5) {
+    const W = Math.ceil(3 * sig) + 2, w = new Float64Array(ns);
+    for (let q = 0; q < ns; q++) if (bad[q]) for (let d = -W; d <= W; d++) { const j = ((q + d) % ns + ns) % ns, f = Math.min(1, (W + 1 - Math.abs(d)) / 3); if (f > w[j]) w[j] = f; }
+    const K = Math.ceil(3 * sig), g = Array.from({ length: 2 * K + 1 }, (_, i) => Math.exp(-((i - K) ** 2) / (2 * sig * sig)));
+    const sm1 = V => { const out = Float64Array.from(V); for (let q = 0; q < ns; q++) { if (!w[q]) continue; let s = 0, ws = 0; for (let d = -K; d <= K; d++) { const j = ((q + d) % ns + ns) % ns; s += V[j] * g[d + K]; ws += g[d + K]; } out[q] = V[q] * (1 - w[q]) + (s / ws) * w[q]; } return out; };
+    const sm3 = V => { const out = Float64Array.from(V); for (let q = 0; q < ns; q++) { if (!w[q]) continue; let x = 0, y = 0, z = 0, ws = 0; for (let d = -K; d <= K; d++) { const j = ((q + d) % ns + ns) % ns, gg = g[d + K]; x += V[j * 3] * gg; y += V[j * 3 + 1] * gg; z += V[j * 3 + 2] * gg; ws += gg; } const l = Math.hypot(x, y, z) || 1; for (let c = 0; c < 3; c++) out[q * 3 + c] = V[q * 3 + c] * (1 - w[q]) + [x, y, z][c] / l * w[q]; } return out; };
+    qH.set(sm1(qH)); qI.set(sm1(qI));
+    const N2 = sm3(qN), T2 = sm3(qT);
+    for (let q = 0; q < ns; q++) { // n eenheid, t loodrecht op n
+      const o = q * 3; let l = Math.hypot(N2[o], N2[o + 1], N2[o + 2]) || 1; const nx = N2[o] / l, ny = N2[o + 1] / l, nz = N2[o + 2] / l;
+      const d = T2[o] * nx + T2[o + 1] * ny + T2[o + 2] * nz; let tx = T2[o] - d * nx, ty = T2[o + 1] - d * ny, tz = T2[o + 2] - d * nz; l = Math.hypot(tx, ty, tz) || 1;
+      qN[o] = nx; qN[o + 1] = ny; qN[o + 2] = nz; qT[o] = tx / l; qT[o + 1] = ty / l; qT[o + 2] = tz / l;
+    }
+    rings = makeRings(); n = scan(); // opnieuw meten (de aanroeper bouwt ze daarna definitief)
+  }
+  // niet beter geworden: het randframe zoals het was
+  if (n >= points) { qH.set(keep[0]); qI.set(keep[1]); qN.set(keep[2]); qT.set(keep[3]); return { rounds: 0, points, left: n, undone: true }; }
+  return { rounds, points, left: n };
+}
 // v79: randframe (rn omhoog, rt naar buiten) per randpunt naar buiten kantelen waar de buitenkant langs rn pas veel te hoog
 // bereikt wordt (bodem van een overhangende plooi). Hoek per randpunt: de kleinste (stappen van 7,5°, hooguit 75°)
 // waarbij de hoogte tot het iso-niveau ≤ 1,3 × level is; daarna verbreed (± 1,5 mm) en gladgemaakt (Gauss 1,5 mm),

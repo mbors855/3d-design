@@ -185,7 +185,10 @@ export function autoLandmarks(soup, axisInfo = occlusalAxis(soup)) {
     dir = norm(d3);
   }
   // Rechts/links volgens de rechtshandige conventie met de occlusale as (zie setup.js).
-  return { R: RA.p, M: M2.p, L: RB.p, ...(dir ? { dir } : {}), axis: N, symmetry: sym ? { cost: sym.cost, overlap: sym.overlap } : null };
+  // v93: M precies óp de middellijn. Het hoogste scanpunt binnen 0,8 mm ervan lag er op een volmaakt symmetrische bovenkaak
+  // 0,5–1 mm naast, en archFrame legt de middellijn door M: alle tanden stonden dan zoveel opzij.
+  const onAxis = q => { const u = sym.n[0] * sym.c + sym.d[0] * q.v, v = sym.n[1] * sym.c + sym.d[1] * q.v; return [0, 1, 2].map(i => C[i] + U[i] * u + V[i] * v + N[i] * q.h); };
+  return { R: RA.p, M: sym ? onAxis(M2) : M2.p, L: RB.p, ...(dir ? { dir } : {}), axis: N, symmetry: sym ? { cost: sym.cost, overlap: sym.overlap } : null };
 }
 
 // Ondersnijdingen t.o.v. de invoerrichting (richting waarin de plaat op de kaak schuift is -dir).

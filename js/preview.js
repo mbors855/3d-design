@@ -3,7 +3,7 @@
 // vaste aanzichten, de scan erbij ter controle van de pasvorm, een doorsnede om de wanddikte te bekijken en direct
 // downloaden of delen. Getoond wordt het bestand zelf: de driehoeken worden eerst als STL geschreven en weer ingelezen.
 import * as THREE from 'three';
-import { Viewer, makeMesh, COLORS } from './viewer.js';
+import { Viewer, makeMesh, makeFatLine, makeRoundDots, makeLabel, COLORS } from './viewer.js';
 import { writeSTL, parseSTL } from './stl.js';
 import { weld, quality } from './mesh.js';
 
@@ -17,11 +17,12 @@ export function openStlPreview(outputs, start, ctx) {
   const box = document.createElement('div');
   box.id = 'stlPreview'; box.className = 'pv-modal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '3D-voorbeeld van het STL-bestand');
   box.innerHTML = `
-    <div class="pv-head"><b>🔍 3D-voorbeeld</b><select class="pv-file" aria-label="Bestand"></select><button type="button" class="pv-close" title="Sluiten (Esc)" aria-label="Sluiten">✕</button></div>
-    <div class="pv-view"></div>
+    <div class="pv-head"><b>🔍 STL in 3D</b><select class="pv-file" aria-label="Bestand"></select><button type="button" class="pv-close" title="Sluiten (Esc)" aria-label="Sluiten">✕</button></div>
+    <div class="pv-view"><div class="pv-tip hide"></div></div>
     <div class="pv-info"></div>
     <div class="pv-tools">
-      <div class="seg" role="group" aria-label="Aanzicht"><button type="button" data-v="occlusal">Occlusaal</button><button type="button" data-v="front">Frontaal</button><button type="button" data-v="side">Zijkant</button><button type="button" data-v="under">Onderkant</button></div>
+      <div class="seg" role="group" aria-label="Aanzicht"><button type="button" data-v="front">Voor</button><button type="button" data-v="side">Zij</button><button type="button" data-v="occlusal">Boven</button><button type="button" data-v="under">Pasvlak</button></div>
+      <button type="button" class="pv-measure" aria-pressed="false">📏 Nameten</button>
       <label class="check"><input type="checkbox" class="pv-scan"> Scan tonen</label>
       <label class="pv-cutl">Doorsnede <input type="range" class="pv-cut" min="0" max="100" value="100" aria-label="Doorsnede"></label>
       <div class="actions"><button type="button" class="pv-dl">↓ Download</button><button type="button" class="pv-share primary">📤 Delen</button></div>
@@ -44,7 +45,7 @@ export function openStlPreview(outputs, start, ctx) {
     const files = o.files(); let bytes = 0; const parts = [];
     for (const [name, soup] of files) { const buf = writeSTL(soup, name); bytes += buf.byteLength; parts.push(parseSTL(buf)); }
     const n = parts.reduce((s, p) => s + p.length, 0), soup = new Float32Array(n); let off = 0; for (const p of parts) { soup.set(p, off); off += p.length; }
-    const color = { monoblock: COLORS.plate.basis, scan: 0xd9d2c8, antagonist: COLORS.antagonist }[o.key] ?? COLORS.plate[o.key] ?? (o.key.startsWith('elem') || o.key === 'losse' || o.key === 'tegenkaak' ? COLORS.tooth : COLORS.plate.basis);
+    const color = o.key === 'antagonist' ? COLORS.antagonist : o.key.startsWith('elem') || o.key === 'losse' || o.key === 'tegenkaak' ? COLORS.tooth : 0xe9e1d4; // v93: een STL heeft geen kleur: alles in gips, zoals aan het einde in beeld
     mesh = makeMesh(soup, color, { roughness: 0.4, side: THREE.DoubleSide });
     mesh.material.clippingPlanes = [plane];
     viewer.groups.plates.add(mesh);
@@ -86,7 +87,21 @@ export function openStlPreview(outputs, start, ctx) {
     viewer.view(dir.toArray(), v === 'occlusal' || v === 'under' ? front.toArray() : a.toArray());
     viewer.fit(bounds);
   }
-  q('.pv-file').onchange = e => show(e.target.value);
+  // v93: nameten: tik twee punten op het model, de afstand (recht gemeten) staat ertussen; nog een tik begint opnieuw
+  let points = [], down = null, measuring = false; const tip = q('.pv-tip');
+  function drawMeasure() {
+    viewer.clearGroup('overlay'); const g = viewer.groups.overlay, h = viewer.canvas.clientHeight; for (const p of points) g.add(makeRoundDots([p], 0xffc24b, 16)); tip.classList.toggle('hide', !measuring); tip.textContent = points.length === 1 ? 'Tik op het tweede punt' : points.length === 2 ? 'Tik om opnieuw te meten' : 'Tik op het eerste punt';
+    if (points.length === 2) { const [a, b] = points; for (const l of [makeFatLine([a, b], 0x0a2230, { width: 6, opacity: 0.8, depthTest: false, renderOrder: 12 }), makeFatLine([a, b], 0xffc24b, { width: 3, depthTest: false, renderOrder: 13 })]) g.add(l); g.add(makeLabel(`${ctx.fmt(a.distanceTo(b))} mm`, a.clone().add(b).multiplyScalar(0.5), { color: '#ffd98a', px: 28, view: h, lift: 0.3 })); }
+    viewer.render();
+  }
+  q('.pv-measure').onclick = e => { measuring = !measuring; e.currentTarget.setAttribute('aria-pressed', String(measuring)); points = []; drawMeasure(); };
+  viewer.canvas.addEventListener('pointerdown', e => { down = e.isPrimary ? [e.clientX, e.clientY] : null; });
+  viewer.canvas.addEventListener('pointerup', e => {
+    if (!measuring || !down || !mesh || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7) return; down = null;
+    viewer.raycaster.setFromCamera(viewer.ndc(e.clientX, e.clientY), viewer.camera); viewer.raycaster.firstHitOnly = false; const hit = viewer.raycaster.intersectObject(mesh, false).find(o => plane.distanceToPoint(o.point) >= 0); viewer.raycaster.firstHitOnly = true; if (!hit) return;
+    points = points.length === 2 ? [hit.point.clone()] : [...points, hit.point.clone()]; drawMeasure();
+  });
+  q('.pv-file').onchange = e => { points = []; drawMeasure(); show(e.target.value); };
   q('.pv-scan').onchange = e => { if (scanMesh) { scanMesh.visible = e.target.checked; viewer.render(); } };
   q('.pv-cut').oninput = setCut;
   for (const b of box.querySelectorAll('[data-v]')) b.onclick = () => setView(b.dataset.v);

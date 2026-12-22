@@ -33,7 +33,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 
 /** Hoogte (langs N) van de scan boven het punt q, door van boven te stralen. */
-function surfaceAt(cast, frame, q, reach = 40) {
+export function surfaceAt(cast, frame, q, reach = 40) {
   const hit = cast(add(q, frame.N, reach), frame.N.map(v => -v));
   return hit ? hit.point : null;
 }
@@ -55,23 +55,24 @@ export function analyseArch(cast, frame, { form = 'oval', samples = 60, maxReach
     let crest = null;
     for (let d = -4; d <= 4; d += 0.5) { const p = surfaceAt(cast, frame, add(framePoint(frame, x, y, 0), B, d)); if (p && (!crest || H(p) > H(crest))) crest = p; }
     if (!crest) { profiles.push({ t, missing: true }); continue; }
-    const sides = { buccal: walk(1), lingual: upper ? null : walk(-1) };
+    const walk = sign => crossSection(cast, frame, crest, B.map(v => v * sign), { stepD, maxReach }), sides = { buccal: walk(1), lingual: upper ? null : walk(-1) };
     profiles.push({ t, crest, B, h: H(crest), ...sides });
-    function walk(sign) {
-      const pts = [];
-      for (let d = stepD; d <= maxReach; d += stepD) { const p = surfaceAt(cast, frame, add(crest, B, sign * d)); if (!p) break; pts.push({ d, p, h: H(p) }); }
-      if (pts.length < 3) return { pts, sulcus: null, edge: true };
-      // plooi: eerste duidelijke dal na de kam (≥ 2,5 mm onder de kam, daarna ≥ 0,8 mm omhoog) of de scanrand
-      let iMin = 0;
-      for (let k = 1; k < pts.length; k++) {
-        if (pts[k].h < pts[iMin].h) iMin = k;
-        else if (pts[iMin].h < H(crest) - 2.5 && pts[k].h > pts[iMin].h + 0.8) break;
-      }
-      const rises = pts.slice(iMin).some(q => q.h > pts[iMin].h + 0.8);
-      return { pts, sulcus: pts[iMin], edge: !rises };
-    }
   }
   return summarizeArch(cast, frame, profiles, form);
+}
+/** Dwarsdoorsnede vanaf de kam naar buiten: punten op de scan, de plooi (dal) en of de scan daar al ophoudt (edge). */
+export function crossSection(cast, frame, crest, dir, { stepD = 0.4, maxReach = 22 } = {}) {
+  const H = p => dot(sub(p, frame.O), frame.N), pts = [];
+  for (let d = stepD; d <= maxReach; d += stepD) { const p = surfaceAt(cast, frame, add(crest, dir, d)); if (!p) break; pts.push({ d, p, h: H(p) }); }
+  if (pts.length < 3) return { pts, sulcus: null, edge: true };
+  // plooi: eerste duidelijke dal na de kam (≥ 2,5 mm onder de kam, daarna ≥ 0,8 mm omhoog) of de scanrand
+  let iMin = 0;
+  for (let k = 1; k < pts.length; k++) {
+    if (pts[k].h < pts[iMin].h) iMin = k;
+    else if (pts[iMin].h < H(crest) - 2.5 && pts[k].h > pts[iMin].h + 0.8) break;
+  }
+  const rises = pts.slice(iMin).some(q => q.h > pts[iMin].h + 0.8);
+  return { pts, sulcus: pts[iMin], edge: !rises };
 }
 
 // Frenula, uiteinden (tuber/pad) en statistiek uit de profielen. Apart, zodat het na het afkappen van de
@@ -84,6 +85,9 @@ function summarizeArch(cast, frame, profiles, form) {
     const depth = profiles.map(p => p.missing || !p[side]?.sulcus ? null : p.h - p[side].sulcus.h);
     for (let i = 2; i < depth.length - 2; i++) {
       if (depth[i] == null) continue;
+      // v91: geen frenulum bij het tuber of de pad (|t| > 0,7): daar wordt de plooi vanzelf ondieper, of ligt een
+      // aangevuld (ontworpen) stuk scan; dat gaf een inkeping in de rand op de plek die juist moet afsluiten
+      if (Math.abs(profiles[i].t) > 0.7) continue;
       const nb = [];
       for (let k = i - 6; k <= i + 6; k++) if (k >= 0 && k < depth.length && Math.abs(k - i) > 2 && depth[k] != null) nb.push(depth[k]);
       if (nb.length < 4) continue;
@@ -352,11 +356,12 @@ export function expectedSulcus(analysis, side = 'buccal') {
  * Omtreklijn voor een werkstuk ('lepel' | 'beetplaat' | 'basis'): gesloten lijst van 3D-punten op de scan.
  * Frenula krijgen een V-uitsparing; BK achter door de hamulus-insnoeringen (A-lijn), OK over ⅔ van de pad.
  */
-export function proposeOutline(cast, analysis, kind = 'beetplaat', { frenumRelief = 1.0, padCover = 2 / 3, padLength = 10, smooth = 2, maxPoints = 140 } = {}) {
+export function proposeOutline(cast, analysis, kind = 'beetplaat', { frenumRelief = 1.0, padCover = 2 / 3, padLength = 10, smooth = 2, maxPoints = 140, notchFrena = true } = {}) {
   const { frame, profiles, frena, ends } = analysis, upper = frame.jaw === 'upper', rule = RULES[kind] ?? RULES.beetplaat;
   const H = p => dot(sub(p, frame.O), frame.N);
   // frenum-uitsparing: labiaal smal, buccaal breder (het buccale frenum beweegt mee naar voren en achteren)
   const extra = (side, i) => {
+    if (!notchFrena) return 0; // v91: bijsnijlijn van de scan: geen inkeping (die werd daarna als 'inham' dichtgemaakt, dwars door het frenulum)
     const f = frena.find(q => q.side === side && Math.abs(q.i - i) <= (side === 'buccal' && Math.abs(q.t) > 0.2 ? 2 : 1)); if (!f) return 0;
     const k = Math.abs(f.i - i); return f.deficit * (k === 0 ? 1 : k === 1 ? 0.6 : 0.3) + frenumRelief;
   };
@@ -405,13 +410,13 @@ function smoothLine(pts, it) {
  * Weefselzones per facet van de scan (Uint8Array met ZONE-codes) + uitleg.
  * Gebaseerd op ligging t.o.v. kam, plooi en middellijn, plus kromming voor scherpe richels en een torus-test.
  */
-export function tissueZones(soup, analysis, { papillaOffset = 7, papillaRadius = 5, rapheHalf = 3, sealWidth = 4 } = {}) {
+export function tissueZones(soup, analysis, { papillaAt = null, papillaOffset = 7, papillaRadius = 5, rapheHalf = 3, sealWidth = 4 } = {}) {
   const { frame, profiles, ends } = analysis, upper = frame.jaw === 'upper', n = soup.length / 9;
   const zones = new Uint8Array(n), F = p => { const d = sub(p, frame.O); return [dot(d, frame.X), dot(d, frame.Y), dot(d, frame.N)]; };
   const good = profiles.filter(p => !p.missing);
   const crestF = good.map(p => F(p.crest)), sulcusF = good.map(p => p.buccal?.sulcus ? F(p.buccal.sulcus.p) : null), lingF = good.map(p => p.lingual?.sulcus ? F(p.lingual.sulcus.p) : null);
   const M = F(good.reduce((a, p) => Math.abs(p.t) < Math.abs(a.t) ? p : a).crest);
-  const papilla = [0, M[1] - papillaOffset];
+  const papilla = papillaAt ?? [0, M[1] - papillaOffset]; // v93: de gevonden papil, anders de gemiddelde plek
   const hamY = upper && ends[0] && ends[1] ? (F(ends[0].hamular)[1] + F(ends[1].hamular)[1]) / 2 : null;
   // torus: middellijn duidelijk hoger dan het verhemelte ernaast
   let torus = null;

@@ -1,0 +1,55 @@
+# v93: hoektanden en middellijn in de modelanalyse
+Hoektanden en middellijn ⟫ Canines and midline ⟫ Eckzähne und Mittellinie
+Bekijken of verslepen, vóór het opstellen ⟫ View or drag them, before setting up ⟫ Ansehen oder verschieben, vor dem Aufstellen
+Hoektandafstand {0} mm ⟫ Canine distance {0} mm ⟫ Eckzahnabstand {0} mm
+Hoektanden ⟫ Canines ⟫ Eckzähne
+Nog niet bepaald: tik op Analyseer kaak. ⟫ Not determined yet: tap Analyse jaw. ⟫ Noch nicht bestimmt: Tippe auf Kiefer analysieren.
+Voortanden opstellen op deze hoektandpunten ⟫ Set up the front teeth on these canine points ⟫ Frontzähne nach diesen Eckzahnpunkten aufstellen
+Punten weer automatisch ⟫ Points automatic again ⟫ Punkte wieder automatisch
+Papil aanwijzen ⟫ Point out the papilla ⟫ Papille zeigen
+papil ⟫ papilla ⟫ Papille
+midden ⟫ midline ⟫ Mitte
+Papil gevonden: de hoektanden staan op één lijn met de papil. ⟫ Papilla found: the canines stand on one line with the papilla. ⟫ Papille gefunden: Die Eckzähne stehen auf einer Linie mit der Papille.
+De hoektanden staan op één lijn met de papil die je aanwees. ⟫ The canines stand on one line with the papilla you pointed out. ⟫ Die Eckzähne stehen auf einer Linie mit der Papille, die du gezeigt hast.
+De eerste premolaar staat bij het wangbandje, de hoektand er vlak voor. ⟫ The first premolar stands at the buccal frenum, the canine just in front of it. ⟫ Der erste Prämolar steht beim Wangenbändchen, der Eckzahn direkt davor.
+De hoektanden staan waar jij ze gezet hebt. ⟫ The canines stand where you put them. ⟫ Die Eckzähne stehen dort, wo du sie gesetzt hast.
+De papil ligt op een onverwachte plek. De punten zijn nu een gemiddelde. ⟫ The papilla is in an unexpected place. The points are an average for now. ⟫ Die Papille liegt an einer unerwarteten Stelle. Die Punkte sind jetzt ein Mittelwert.
+De papil is niet te herkennen. De punten zijn nu een gemiddelde. ⟫ The papilla cannot be recognised. The points are an average for now. ⟫ Die Papille ist nicht zu erkennen. Die Punkte sind jetzt ein Mittelwert.
+De wangbandjes geven geen houvast. De punten zijn nu een gemiddelde. ⟫ The buccal frena give no guidance. The points are an average for now. ⟫ Die Wangenbändchen geben keinen Anhalt. Die Punkte sind jetzt ein Mittelwert.
+Hoektand tot hoektand {0} mm ⟫ Canine to canine {0} mm ⟫ Eckzahn zu Eckzahn {0} mm
+{0} t/m {1} langs de boog {2} mm ⟫ {0} to {1} along the arch {2} mm ⟫ {0} bis {1} entlang des Bogens {2} mm
+De papil ligt {0} mm links van de middellijn. ⟫ The papilla lies {0} mm to the left of the midline. ⟫ Die Papille liegt {0} mm links von der Mittellinie.
+De papil ligt {0} mm rechts van de middellijn. ⟫ The papilla lies {0} mm to the right of the midline. ⟫ Die Papille liegt {0} mm rechts von der Mittellinie.
+Hoektanden en middellijn weer automatisch bepaald. ⟫ Canines and midline determined automatically again. ⟫ Eckzähne und Mittellinie wieder automatisch bestimmt.
+Kaak herkennen… ⟫ Recognising the jaw… ⟫ Kiefer wird erkannt…
+Tik op de papil: het bultje achter de kam, op de middellijn ⟫ Tap the papilla: the small bump behind the ridge, on the midline ⟫ Tippe auf die Papille: der kleine Höcker hinter dem Kamm, auf der Mittellinie
+Tik op de papil ⟫ Tap the papilla ⟫ Tippe auf die Papille
+Tik nu in beeld op de papil: het bultje achter de kam, op de middellijn. ⟫ Now tap the papilla in the view: the small bump behind the ridge, on the midline. ⟫ Tippe jetzt im Bild auf die Papille: der kleine Höcker hinter dem Kamm, auf der Mittellinie.
+De kaak is niet goed te herkennen. Kies Alle instellingen en zet de punten zelf. ⟫ The jaw cannot be recognised properly. Choose All settings and place the points yourself. ⟫ Der Kiefer ist nicht gut zu erkennen. Wähle Alle Einstellungen und setze die Punkte selbst.
+Klopt een punt niet? Pak het met je vinger en sleep het. ⟫ Is a point wrong? Grab it with your finger and drag it. ⟫ Stimmt ein Punkt nicht? Fasse ihn mit dem Finger und ziehe ihn.
+Papil en hoektanden zoeken ⟫ Find papilla and canines ⟫ Papille und Eckzähne suchen
+hoektanden volgens de modelanalyse: voortanden {0} %, zijtanden {1} % ⟫ canines according to the model analysis: front teeth {0} %, posterior teeth {1} % ⟫ Eckzähne nach der Modellanalyse: Frontzähne {0} %, Seitenzähne {1} %
+de voortanden zijn iets kleiner dan de punten vragen, achter is te weinig kam ⟫ the front teeth are slightly smaller than the points ask for, there is too little ridge at the back ⟫ die Frontzähne sind etwas kleiner als die Punkte verlangen, hinten ist zu wenig Kamm
+zonder 7-en: te weinig kamlengte ⟫ without second molars: ridge too short ⟫ ohne 7er: Kamm zu kurz
+Hoektanden op de punten van de modelanalyse ({0}: {1} mm, {2}: {3} mm ernaast) ⟫ Canines on the points of the model analysis ({0}: {1} mm, {2}: {3} mm off) ⟫ Eckzähne auf den Punkten der Modellanalyse ({0}: {1} mm, {2}: {3} mm daneben)
+De {0} staat {1} mm verder naar achteren dan de modelanalyse aangeeft ⟫ {0} stands {1} mm further back than the model analysis indicates ⟫ {0} steht {1} mm weiter hinten, als die Modellanalyse angibt
+De {0} staat {1} mm verder naar voren dan de modelanalyse aangeeft ⟫ {0} stands {1} mm further forward than the model analysis indicates ⟫ {0} steht {1} mm weiter vorne, als die Modellanalyse angibt
+Hoektanden niet getoetst: de papil is niet herkend. Wijs hem aan bij Analyse. ⟫ Canines not checked: the papilla was not recognised. Point it out under Analysis. ⟫ Eckzähne nicht geprüft: Die Papille wurde nicht erkannt. Zeige sie bei Analyse.
+Hoektanden niet getoetst: de wangbandjes geven geen houvast. Sleep de punten bij Analyse. ⟫ Canines not checked: the buccal frena give no guidance. Drag the points under Analysis. ⟫ Eckzähne nicht geprüft: Die Wangenbändchen geben keinen Anhalt. Ziehe die Punkte bei Analyse.
+# v93: het STL-bestand in 3D aan het einde
+STL-bestand ⟫ STL file ⟫ STL-Datei
+STL-bestand in 3D ⟫ STL file in 3D ⟫ STL-Datei in 3D
+Op de kaak ⟫ On the jaw ⟫ Auf dem Kiefer
+Zij ⟫ Side ⟫ Seite
+Pasvlak ⟫ Fitting side ⟫ Passfläche
+Groot bekijken ⟫ View full size ⟫ Groß ansehen
+🔍 STL in 3D ⟫ 🔍 STL in 3D ⟫ 🔍 STL in 3D
+🔍 Groot bekijken en nameten ⟫ 🔍 View full size and measure ⟫ 🔍 Groß ansehen und nachmessen
+🖼 Plaatje met vier aanzichten bewaren ⟫ 🖼 Save a picture with four views ⟫ 🖼 Bild mit vier Ansichten speichern
+Plaatje bewaren ⟫ Save picture ⟫ Bild speichern
+Plaatje maken… ⟫ Making the picture… ⟫ Bild wird erstellt…
+📏 Nameten ⟫ 📏 Measure ⟫ 📏 Nachmessen
+Tik op het eerste punt ⟫ Tap the first point ⟫ Tippe auf den ersten Punkt
+Tik op het tweede punt ⟫ Tap the second point ⟫ Tippe auf den zweiten Punkt
+Tik om opnieuw te meten ⟫ Tap to measure again ⟫ Tippen, um neu zu messen
+Verslepen in beeld ⟫ Drag in the view ⟫ Im Bild verschieben

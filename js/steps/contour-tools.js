@@ -14,7 +14,7 @@ const C = { line: 0xffffff, halo: 0x0a2230, zone: 0xffd43b, pen: 0xff5fd2, attac
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 // ---------- vergrootglas ----------
-function createLoupe(viewer) {
+export function createLoupe(viewer) {
   const host = viewer.canvas.parentElement, el = document.createElement('canvas');
   el.className = 'loupe hide'; el.setAttribute('aria-hidden', 'true'); host.appendChild(el);
   const g = el.getContext('2d'), SIZE = 136, ZOOM = 2.2, LIFT = 112;

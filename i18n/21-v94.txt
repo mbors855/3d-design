@@ -1,0 +1,74 @@
+# v94: maat van de tanden uit het voorbeeld (waswal, oude prothese), de kaak en de beethoogte; lijnen op de beetwal
+Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Is er een waswal met lijnen of een oude prothese als voorbeeld, dan gelden de hoektanden daarvan. Klopt een punt niet? Sleep het in beeld. ⟫ Upper jaw: both canines are in line with the papilla. Lower jaw: the first premolar stands at the buccal frenum, the canine just in front of it. If there is a wax rim with lines or an old denture as an example, its canines apply. Is a point wrong? Drag it in the view. ⟫ Oberkiefer: Beide Eckzähne liegen auf einer Linie mit der Papille. Unterkiefer: Der erste Prämolar steht beim Wangenbändchen, der Eckzahn davor. Gibt es einen Wachswall mit Linien oder eine alte Prothese als Vorlage, gelten deren Eckzähne. Stimmt ein Punkt nicht? Im Bild verschieben.
+Middellijn en hoektandlijnen op de wal: groefjes om in de mond te controleren ⟫ Midline and canine lines on the rim: small grooves to check in the mouth ⟫ Mittellinie und Eckzahnlinien auf dem Wall: kleine Rillen zur Kontrolle im Mund
+Tandlengte (%) ⟫ Tooth length (%) ⟫ Zahnlänge (%)
+Beethoogte bijstellen (mm) ⟫ Adjust bite height (mm) ⟫ Bisshöhe anpassen (mm)
+Lengte van de tanden volgt de beethoogte ⟫ Tooth length follows the bite height ⟫ Länge der Zähne folgt der Bisshöhe
+hoektanden op de lijnen van de waswal: voortanden {0} %, zijtanden {1} % ⟫ canines on the lines of the wax rim: front teeth {0} %, posterior teeth {1} % ⟫ Eckzähne auf den Linien des Wachswalls: Frontzähne {0} %, Seitenzähne {1} %
+hoektanden zoals op de oude prothese: voortanden {0} %, zijtanden {1} % ⟫ canines as on the old denture: front teeth {0} %, posterior teeth {1} % ⟫ Eckzähne wie auf der alten Prothese: Frontzähne {0} %, Seitenzähne {1} %
+hoektanden op de punten die je zelf zette: voortanden {0} %, zijtanden {1} % ⟫ canines on the points you placed: front teeth {0} %, posterior teeth {1} % ⟫ Eckzähne auf den von dir gesetzten Punkten: Frontzähne {0} %, Seitenzähne {1} %
+breder kunnen de voortanden niet, de hoektanden staan nog vóór het punt ⟫ the front teeth cannot be wider, the canines are still in front of the point ⟫ breiter können die Frontzähne nicht, die Eckzähne stehen noch vor dem Punkt
+smaller kunnen de voortanden niet, de hoektanden staan nog achter het punt ⟫ the front teeth cannot be narrower, the canines are still behind the point ⟫ schmaler können die Frontzähne nicht, die Eckzähne stehen noch hinter dem Punkt
+beethoogte {0} mm hoger gezet ⟫ bite height raised by {0} mm ⟫ Bisshöhe um {0} mm erhöht
+beethoogte {0} mm lager gezet ⟫ bite height lowered by {0} mm ⟫ Bisshöhe um {0} mm gesenkt
+lengte volgens de beethoogte: middelste snijtand {0} mm, hoektand {1} mm, eerste molaar {2} mm ⟫ length according to the bite height: central incisor {0} mm, canine {1} mm, first molar {2} mm ⟫ Länge nach der Bisshöhe: mittlerer Schneidezahn {0} mm, Eckzahn {1} mm, erster Molar {2} mm
+lengte volgens de beethoogte: middelste snijtand {0} mm ⟫ length according to the bite height: central incisor {0} mm ⟫ Länge nach der Bisshöhe: mittlerer Schneidezahn {0} mm
+lengte volgens de lachlijn op de wal: middelste snijtand {0} mm, hoektand {1} mm, eerste molaar {2} mm ⟫ length according to the smile line on the rim: central incisor {0} mm, canine {1} mm, first molar {2} mm ⟫ Länge nach der Lachlinie auf dem Wall: mittlerer Schneidezahn {0} mm, Eckzahn {1} mm, erster Molar {2} mm
+lengte: middelste snijtand {0} mm, hoektand {1} mm, eerste molaar {2} mm ⟫ length: central incisor {0} mm, canine {1} mm, first molar {2} mm ⟫ Länge: mittlerer Schneidezahn {0} mm, Eckzahn {1} mm, erster Molar {2} mm
+lengte: middelste snijtand {0} mm ⟫ length: central incisor {0} mm ⟫ Länge: mittlerer Schneidezahn {0} mm
+Lengte volgens de beethoogte: middelste snijtand {0} mm, hoektand {1} mm, eerste molaar {2} mm ⟫ Length according to the bite height: central incisor {0} mm, canine {1} mm, first molar {2} mm ⟫ Länge nach der Bisshöhe: mittlerer Schneidezahn {0} mm, Eckzahn {1} mm, erster Molar {2} mm
+Lengte: middelste snijtand {0} mm, hoektand {1} mm, eerste molaar {2} mm ⟫ Length: central incisor {0} mm, canine {1} mm, first molar {2} mm ⟫ Länge: mittlerer Schneidezahn {0} mm, Eckzahn {1} mm, erster Molar {2} mm
+tot {0} % korter, want er is weinig hoogte ⟫ up to {0} % shorter, because there is little height ⟫ bis zu {0} % kürzer, weil wenig Höhe da ist
+tot {0} % langer, want er is veel hoogte ⟫ up to {0} % longer, because there is plenty of height ⟫ bis zu {0} % länger, weil viel Höhe da ist
+te weinig hoogte boven de kam bij tand {0} ⟫ too little height above the ridge at tooth {0} ⟫ zu wenig Höhe über dem Kamm bei Zahn {0}
+Middelste snijtand {0} × {1} mm (breedte × lengte) ⟫ Central incisor {0} × {1} mm (width × length) ⟫ Mittlerer Schneidezahn {0} × {1} mm (Breite × Länge)
+Te weinig hoogte boven de kam bij tand {0}: zet de beethoogte hoger ⟫ Too little height above the ridge at tooth {0}: raise the bite height ⟫ Zu wenig Höhe über dem Kamm bei Zahn {0}: Bisshöhe höher stellen
+De hoektanden staan op de lijnen van de waswal. ⟫ The canines are on the lines of the wax rim. ⟫ Die Eckzähne stehen auf den Linien des Wachswalls.
+De hoektanden staan waar ze op de oude prothese staan. ⟫ The canines are where they are on the old denture. ⟫ Die Eckzähne stehen dort, wo sie auf der alten Prothese stehen.
+Hoektanden volgens de waswal ⟫ Canines as on the wax rim ⟫ Eckzähne nach dem Wachswall
+Hoektanden zoals de oude prothese ⟫ Canines as on the old denture ⟫ Eckzähne wie auf der alten Prothese
+Hoektanden op de lijnen van de waswal ({0}: {1} mm, {2}: {3} mm ernaast) ⟫ Canines on the lines of the wax rim ({0}: {1} mm, {2}: {3} mm off) ⟫ Eckzähne auf den Linien des Wachswalls ({0}: {1} mm, {2}: {3} mm daneben)
+Hoektanden op de plek van de oude prothese ({0}: {1} mm, {2}: {3} mm ernaast) ⟫ Canines in the position of the old denture ({0}: {1} mm, {2}: {3} mm off) ⟫ Eckzähne an der Stelle der alten Prothese ({0}: {1} mm, {2}: {3} mm daneben)
+Hoektanden op de punten die je zelf zette ({0}: {1} mm, {2}: {3} mm ernaast) ⟫ Canines on the points you placed ({0}: {1} mm, {2}: {3} mm off) ⟫ Eckzähne auf den von dir gesetzten Punkten ({0}: {1} mm, {2}: {3} mm daneben)
+De {0} staat {1} mm verder naar achteren dan de lijn op de waswal ⟫ Tooth {0} is {1} mm further back than the line on the wax rim ⟫ Zahn {0} steht {1} mm weiter hinten als die Linie auf dem Wachswall
+De {0} staat {1} mm verder naar voren dan de lijn op de waswal ⟫ Tooth {0} is {1} mm further forward than the line on the wax rim ⟫ Zahn {0} steht {1} mm weiter vorne als die Linie auf dem Wachswall
+De {0} staat {1} mm verder naar achteren dan op de oude prothese ⟫ Tooth {0} is {1} mm further back than on the old denture ⟫ Zahn {0} steht {1} mm weiter hinten als auf der alten Prothese
+De {0} staat {1} mm verder naar voren dan op de oude prothese ⟫ Tooth {0} is {1} mm further forward than on the old denture ⟫ Zahn {0} steht {1} mm weiter vorne als auf der alten Prothese
+De {0} staat {1} mm verder naar achteren dan het punt dat je zette ⟫ Tooth {0} is {1} mm further back than the point you placed ⟫ Zahn {0} steht {1} mm weiter hinten als der von dir gesetzte Punkt
+De {0} staat {1} mm verder naar voren dan het punt dat je zette ⟫ Tooth {0} is {1} mm further forward than the point you placed ⟫ Zahn {0} steht {1} mm weiter vorne als der von dir gesetzte Punkt
+middellijn en hoektandlijnen op de wal ⟫ midline and canine lines on the rim ⟫ Mittellinie und Eckzahnlinien auf dem Wall
+gemiddelde plek: kijk ze na in de mond ⟫ average position: check them in the mouth ⟫ durchschnittliche Stelle: im Mund nachprüfen
+Lengte van de tanden bepalen… ⟫ Determining the tooth length… ⟫ Länge der Zähne wird bestimmt…
+Maat van de tanden bijstellen… ⟫ Adjusting the tooth size… ⟫ Größe der Zähne wird angepasst…
+De tanden zijn niet goed te lezen: de maat komt van de kaak. ⟫ The teeth cannot be read well: the size comes from the jaw. ⟫ Die Zähne sind nicht gut lesbar: Die Größe kommt vom Kiefer.
+{0} tanden gelezen, hoektand tot hoektand {1} mm: de nieuwe tanden krijgen die maat. ⟫ {0} teeth read, canine to canine {1} mm: the new teeth get that size. ⟫ {0} Zähne gelesen, Eckzahn zu Eckzahn {1} mm: Die neuen Zähne bekommen diese Größe.
+Hoektandlijnen gevonden: de voortanden krijgen die maat. ⟫ Canine lines found: the front teeth get that size. ⟫ Eckzahnlinien gefunden: Die Frontzähne bekommen diese Größe.
+Hoektandlijnen gevonden, en de middellijn: de voortanden krijgen die maat. ⟫ Canine lines found, and the midline: the front teeth get that size. ⟫ Eckzahnlinien gefunden, und die Mittellinie: Die Frontzähne bekommen diese Größe.
+Eén hoektandlijn gevonden: de andere kant gespiegeld. ⟫ One canine line found: the other side mirrored. ⟫ Eine Eckzahnlinie gefunden: die andere Seite gespiegelt.
+Geen hoektandlijnen op de wal: de hoektanden komen van de kaak eronder. ⟫ No canine lines on the rim: the canines come from the jaw underneath. ⟫ Keine Eckzahnlinien auf dem Wall: Die Eckzähne kommen vom Kiefer darunter.
+Geen hoektandlijnen op de wal, wel een middellijn: de hoektanden komen van de kaak eronder. ⟫ No canine lines on the rim, but there is a midline: the canines come from the jaw underneath. ⟫ Keine Eckzahnlinien auf dem Wall, aber eine Mittellinie: Die Eckzähne kommen vom Kiefer darunter.
+Lijnen voor midden en hoektanden ⟫ Lines for midline and canines ⟫ Linien für Mitte und Eckzähne
+Beethoogte ⟫ Bite height ⟫ Bisshöhe
+Lengte van de tanden ⟫ Tooth length ⟫ Länge der Zähne
+Waswal of oude prothese als voorbeeld ⟫ Wax rim or old denture as an example ⟫ Wachswall oder alte Prothese als Vorlage
+Voorbeeld geladen ⟫ Example loaded ⟫ Vorlage geladen
+Hoektanden, maat en beethoogte komen daaruit ⟫ Canines, size and bite height come from it ⟫ Eckzähne, Größe und Bisshöhe kommen daraus
+Zonder voorbeeld ⟫ Without an example ⟫ Ohne Vorlage
+Bekijken of verslepen: ze komen als lijnen op de wal ⟫ View or drag: they become lines on the rim ⟫ Ansehen oder verschieben: Sie kommen als Linien auf den Wall
+Scan van de tegenkaak toevoegen ⟫ Add a scan of the opposing jaw ⟫ Scan des Gegenkiefers hinzufügen
+Voortand {0} × {1} mm ⟫ Front tooth {0} × {1} mm ⟫ Frontzahn {0} × {1} mm
+occlusievlak van de oude prothese: voor {0} / achter {1} mm boven de kam ⟫ occlusal plane of the old denture: front {0} / back {1} mm above the ridge ⟫ Okklusionsebene der alten Prothese: vorne {0} / hinten {1} mm über dem Kamm
+boog van de oude prothese ⟫ arch of the old denture ⟫ Bogen der alten Prothese
+Het voorbeeld is niet gebruikt: het past niet op deze kaak. Scan de binnenkant mee, of laad het in dezelfde stand als de kaak. ⟫ The example was not used: it does not fit this jaw. Include the inside in the scan, or load it in the same position as the jaw. ⟫ Die Vorlage wurde nicht verwendet: Sie passt nicht auf diesen Kiefer. Scanne die Innenseite mit oder lade sie in derselben Lage wie den Kiefer.
+Het voorbeeld past niet op deze kaak en telt niet mee. ⟫ The example does not fit this jaw and is not used. ⟫ Die Vorlage passt nicht auf diesen Kiefer und zählt nicht mit.
+Wal met middellijn en hoektandlijnen ⟫ Rim with midline and canine lines ⟫ Wall mit Mittellinie und Eckzahnlinien
+Voorbeeld op de kaak passen ⟫ Fit the example on the jaw ⟫ Vorlage auf den Kiefer setzen
+Voorbeeld op de kaak passen… ⟫ Fitting the example on the jaw… ⟫ Vorlage wird auf den Kiefer gesetzt…
+Het voorbeeld lag in een andere stand en is op de kaak gepast (gemiddeld {0} mm ernaast). Kijk na of het goed zit. ⟫ The example was in a different position and was fitted on the jaw (on average {0} mm off). Check that it sits correctly. ⟫ Die Vorlage lag in einer anderen Lage und wurde auf den Kiefer gesetzt (im Mittel {0} mm daneben). Prüfe, ob sie richtig sitzt.
+Geen voorbeeld. Laad de oude prothese of de gescande waswal (STL, PLY of OBJ). Ligt die in een andere stand dan de scan, dan past het programma hem op de kaak, als de binnenkant is meegescand. Of open het product zelf en haal in stap Scan & mesh de weefselzijde eruit; het blijft dan hier als voorbeeld. ⟫ No example. Load the old denture or the scanned wax rim (STL, PLY or OBJ). If it is in a different position from the scan, the program fits it on the jaw, provided the inside was scanned too. Or open the product itself and take out the tissue side in the Scan & mesh step; it then stays here as the example. ⟫ Keine Vorlage. Lade die alte Prothese oder den gescannten Wachswall (STL, PLY oder OBJ). Liegt sie in einer anderen Lage als der Scan, setzt das Programm sie auf den Kiefer, wenn die Innenseite mitgescannt wurde. Oder öffne das Produkt selbst und hole im Schritt Scan & Mesh die Gewebeseite heraus; es bleibt dann hier als Vorlage.
+Voorbeeld geladen uit {0} bestanden. ⟫ Example loaded from {0} files. ⟫ Vorlage aus {0} Dateien geladen.
+Voorbeeld geladen. ⟫ Example loaded. ⟫ Vorlage geladen.
+Probeer een waswal ⟫ Try a wax rim ⟫ Wachswall ausprobieren
+Probeer een oude prothese ⟫ Try an old denture ⟫ Alte Prothese ausprobieren
+Proefvoorbeeld maken… ⟫ Making a trial example… ⟫ Probevorlage wird erstellt…
+De kaak is niet goed te herkennen. ⟫ The jaw cannot be recognised well. ⟫ Der Kiefer ist nicht gut zu erkennen.

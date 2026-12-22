@@ -2,6 +2,7 @@
 import { archPoint, toothType, formArch } from './teeth.js';
 import { framePoint, frameBuccal } from './setup.js';
 import { vec } from './analysis.js';
+import { weld, boundaryLoops, rimDistances } from './mesh.js';
 
 function signedVolume(soup) {
   let v = 0;
@@ -24,7 +25,7 @@ function conformRings(rings, N, conform, { minHeight = 1.5, smooth = 3 } = {}) {
   const m = rings[0].length;
   for (let j = 0; j < m; j++) {
     if (!rings[0][j].bottom) continue;
-    const d = rings.map(r => { const p = r[j], hit = conform(p.q, N); return hit ? (hit[0] - p.q[0]) * N[0] + (hit[1] - p.q[1]) * N[1] + (hit[2] - p.q[2]) * N[2] : null; });
+    const lift = q => { const hit = conform(q, N); return hit ? (hit[0] - q[0]) * N[0] + (hit[1] - q[1]) * N[1] + (hit[2] - q[2]) * N[2] : null; }, d = rings.map(r => lift(r[j].q)), raw = d.slice();
     const hits = d.map((v, i) => v === null ? -1 : i).filter(i => i >= 0);
     if (!hits.length) continue;
     for (let i = 0; i < d.length; i++) if (d[i] === null) {
@@ -32,6 +33,10 @@ function conformRings(rings, N, conform, { minHeight = 1.5, smooth = 3 } = {}) {
       d[i] = before === undefined ? d[after] : after === undefined ? d[before] : d[before] + (d[after] - d[before]) * (i - before) / (after - before);
     }
     for (let it = 0; it < smooth; it++) { const c = d.slice(); for (let i = 1; i < d.length - 1; i++) d[i] = (c[i - 1] + 2 * c[i] + c[i + 1]) / 4; }
+    // v92: een smal bandje werd door dat gladstrijken weggemiddeld: de onderkant liep er tot 0,7 mm doorheen. Daarom nergens meer
+    // dan 0,2 mm onder de gemeten hoogte, ook halverwege twee ringen.
+    for (let i = 0; i < d.length; i++) if (raw[i] !== null) d[i] = Math.max(d[i], raw[i] - 0.2);
+    for (let i = 0; i + 1 < d.length; i++) { const m = lift(rings[i][j].q.map((v, k) => (v + rings[i + 1][j].q[k]) / 2)); if (m === null) continue; const e = m - 0.2 - (d[i] + d[i + 1]) / 2; if (e > 0) { d[i] += e; d[i + 1] += e; } }
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i], top = Math.min(...r.filter(p => !p.bottom).map(p => p.n));
       const v = Math.min(d[i], top - r[j].n - minHeight);
@@ -86,6 +91,25 @@ export function biteRim(frame, { width = 7, height = 10, embed = 1.5, form = 'ov
     if (conform && bottomPoints > 2) { const hw = w / 2, mid = []; for (let k = 1; k < bottomPoints - 1; k++) mid.push({ b: -hw + w * k / (bottomPoints - 1), n: -embed, bottom: true }); prof.splice(1, 0, ...mid); }
     return prof;
   }, { form, tStart: -0.97, tEnd: 0.97, conform, arch });
+}
+
+/**
+ * v94: lijnen op de beetwal (middellijn, hoektanden): V-groeven van `depth` diep en twee keer zo breed in de labiale kant, over de
+ * bovenrand heen tot `over` mm op het bovenvlak. marks: [{ t (plek op de boog, −1…1), from (hoogte waar de lijn begint) }]; verder dezelfde
+ * maten als biteRim. Geeft per lijn een gesloten prisma (soup) om van de wal af te halen; een lijn korter dan 2 mm valt weg.
+ */
+export function rimGrooves(frame, marks, { width = 7, height = 10, embed = 1.5, form = 'oval', anteriorWidth = null, arch = null, depth = 0.6, over = 3 } = {}) {
+  const curve = arch ?? formArch({ width: frame.width, depth: frame.depth, form }), out = [];
+  for (const { t, from } of marks) {
+    const top = typeof height === 'function' ? height(t) : height, w = anteriorWidth ? anteriorWidth + (width - anteriorWidth) * Math.min(1, Math.abs(t) * 1.6) : width; if (top - from < 2) continue;
+    const prof = roundedRect(w, -embed, top, w * 0.85, 1.2), [p1, p2, p3, p4] = prof.slice(1, 5), f = (from - p1.n) / (p2.n - p1.n); // labiale kant: p1 (onder) → p2, afronding p3, bovenkant p4
+    const path = [{ b: p1.b + (p2.b - p1.b) * f, n: from }, p2, p3, p4, { b: p4.b - Math.min(over, w * 0.5), n: top }], nrm = path.map((p, i) => { const a = path[Math.max(0, i - 1)], c = path[Math.min(path.length - 1, i + 1)], l = Math.hypot(c.b - a.b, c.n - a.n); return [(c.n - a.n) / l, -(c.b - a.b) / l]; });
+    const dt = 2e-3, [x, y] = curve(t), a = curve(Math.max(-1, t - dt)), c = curve(Math.min(1, t + dt)), l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, B = frameBuccal(frame, x, y, [(c[0] - a[0]) / l, (c[1] - a[1]) / l]), P = framePoint(frame, x, y), T = vec.cross(frame.N, B);
+    const at = (b, n, s) => [0, 1, 2].map(k => P[k] + B[k] * b + frame.N[k] * n + T[k] * s), rings = path.map((p, i) => { const [nb, nn] = nrm[i], up = 1, h = depth + up; return [at(p.b - nb * depth, p.n - nn * depth, 0), at(p.b + nb * up, p.n + nn * up, h), at(p.b + nb * up, p.n + nn * up, -h)]; }), q = [];
+    const tri = (u, v, z) => q.push(...u, ...v, ...z); for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < 3; j++) { const k = (j + 1) % 3; tri(rings[i][j], rings[i][k], rings[i + 1][k]); tri(rings[i][j], rings[i + 1][k], rings[i + 1][j]); }
+    const [r0, r1] = [rings[0], rings.at(-1)]; tri(r0[0], r0[2], r0[1]); tri(r1[0], r1[1], r1[2]); out.push(outward(Float32Array.from(q)));
+  }
+  return out;
 }
 
 /** v73: hoe hoog komt een kap (over een steg) onder de beetwal? Per boogpositie t de hoogste kap langs N, gemeten vanaf
@@ -194,22 +218,34 @@ export function handlePath(frame, p, { base = 2, conform = null, labial = 2 } = 
     const c = framePoint(frame, 0, frame.depth + l, 0);
     if (!conform) { foot = framePoint(frame, 0, frame.depth + l, base); break; }
     const hs = [-1, 1].flatMap(i => [-1, 1].map(j => conform([0, 1, 2].map(k => c[k] + side[k] * i * P.width / 2 + fwd[k] * j * P.thickness / 2), N)));
-    if (hs.every(Boolean)) { const d = hs.map(h => vec.dot(vec.sub(h, c), N)); foot = [0, 1, 2].map(k => c[k] + N[k] * Math.min(...d)); }
+    // v92: voet op de hoogste plek onder het handvat; de onderkant volgt de plaat (handleGeometry). Eerst stond de voet op de
+    // laagste hoek met een vlakke onderkant: midden voor stak die tot 3,4 mm door de plaat heen in het lipbandje of de kam.
+    if (hs.every(Boolean)) { const d = footSamples(c, side, fwd, P).map(q => conform(q, N)).filter(Boolean).map(h => vec.dot(vec.sub(h, c), N)); foot = [0, 1, 2].map(k => c[k] + N[k] * Math.max(...d)); }
   }
   foot ??= framePoint(frame, 0, frame.depth + labial, base);
   const tip = [0, 1, 2].map(k => foot[k] + N[k] * P.height + fwd[k] * P.reach);
   const ctrl = [0, 1, 2].map(k => foot[k] + N[k] * P.height * Math.min(1, Math.max(0.15, P.bend)));
   return { foot, tip, ctrl, fwd, side, N, P };
 }
+// rechthoek met ronde hoeken (superellips) als omtrek van het handvat; schalen geeft de ringen voor de onderkant
+const HANDLE_K = 28, HANDLE_RINGS = [1, 0.75, 0.5, 0.25];
+const handleProfile = P => Array.from({ length: HANDLE_K }, (_, k) => { const a = 2 * Math.PI * k / HANDLE_K, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.5 * P.width / 2, Math.sign(s) * Math.abs(s) ** 0.5 * P.thickness / 2]; });
+const footSamples = (c, side, fwd, P) => [c, ...HANDLE_RINGS.flatMap(r => handleProfile(P).map(([u, v]) => [0, 1, 2].map(k => c[k] + side[k] * u * r - fwd[k] * v * r)))]; // − fwd: zelfde draairichting als de ringen van het handvat
 export function handleGeometry(frame, p, opts = {}) {
-  const { foot, tip, ctrl, side, N, P } = handlePath(frame, p, opts);
-  const embed = Math.min(1.2, (opts.sink ?? 1.5) * 0.8), m = 28, K = 28, e = 4;
+  const { foot, tip, ctrl, fwd, side, N, P } = handlePath(frame, p, opts);
+  const embed = Math.min(1.2, (opts.sink ?? 1.5) * 0.8), m = 28, K = HANDLE_K;
   const bez = t => [0, 1, 2].map(k => (1 - t) ** 2 * foot[k] + 2 * (1 - t) * t * ctrl[k] + t * t * tip[k]);
   const der = t => vec.norm([0, 1, 2].map(k => 2 * (1 - t) * (ctrl[k] - foot[k]) + 2 * t * (tip[k] - ctrl[k])));
-  const prof = [];
-  for (let k = 0; k < K; k++) { const a = 2 * Math.PI * k / K, c = Math.cos(a), s = Math.sin(a); prof.push([Math.sign(c) * Math.abs(c) ** (2 / e) * P.width / 2, Math.sign(s) * Math.abs(s) ** (2 / e) * P.thickness / 2]); }
+  const prof = handleProfile(P);
   const rings = [], ring = (C, t, sc = 1) => { const n = vec.norm(vec.cross(side, t)); return prof.map(([u, v]) => [0, 1, 2].map(k => C[k] + side[k] * u * sc + n[k] * v * sc)); };
-  rings.push(ring(foot.map((v, k) => v - N[k] * embed), N));
+  // onderkant: volgt het midden van de plaatwand, zodat hij overal in de plaat zit en nergens eronder uitsteekt
+  let under = null;
+  if (opts.conform) {
+    // per punt telt de hoogste plek binnen ± 1 mm: een smal lipbandje tussen twee punten in wordt zo niet geraakt
+    const S = footSamples(foot, side, fwd, P), d = S.map(q => { let top = null; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 0.6], [0, -0.6]]) { const o = [0, 1, 2].map(k => q[k] + side[k] * a + fwd[k] * b), h = opts.conform(o, N); if (h) { const v = vec.dot(vec.sub(h, o), N); if (top == null || v > top) top = v; } } return top == null ? null : Math.min(0, top); }), ok = d.filter(v => v != null), mean = ok.reduce((a, b) => a + b, 0) / (ok.length || 1);
+    under = S.map((q, i) => q.map((v, k) => v + N[k] * ((d[i] ?? mean) - 0.02)));
+    rings.push(under.slice(1, K + 1));
+  } else rings.push(ring(foot.map((v, k) => v - N[k] * embed), N));
   for (let i = 0; i <= m; i++) { const t = i / m; rings.push(ring(bez(t), der(t))); }
   // afgeronde kop: kwartcirkel over de dikte
   const tEnd = der(1), r = P.thickness / 2;
@@ -217,7 +253,9 @@ export function handleGeometry(frame, p, opts = {}) {
   const out = [], tri = (a, b, c) => out.push(...a, ...b, ...c);
   for (let j = 0; j + 1 < rings.length; j++) for (let k = 0; k < K; k++) { const a = rings[j][k], b = rings[j][(k + 1) % K], c = rings[j + 1][(k + 1) % K], d = rings[j + 1][k]; tri(a, b, c); tri(a, c, d); }
   const cap = (R, flip) => { const c = [0, 1, 2].map(k => R.reduce((s, q) => s + q[k], 0) / R.length); for (let k = 0; k < K; k++) flip ? tri(c, R[(k + 1) % K], R[k]) : tri(c, R[k], R[(k + 1) % K]); };
-  cap(rings[0], true); cap(rings[rings.length - 1], false);
+  if (under) { const R = HANDLE_RINGS.map((_, r) => under.slice(1 + r * K, 1 + (r + 1) * K)); for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; tri(R[r][k], R[r + 1][k2], R[r][k2]); tri(R[r][k], R[r + 1][k], R[r + 1][k2]); } const I = R.at(-1); for (let k = 0; k < K; k++) tri(under[0], I[(k + 1) % K], I[k]); }
+  else cap(rings[0], true);
+  cap(rings[rings.length - 1], false);
   return outward(Float32Array.from(out));
 }
 
@@ -242,6 +280,17 @@ export function perforations(frame, { spacing = 6, radius = 1, rows = [-4, 0, 4]
   return cutters;
 }
 
+// v92: plekken voor de weefselstops. Ligt een referentiepunt buiten het vlak van de lepel of vlak bij de rand (de scan houdt daar
+// op, of de omtrek is korter getekend), dan de dichtstbijzijnde plek die minstens `inside` mm binnen de rand ligt: anders
+// hing de stop los naast de lepel. Twee stops op dezelfde plek: één.
+export function stopPoints(surface, points, { inside = 2, far = 14 } = {}) {
+  const mesh = weld(surface, 1e-5), P = mesh.positions, { loops } = boundaryLoops(mesh), rim = loops.length ? rimDistances(mesh, loops, inside + 1) : null, out = [];
+  for (const p of points) {
+    let best = -1, bd = Infinity; for (let i = 0; i < P.length; i += 3) { const d = (P[i] - p[0]) ** 2 + (P[i + 1] - p[1]) ** 2 + (P[i + 2] - p[2]) ** 2; if (d < bd && (!rim || !(rim[i / 3] < inside))) { bd = d; best = i; } }
+    if (best < 0 || bd > far * far) continue; const q = bd <= 1 ? p : [P[best], P[best + 1], P[best + 2]]; if (out.every(o => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) > 5)) out.push(q);
+  }
+  return out;
+}
 // Weefselstops: korte cilinders die de afdrukruimte overbruggen op de referentiepunten.
 export function tissueStops(points, normal, { gap = 2, wall = 2.5, radius = 1.6 } = {}) {
   return points.map(p => cylinder(p.map((v, k) => v + normal[k] * 0.02), p.map((v, k) => v + normal[k] * (gap + wall * 0.5)), radius, 14));

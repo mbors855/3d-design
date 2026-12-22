@@ -47,7 +47,7 @@ Beetplaat klaar: {0}. ⟫ Baseplate ready: {0}. ⟫ Basisplatte fertig: {0}.
 Beetplaat nog niet gegenereerd ⟫ Baseplate not generated yet ⟫ Basisplatte noch nicht erzeugt
 Beetplaat-STL ⟫ Baseplate STL ⟫ Basisplatten-STL
 Beetwal ⟫ Bite rim ⟫ Bisswall
-Bestand uit orderoverzicht openen… ⟫ Opening file from the order overview… ⟫ Datei aus der Auftragsübersicht wird geöffnet…
+Bestand openen… ⟫ Opening file… ⟫ Datei wird geöffnet…
 Bestanden → Downloads ⟫ Files → Downloads ⟫ Dateien → Downloads
 Bewerken ⟫ Edit ⟫ Bearbeiten
 Bewerken · buiten het werkstuk draaien ⟫ Editing · rotate outside the workpiece ⟫ Bearbeiten · außerhalb des Werkstücks drehen
@@ -84,7 +84,7 @@ Er is nog geen omtrek. Tik op 🧭 Automatisch of teken de omtrek: zonder omtrek
 Frenula: {0} ⟫ Frenula: {0} ⟫ Bändchen: {0}
 Geen antagonist boven: {0}. ⟫ No antagonist above: {0}. ⟫ Kein Antagonist darüber: {0}.
 Geen antagonist: occlusie niet te controleren ⟫ No antagonist: occlusion cannot be checked ⟫ Kein Antagonist: Okklusion nicht prüfbar
-Geen bestand ontvangen uit het orderoverzicht (verlopen?). Open het opnieuw. ⟫ No file received from the order overview (expired?). Open it again. ⟫ Keine Datei aus der Auftragsübersicht erhalten (abgelaufen?). Bitte erneut öffnen.
+Geen bestand ontvangen (verlopen?). Open het opnieuw. ⟫ No file received (expired?). Open it again. ⟫ Keine Datei erhalten (abgelaufen?). Bitte erneut öffnen.
 Geen bruikbare weefselzijde gevonden. Kies de andere zijde. ⟫ No usable tissue side found. Choose the other side. ⟫ Keine brauchbare Gewebeseite gefunden. Wählen Sie die andere Seite.
 Geen klinische validatie. Controleer alle bestanden vóór productie. ⟫ No clinical validation. Check all files before production. ⟫ Keine klinische Validierung. Prüfen Sie alle Dateien vor der Produktion.
 Geen klinische validatie: controleer alle bestanden in slicer/CAM en klinisch ⟫ No clinical validation: check all files in the slicer/CAM and clinically ⟫ Keine klinische Validierung: alle Dateien im Slicer/CAM und klinisch prüfen

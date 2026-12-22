@@ -1,7 +1,7 @@
 // Tandopstelling in 3D: boogframe uit referentiepunten, plaatsing volgens opstelconcept, automatische occlusie.
 import * as THREE from 'three';
 import { vec } from './analysis.js';
-import { makeTooth, layoutArch, archPoint, toothType, toothDimensions } from './teeth.js';
+import { makeTooth, layoutArch, archPoint, toothType, toothDimensions, scaleOf } from './teeth.js';
 import { anatomicTooth } from './crowns.js';
 import { libraryTooth, hasTooth } from './library.js';
 
@@ -15,8 +15,11 @@ export const CONCEPTS = {
 // v84: front bij een volledige prothese: overbeet en overjet 1–2 mm en geen contact in centrische occlusie (vlakke
 // incisale geleiding, de bovenprothese wordt niet losgeduwd); bij vlakke (monoplane) elementen geen overbeet.
 
-// Boogframe. Rechtshandige conventie: Y (anterior) × N (occlusaal) wijst bij de bovenkaak naar patiënt-rechts,
-// bij de onderkaak naar patiënt-links. Zo volgt de zijde uit de anatomie, niet uit welk punt R of L heet.
+// Boogframe: O, X (patiënt-links), Y (anterior), N (occlusaal). De zijde volgt uit de anatomie, niet uit welk punt R of L
+// heet. Voor een patiënt is rechts × voren = omhoog, dus voren × omhoog = rechts. Occlusaal is in de onderkaak omhoog en in
+// de bovenkaak omlaag: Y × N wijst in de onderkaak naar patiënt-rechts en in de bovenkaak naar patiënt-links. Controle op
+// het beeld: occlusaal bekeken met het front boven staat 1x links in beeld (bovenkaak) en 4x rechts (onderkaak).
+// v93: tot en met v92 stond dit andersom: alle elementnummers lagen aan de verkeerde kant (de 13 stond links in de mond).
 // v76: dir (optioneel) = richting van de middellijn uit de symmetrie van de kaak. Dan loopt Y daarlangs, ligt O op de
 // middellijn door M (ter hoogte van het midden tussen R en L), ook als R en L zijdelings niet spiegelbeeldig liggen,
 // en kantelt het vlak niet zijdelings mee met een ongelijke kamhoogte.
@@ -29,7 +32,7 @@ export function archFrame({ R, M, L, dir = null }, jaw, axisHint) {
   let O = R.map((v, i) => (v + L[i]) / 2);
   let Y = dir ? dir.slice() : vec.sub(M, O); Y = vec.norm(vec.sub(Y, vec.scale(N, vec.dot(Y, N))));
   if (dir && vec.dot(Y, vec.sub(M, O)) < 0) Y = Y.map(v => -v);
-  const YxN = vec.cross(Y, N), X = jaw === 'upper' ? YxN.map(v => -v) : YxN; // X = patiënt-links
+  const YxN = vec.cross(Y, N), X = jaw === 'upper' ? YxN : YxN.map(v => -v); // X = patiënt-links
   if (dir) O = vec.sub(O, vec.scale(X, vec.dot(vec.sub(O, M), X)));
   const swapped = vec.dot(X, vec.sub(L, R)) < 0;
   const width = Math.abs(vec.dot(vec.sub(L, R), X)), depth = vec.dot(vec.sub(M, O), Y);
@@ -38,7 +41,7 @@ export function archFrame({ R, M, L, dir = null }, jaw, axisHint) {
 }
 
 export function defaultFrame(jaw = 'upper', width = 50, depth = 40) {
-  return { O: [0, 0, 0], X: jaw === 'upper' ? [-1, 0, 0] : [1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], width, depth, swapped: false, jaw };
+  return { O: [0, 0, 0], X: jaw === 'upper' ? [1, 0, 0] : [-1, 0, 0], Y: [0, 1, 0], N: [0, 0, 1], width, depth, swapped: false, jaw };
 }
 
 export function framePoint(frame, x, y, n = 0) {
@@ -54,14 +57,14 @@ export function frameBuccal(frame, x, y, tangent2) {
 }
 
 export function placeTeeth(ids, frame, opts, scanMesh = null) {
-  const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity } = opts;
+  const { form = 'oval', scale = 1, shape = 'oval', concept = 'gysi', occlusalHeight = 9, gap = 0, wall = 2, custom = null, arch = null, library = 'anatomic', librarySet = null, ideal = null, rootMax = Infinity, heightOf = null } = opts; // v93: heightOf(fdi) = kroonhoogte t.o.v. de maat (te weinig hoogte boven de kam: smaller hoeft niet, korter wel)
   // occlusalHeight: vast getal (mm boven het boogvlak) of functie (booglengte vanaf de middellijn, maximale booglengte,
   // v82: plek [x, y] in het boogvlak — voor een occlusievlak uit de beetwal, dat ook zijdelings kan kantelen) → mm.
   const planeAt = typeof occlusalHeight === 'function' ? occlusalHeight : () => occlusalHeight;
   const c = { ...CONCEPTS[concept], ...(concept === 'custom' && custom ? custom : {}) };
   // externe bibliotheek: alleen elementen die de set heeft; breedtes langs de boog uit de echte kronen
   if (librarySet) ids = ids.filter(id => hasTooth(librarySet, id));
-  const libWidth = librarySet ? (id => libraryTooth(librarySet, id, { scale, rootLength: 1 })?.md ?? null) : null;
+  const libWidth = librarySet ? (id => libraryTooth(librarySet, id, { scale: scaleOf(scale, id), rootLength: 1 })?.md ?? null) : null;
   const widthCache = new Map(), widthOf = libWidth ? (id => { if (!widthCache.has(id)) widthCache.set(id, libWidth(id)); return widthCache.get(id); }) : null;
   const layout = layoutArch(ids, { jaw: frame.jaw, width: frame.width, depth: frame.depth, form, scale, arch, widthOf, gap: librarySet ? 0 : 0.15 });
   const maxD = Math.max(1, ...layout.map(t => t.distance));
@@ -76,8 +79,9 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     const yAxis = N.clone(), xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis);
     const mesialW = new THREE.Vector3(...[0, 1, 2].map(i => frame.X[i] * item.mesial[0] + frame.Y[i] * item.mesial[1])).normalize();
     const mirror = xAxis.dot(mesialW) < 0; // lokale +x van het element wijst distaal → kroon spiegelen
-    const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale, rootLength: 1, mirror }) : null;
-    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, scale);
+    const sc = scaleOf(scale, item.fdi); // v93: de front kan een eigen maat hebben (hoektandpunten)
+    const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: 1, mirror }) : null;
+    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, sc), kh = heightOf?.(item.fdi) ?? 1; dims.height *= kh;
     const id = ideal?.[item.fdi];
     // Hoogte langs N: occlusaal vlak + compensatiecurve.
     // v84: volgens het boekje (Gysi; Heartwell): premolaren en de mesiale knobbels van de eerste molaar op het
@@ -106,8 +110,9 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     } else root = Math.max(1.2, cervicalN - gap - wall * 0.5);
     root = Math.min(root, rootMax);
     // anatomische kronen (Wheeler's/DentCraft); knobbelhoogte en slijtage volgen het opstelconcept
-    const tooth = lib ? libraryTooth(librarySet, item.fdi, { scale, rootLength: root, mirror }) : library === 'simple' ? makeTooth(item.fdi, { scale, shape: type <= 3 ? shape : 'oval', cuspHeight: c.cusp, rootLength: root })
-      : anatomicTooth(item.fdi, { scale, shape: type <= 3 ? shape : 'oval', rootLength: root, cusp: Math.max(0.3, c.cusp), wear: concept === 'monoplane' ? 1 : Math.max(0, 1 - c.cusp) * 0.6 });
+    const tooth = lib ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: root, mirror }) : library === 'simple' ? makeTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', cuspHeight: c.cusp, rootLength: root })
+      : anatomicTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', rootLength: root, cusp: Math.max(0.3, c.cusp), wear: concept === 'monoplane' ? 1 : Math.max(0, 1 - c.cusp) * 0.6 });
+    if (kh !== 1) for (const a of [tooth.soup, tooth.mesh?.positions]) if (a) for (let i = 1; i < a.length; i += 3) if (a[i] > 0) a[i] *= kh;
     const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
     const q = new THREE.Quaternion().setFromRotationMatrix(basis);
     // Labiale inclinatie (front) en curve van Wilson (zijdelings): rotatie om de mesiodistale as.
