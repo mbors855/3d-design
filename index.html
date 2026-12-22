@@ -223,6 +223,11 @@ try { (function () { var l = localStorage.getItem('ddcad.lang'); if (!l) { var b
       <p class="sub">Rechts distaal, midden (incisief) en links distaal op de kam. Bepalen de tandboog, beetwal en het handvat.</p>
       <div class="actions"><button id="lmAuto" class="primary">Automatisch</button><button data-landmark="R" class="lm r">● Rechts</button><button data-landmark="M" class="lm m">● Midden</button><button data-landmark="L" class="lm l">● Links</button><button id="lmClear">Wis</button></div>
       <div id="lmInfo" class="sub"></div>
+      <h4>Hoektanden en middellijn</h4>
+      <p class="sub">Bovenkaak: beide hoektanden liggen op één lijn met de papil. Onderkaak: de eerste premolaar staat bij het wangbandje, de hoektand ervoor. Klopt een punt niet? Sleep het in beeld.</p>
+      <div id="canineInfo" class="note-inline">Nog niet bepaald: tik op Analyseer kaak.</div>
+      <label class="check"><input type="checkbox" id="canineRule" checked data-persist> Voortanden opstellen op deze hoektandpunten</label>
+      <div class="actions"><button id="canineAuto">Punten weer automatisch</button></div>
       <h4>🧭 Anatomie &amp; weefsel</h4>
       <p class="sub">Zoekt de plooi (vestibulum), frenula, A-lijn/hamulus of retromolaire pad en deelt het weefsel in volgens de prothetiekliteratuur.</p>
       <div class="actions"><button id="anaRun" class="primary">🧭 Analyseer kaak</button><label class="check inline"><input type="checkbox" id="anaShow" checked> Toon weefselkaart</label></div>

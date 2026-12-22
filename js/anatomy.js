@@ -410,13 +410,13 @@ function smoothLine(pts, it) {
  * Weefselzones per facet van de scan (Uint8Array met ZONE-codes) + uitleg.
  * Gebaseerd op ligging t.o.v. kam, plooi en middellijn, plus kromming voor scherpe richels en een torus-test.
  */
-export function tissueZones(soup, analysis, { papillaOffset = 7, papillaRadius = 5, rapheHalf = 3, sealWidth = 4 } = {}) {
+export function tissueZones(soup, analysis, { papillaAt = null, papillaOffset = 7, papillaRadius = 5, rapheHalf = 3, sealWidth = 4 } = {}) {
   const { frame, profiles, ends } = analysis, upper = frame.jaw === 'upper', n = soup.length / 9;
   const zones = new Uint8Array(n), F = p => { const d = sub(p, frame.O); return [dot(d, frame.X), dot(d, frame.Y), dot(d, frame.N)]; };
   const good = profiles.filter(p => !p.missing);
   const crestF = good.map(p => F(p.crest)), sulcusF = good.map(p => p.buccal?.sulcus ? F(p.buccal.sulcus.p) : null), lingF = good.map(p => p.lingual?.sulcus ? F(p.lingual.sulcus.p) : null);
   const M = F(good.reduce((a, p) => Math.abs(p.t) < Math.abs(a.t) ? p : a).crest);
-  const papilla = [0, M[1] - papillaOffset];
+  const papilla = papillaAt ?? [0, M[1] - papillaOffset]; // v93: de gevonden papil, anders de gemiddelde plek
   const hamY = upper && ends[0] && ends[1] ? (F(ends[0].hamular)[1] + F(ends[1].hamular)[1]) / 2 : null;
   // torus: middellijn duidelijk hoger dan het verhemelte ernaast
   let torus = null;

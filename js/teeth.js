@@ -17,7 +17,10 @@ export function isRightSide(fdi) { const q = Math.floor(fdi / 10); return q === 
 export function toothType(fdi) { return fdi % 10; }
 export function validFDI(id) { const n = Number(id), q = Math.floor(n / 10), t = n % 10; return Number.isInteger(n) && q >= 1 && q <= 4 && t >= 1 && t <= 8; }
 
+/** v93: tandmaat per element: een getal, of een functie fdi → maat (front volgens de hoektandpunten, zijtanden volgens de kam). */
+export const scaleOf = (scale, fdi) => typeof scale === 'function' ? scale(fdi) : scale;
 export function toothDimensions(fdi, scale = 1) {
+  scale = scaleOf(scale, fdi);
   const d = DIMENSIONS[isUpper(fdi) ? 'upper' : 'lower'][toothType(fdi)];
   return { md: d[0] * scale, bl: d[1] * scale, height: d[2] * scale };
 }

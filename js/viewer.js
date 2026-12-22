@@ -482,3 +482,17 @@ export function makeMesh(soup, color, opts = {}) {
 }
 
 export { THREE };
+
+// v93: naambordje bij een punt (vaste grootte in pixels, altijd leesbaar naar de kijker toe). px = hoogte van het bordje, view = hoogte
+// van het beeld in pixels, lift = hoeveel bordhoogtes boven het punt (negatief: eronder).
+const labelTex = new Map();
+export function makeLabel(text, point, { color = '#ffffff', px = 22, view = 600, fov = 35, lift = 0.75 } = {}) {
+  const id = `${text}|${color}`; let t = labelTex.get(id);
+  if (!t) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), H = 64, font = '600 38px system-ui, -apple-system, "Segoe UI", sans-serif'; x.font = font; const w = Math.ceil(x.measureText(text).width) + 36; c.width = w; c.height = H;
+    x.font = font; x.fillStyle = 'rgba(8,26,38,.88)'; x.beginPath(); x.roundRect ? x.roundRect(2, 2, w - 4, H - 4, 20) : x.rect(2, 2, w - 4, H - 4); x.fill(); x.lineWidth = 3; x.strokeStyle = color; x.stroke(); x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, H / 2 + 2);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; labelTex.set(id, t = { tex, ratio: w / H });
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.tex, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true })), h = px / Math.max(120, view) * 2 * Math.tan(fov * Math.PI / 360);
+  s.scale.set(h * t.ratio, h, 1); s.center.set(0.5, -lift); s.position.set(...(point.isVector3 ? point.toArray() : point)); s.renderOrder = 16; s.raycast = () => {}; return s;
+}

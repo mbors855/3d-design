@@ -127,7 +127,7 @@ export function initSetupTools(ctx) {
     });
     const ideal = lib.librarySet && $('setupMode').value === 'ideal' ? bowIdeal(lib.librarySet, f.jaw) : null;
     const placed = placeTeeth(ids, f, {
-      arch: o ? o.plan.arch : r.opp.pts ? oppCurveFn(r.opp) : null, scale: num('toothScale') / 100 * (S.libScale || 1), shape: $('anteriorShape').value, concept: $('concept').value,
+      arch: o ? o.plan.arch : r.opp.pts ? oppCurveFn(r.opp) : null, scale: ctx.toothScale(), shape: $('anteriorShape').value, concept: $('concept').value,
       occlusalHeight: o ? o.plan.rule.at : meanPlane(), gap: num('basisGap'), wall: num('basisWall'), library: lib.library, librarySet: lib.librarySet, ideal, rootMax: 3,
       custom: { spee: num('cSpee'), wilson: num('cWilson'), labial: num('cLabial'), cusp: num('cCusp') },
     }, null);
@@ -407,7 +407,7 @@ export function initSetupTools(ctx) {
     if (set === 'opp' && !S.teeth.length) return status('Plaats eerst elementen in de werkkaak.', true);
     const r = rows()[set], lib = await librarySetting();
     const [x, y] = r.to2D(point.toArray()), pr = r.project(x, y);
-    const placed = placeTeeth([fdi], r.frame, { arch: oppCurveFn(r), scale: num('toothScale') / 100 * (S.libScale || 1), shape: $('anteriorShape').value, concept: $('concept').value, occlusalHeight: meanPlaneOr(set), gap: num('basisGap'), wall: num('basisWall'), library: lib.library, librarySet: lib.librarySet, ideal: lib.librarySet ? bowIdeal(lib.librarySet, r.frame.jaw) : null, rootMax: set === 'main' ? Infinity : 3 }, set === 'main' ? viewer.scanMesh : null)[0];
+    const placed = placeTeeth([fdi], r.frame, { arch: oppCurveFn(r), scale: ctx.toothScale(), shape: $('anteriorShape').value, concept: $('concept').value, occlusalHeight: meanPlaneOr(set), gap: num('basisGap'), wall: num('basisWall'), library: lib.library, librarySet: lib.librarySet, ideal: lib.librarySet ? bowIdeal(lib.librarySet, r.frame.jaw) : null, rootMax: set === 'main' ? Infinity : 3 }, set === 'main' ? viewer.scanMesh : null)[0];
     if (!placed) return status(`Element ${fdi} zit niet in deze bibliotheek.`, true);
     ctx.pushHistory();
     const list = teethOf(set), old = list.find(t => t.userData.fdi === fdi);
@@ -622,6 +622,8 @@ export function initSetupTools(ctx) {
     allTeeth, librarySetting, makeToothMesh, occludeSets, packMain: () => packRow(rows().main, S.teeth, { midShift: S.midShift.main }),
     // v78: aansluiten op de echte kronen (alle tandvormen): buren raken elkaar met 0,05 mm, geen diepe overlap of spleet
     // distaal einde van de rij per kant (booglengte vanaf de middellijn, mm): [rechts, links]
+    // v93: booglengte van de middellijn tot het midden van een element ({ R, L }, beide positief; null als het er niet staat)
+    toothReach: type => { const row = rows().main, at = right => { const t = S.teeth.find(o => o.userData.fdi % 10 === type && [1, 4].includes(Math.floor(o.userData.fdi / 10)) === right); if (!t) return null; const x = extents(row, t); return Math.abs(x.s + (x.lo + x.hi) / 2); }; return { R: at(true), L: at(false) }; },
     dentitionEnds: () => { const row = rows().main, e = S.teeth.map(t => extents(row, t)); return [Math.max(0, ...e.map(x => -(x.s + x.lo))), Math.max(0, ...e.map(x => x.s + x.hi))]; },
     contactMain: async (overlap = 0.05, crest = null, exclude = null) => { // rondes met tussendoor de beurt aan de pagina
       const row = rows().main, opts = { midShift: S.midShift.main, overlap, exclude }, before = crestOffsets(row, S.teeth, crest);

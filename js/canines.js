@@ -71,41 +71,45 @@ export function findPapilla(cast, an, { aside = 3, win = 7, step = 0.5, least = 
 }
 
 /**
- * Hoektandpunten op dit model. opts: scale (tandmaat waarop de 'gemiddelde' plek hoort), concept, front (labiale afstand),
- * hand: { R, L } = punten die de gebruiker zelf gezet heeft (3D, op de scan); widthOf voor een eigen tandenbibliotheek.
- * Geeft { jaw, source: 'papil' | 'bandje' | 'hand' | 'geschat', sure, points: { R, L }, width, reach, papilla, line, premolar, arch }
- * met per punt { fdi, s, xy, p, hand }. null als er geen bruikbare boog is.
+ * Hoektandpunten op dit model. opts: scale (tandmaat waarop de gemiddelde plek hoort), concept, front (labiale afstand);
+ * hand: { R, L, P } = punten die de gebruiker zelf gezet heeft (3D, op de scan): hoektand rechts, links en de papil;
+ * widthOf voor een eigen tandenbibliotheek.
+ * Geeft { jaw, source, sure, points: { R, L }, premolar, papilla, doubt, mean, arch, widths, width, reach, skew }; null als
+ * er geen bruikbare boog is.
+ *  source: 'papil' (BK), 'bandje' (OK), 'hand' of 'geschat' (gemiddelde maat; sure = false, verandert niets aan de opstelling)
+ *  points[k]: { fdi, s, xy, p, hand }; width: hoektand–hoektand (mm, recht gemeten); reach: middellijn–hoektand langs de
+ *  tandboog (gemiddeld); skew: hoeveel mm de rechter hoektand verder naar voren staat dan de linker.
  */
 export function canineAnalysis(cast, an, { scale = 1, concept = 'gysi', front = null, hand = null, widthOf } = {}) {
   const f = an.frame, upper = f.jaw === 'upper', arch = setupArch(an, { concept, front, scale, extend: 6 }); if (!arch) return null;
-  const sides = archSides(arch), w = toothWidths(f.jaw, widthOf), mean = canineReach(w, scale), KEY = { R: -1, L: 1 }, ok = s => s != null && s > 0.75 * mean && s < 1.3 * mean;
-  const papilla = upper ? findPapilla(cast, an) : null, found = { R: null, L: null }, doubt = []; let source = 'geschat';
-  if (papilla) { const r = sides.crossY(-1, papilla.y), l = sides.crossY(1, papilla.y); if (ok(r) && ok(l)) { found.R = r; found.L = l; source = 'papil'; } else doubt.push('papil'); }
-  if (!upper) {
-    const step = (w[2] / 2 + w[3] / 2) * scale + GAP; // één premolaarbreedte naar voren
-    for (const k of ['R', 'L']) { const b = an.frena.filter(q => q.side === 'buccal' && q.t * KEY[k] > 0.2 && Math.abs(q.t) < 0.7).sort((a, c) => c.deficit - a.deficit)[0]; if (!b) continue; const d = sub(b.at, f.O), s = sides.near(dot(d, f.X), dot(d, f.Y)).s - step; if (ok(s)) found[k] = s; else doubt.push('bandje'); }
+  const sides = archSides(arch), w = toothWidths(f.jaw, widthOf), mean = canineReach(w, scale), KEY = { R: -1, L: 1 }, flat = p => { const d = sub(p, f.O); return [dot(d, f.X), dot(d, f.Y)]; };
+  const ok = (s, lo = 0.75, hi = 1.3) => s != null && s > lo * mean && s < hi * mean, found = { R: null, L: null }, doubt = []; let source = 'geschat', papilla = null;
+  if (upper) { // lijn door het midden van de papil, loodrecht op de middellijn
+    if (hand?.P) { const [x, y] = flat(hand.P), c = crestArch(an); papilla = { x, y, behind: c ? c(0)[1] - y : null, height: null, p: hand.P, hand: true }; } else papilla = findPapilla(cast, an);
+    if (papilla) { const r = sides.crossY(-1, papilla.y), l = sides.crossY(1, papilla.y), m = papilla.hand ? [0.6, 1.5] : []; if (ok(r, ...m) && ok(l, ...m)) { found.R = r; found.L = l; source = 'papil'; } else doubt.push('papil'); }
+  } else { // eerste premolaar bij het wangbandje, de hoektand één premolaarbreedte meer naar voren
+    const step = (w[2] / 2 + w[3] / 2) * scale + GAP;
+    for (const k of ['R', 'L']) { const b = an.frena.filter(q => q.side === 'buccal' && q.t * KEY[k] > 0.2 && Math.abs(q.t) < 0.8).sort((a, c) => c.deficit - a.deficit)[0]; if (!b) continue; const s = sides.near(...flat(b.at)).s - step; if (ok(s)) found[k] = s; else doubt.push('bandje'); }
     if (found.R != null || found.L != null) { source = 'bandje'; found.R ??= found.L; found.L ??= found.R; }
   }
-  const place = (k, s, own = null) => { const xy = own?.xy ?? sides.at(KEY[k], s), p = own?.p ?? surfaceAt(cast, f, framePoint(f, xy[0], xy[1])); return { fdi: (upper ? { R: 13, L: 23 } : { R: 43, L: 33 })[k], s, xy, p: p ?? framePoint(f, xy[0], xy[1]), hand: !!own }; };
-  const points = {}; for (const k of ['R', 'L']) {
-    const h = hand?.[k]; if (h) { const d = sub(h, f.O), xy = [dot(d, f.X), dot(d, f.Y)]; points[k] = place(k, sides.near(...xy).s, { xy, p: h }); } else points[k] = place(k, found[k] ?? Math.min(mean, sides.len(KEY[k]) - 1));
-  }
+  const point = (k, s, own = null) => { const xy = own ? flat(own) : sides.at(KEY[k], s), p = own ?? surfaceAt(cast, f, framePoint(f, xy[0], xy[1])) ?? framePoint(f, xy[0], xy[1]); return { fdi: (upper ? { R: 13, L: 23 } : { R: 43, L: 33 })[k], s, xy, p, hand: !!own }; }, points = {}, premolar = {};
+  for (const k of ['R', 'L']) { const own = hand?.[k]; points[k] = own ? point(k, sides.near(...flat(own)).s, own) : point(k, Math.min(found[k] ?? mean, sides.len(KEY[k]) - 1)); }
   if (hand?.R || hand?.L) source = 'hand';
-  const step4 = (w[2] / 2 + w[3] / 2) * scale + GAP, premolar = {}; for (const k of ['R', 'L']) { const s = Math.min(points[k].s + step4, sides.len(KEY[k])), xy = sides.at(KEY[k], s); premolar[k] = { fdi: points[k].fdi + 1, s, xy, p: surfaceAt(cast, f, framePoint(f, ...xy)) ?? framePoint(f, ...xy) }; }
-  const A = points.R.xy, B = points.L.xy; return {
-    jaw: f.jaw, source, sure: source !== 'geschat', points, premolar, papilla, doubt: [...new Set(doubt)], mean, arch, widths: w,
-    width: Math.hypot(A[0] - B[0], A[1] - B[1]), reach: (points.R.s + points.L.s) / 2, skew: A[1] - B[1], // skew: hoeveel mm staat rechts verder naar voren dan links
-  };
+  for (const k of ['R', 'L']) { const q = point(k, Math.min(points[k].s + (w[2] / 2 + w[3] / 2) * scale + GAP, sides.len(KEY[k]))); premolar[k] = { ...q, fdi: q.fdi + 1 }; }
+  const A = points.R.xy, B = points.L.xy; return { jaw: f.jaw, source, sure: source !== 'geschat', points, premolar, papilla, doubt: [...new Set(doubt)], mean, arch, widths: w, width: Math.hypot(A[0] - B[0], A[1] - B[1]), reach: (points.R.s + points.L.s) / 2, skew: A[1] - B[1] };
 }
 
 /**
  * Frontmaat en maat van de zijtanden uit de hoektandpunten: de front (1–3) vult de ruimte van de middellijn tot het
  * hoektandpunt (gemiddelde van links en rechts: beide kanten dezelfde tanden), de zijtanden de rest tot het tuber of de pad.
- * fit: uitkomst van fitDentition (avail = beschikbare booglengte per kant). Geeft { front, back, omit7, limited, want } of null.
+ * Front en zijtanden schelen hooguit `spread` in maat; is er achter te weinig kam, dan wordt de front iets kleiner.
+ * fit: uitkomst van fitDentition (avail = beschikbare booglengte per kant). Geeft { front, back, omit7, want, limited } of null.
  */
-export function fitToCanines(can, fit, { min = 0.88, max = 1.1, backMin = 0.88, backMax = 1.05, omitBelow = 0.92, spread = 0.1 } = {}) {
-  if (!can?.sure || !fit) return null; const w = can.widths, want = (can.reach - 2 * GAP) / (w[0] + w[1] + w[2] / 2), front = Math.max(min, Math.min(max, want));
-  const used = (w[0] + w[1] + w[2]) * front + 3 * GAP, rest = Math.min(...fit.avail) - used, P6 = w[3] + w[4] + w[5], k7 = (rest - 3 * GAP) / (P6 + w[6]), k6 = (rest - 2 * GAP) / P6, omit7 = k7 < omitBelow;
-  let back = Math.max(backMin, omit7 ? Math.min(1, k6) : Math.min(backMax, k7)); back = Math.max(front - spread, Math.min(front + spread, back)); // front en zijtanden blijven bij elkaar passen
-  return { front, back, omit7, k7, k6, want, limited: Math.abs(want - front) > 0.005 };
+export function fitToCanines(can, fit, { min = 0.88, max = 1.1, backMax = 1.05, omitBelow = 0.92, spread = 0.1 } = {}) {
+  if (!can?.sure || !fit) return null;
+  const w = can.widths, F = w[0] + w[1] + w[2], P6 = w[3] + w[4] + w[5], avail = Math.min(...fit.avail), want = (can.reach - 2 * GAP) / (w[0] + w[1] + w[2] / 2), clamp = v => Math.max(min, Math.min(max, v));
+  let front = clamp(want); const rest = (P, n) => (avail - F * front - n * GAP) / P, omit7 = rest(P6 + w[6], 6) < omitBelow, P = omit7 ? P6 : P6 + w[6], n = omit7 ? 5 : 6;
+  let back = rest(P, n); if (back < front - spread) { back = (avail - n * GAP - spread * F) / (F + P); front = clamp(back + spread); }
+  back = Math.max(min, Math.min(back, omit7 ? 1 : backMax, front + spread));
+  return { front, back, omit7, want, limited: want - front > 0.01 ? (front >= max - 1e-9 ? 'maat' : 'kam') : front - want > 0.01 ? 'maat' : null };
 }

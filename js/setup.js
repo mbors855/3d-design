@@ -1,7 +1,7 @@
 // Tandopstelling in 3D: boogframe uit referentiepunten, plaatsing volgens opstelconcept, automatische occlusie.
 import * as THREE from 'three';
 import { vec } from './analysis.js';
-import { makeTooth, layoutArch, archPoint, toothType, toothDimensions } from './teeth.js';
+import { makeTooth, layoutArch, archPoint, toothType, toothDimensions, scaleOf } from './teeth.js';
 import { anatomicTooth } from './crowns.js';
 import { libraryTooth, hasTooth } from './library.js';
 
@@ -61,7 +61,7 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
   const c = { ...CONCEPTS[concept], ...(concept === 'custom' && custom ? custom : {}) };
   // externe bibliotheek: alleen elementen die de set heeft; breedtes langs de boog uit de echte kronen
   if (librarySet) ids = ids.filter(id => hasTooth(librarySet, id));
-  const libWidth = librarySet ? (id => libraryTooth(librarySet, id, { scale, rootLength: 1 })?.md ?? null) : null;
+  const libWidth = librarySet ? (id => libraryTooth(librarySet, id, { scale: scaleOf(scale, id), rootLength: 1 })?.md ?? null) : null;
   const widthCache = new Map(), widthOf = libWidth ? (id => { if (!widthCache.has(id)) widthCache.set(id, libWidth(id)); return widthCache.get(id); }) : null;
   const layout = layoutArch(ids, { jaw: frame.jaw, width: frame.width, depth: frame.depth, form, scale, arch, widthOf, gap: librarySet ? 0 : 0.15 });
   const maxD = Math.max(1, ...layout.map(t => t.distance));
@@ -76,8 +76,9 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     const yAxis = N.clone(), xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis);
     const mesialW = new THREE.Vector3(...[0, 1, 2].map(i => frame.X[i] * item.mesial[0] + frame.Y[i] * item.mesial[1])).normalize();
     const mirror = xAxis.dot(mesialW) < 0; // lokale +x van het element wijst distaal → kroon spiegelen
-    const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale, rootLength: 1, mirror }) : null;
-    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, scale);
+    const sc = scaleOf(scale, item.fdi); // v93: de front kan een eigen maat hebben (hoektandpunten)
+    const lib = librarySet ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: 1, mirror }) : null;
+    const dims = lib ? { md: lib.md, bl: lib.bl, height: lib.height } : toothDimensions(item.fdi, sc);
     const id = ideal?.[item.fdi];
     // Hoogte langs N: occlusaal vlak + compensatiecurve.
     // v84: volgens het boekje (Gysi; Heartwell): premolaren en de mesiale knobbels van de eerste molaar op het
@@ -106,8 +107,8 @@ export function placeTeeth(ids, frame, opts, scanMesh = null) {
     } else root = Math.max(1.2, cervicalN - gap - wall * 0.5);
     root = Math.min(root, rootMax);
     // anatomische kronen (Wheeler's/DentCraft); knobbelhoogte en slijtage volgen het opstelconcept
-    const tooth = lib ? libraryTooth(librarySet, item.fdi, { scale, rootLength: root, mirror }) : library === 'simple' ? makeTooth(item.fdi, { scale, shape: type <= 3 ? shape : 'oval', cuspHeight: c.cusp, rootLength: root })
-      : anatomicTooth(item.fdi, { scale, shape: type <= 3 ? shape : 'oval', rootLength: root, cusp: Math.max(0.3, c.cusp), wear: concept === 'monoplane' ? 1 : Math.max(0, 1 - c.cusp) * 0.6 });
+    const tooth = lib ? libraryTooth(librarySet, item.fdi, { scale: sc, rootLength: root, mirror }) : library === 'simple' ? makeTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', cuspHeight: c.cusp, rootLength: root })
+      : anatomicTooth(item.fdi, { scale: sc, shape: type <= 3 ? shape : 'oval', rootLength: root, cusp: Math.max(0.3, c.cusp), wear: concept === 'monoplane' ? 1 : Math.max(0, 1 - c.cusp) * 0.6 });
     const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
     const q = new THREE.Quaternion().setFromRotationMatrix(basis);
     // Labiale inclinatie (front) en curve van Wilson (zijdelings): rotatie om de mesiodistale as.
