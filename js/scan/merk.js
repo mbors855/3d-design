@@ -40,7 +40,7 @@ export function findMarkers(gray, w, h, { scale = Math.max(w, h) > 1100 ? 2 : 1,
     q = q.map(p => [(p[0] + 0.5) * scale - 0.5, (p[1] + 0.5) * scale - 0.5]);
     const fine = refine(gray, w, h, q, scale); if (!fine) continue; const code = read(gray, w, h, fine); if (!code) continue;
     // hoeken op volgorde van het blad (linksboven, rechtsboven, rechtsonder, linksonder van het teken)
-    const c4 = [0, 1, 2, 3].map(k => fine[(k + code.turn) % 4]); out.push({ id: code.id, on: BY_ID.get(code.id).on, c: c4, side: Math.sqrt(A) * scale });
+    const c4 = [0, 1, 2, 3].map(k => fine[(k + code.turn) % 4]); out.push({ id: code.id, on: BY_ID.get(code.id).on, c: c4, side: Math.sqrt(A) * scale, white: code.white });
   }
   const seen = new Map(); for (const m of out) if (!seen.has(m.id) || seen.get(m.id).side < m.side) seen.set(m.id, m); return [...seen.values()];
 }
@@ -76,5 +76,5 @@ function read(g, w, h, q) { // code lezen: gemiddelde van 5 punten per vakje, dr
   const M = quadMap(q); if (!M) return null; const at = (x, y) => { let s = 0; for (const [a, b] of [[0, 0], [-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]]) { const p = M((x + 0.5 + a) / 6, (y + 0.5 + b) / 6); s += sample(g, w, h, p[0], p[1]); } return s / 5; };
   let black = 0, white = 0, worst = -1; const rim = []; for (let k = 0; k < 6; k++) { rim.push(at(k, 0), at(k, 5)); if (k && k < 5) rim.push(at(0, k), at(5, k)); } for (const v of rim) { if (Number.isNaN(v)) return null; black += v / rim.length; worst = Math.max(worst, v); }
   const out = []; for (let k = 0; k < 6; k++) out.push(at(k, -0.75), at(k, 5.75), at(-0.75, k), at(5.75, k)); out.sort((a, b) => a - b); white = out[Math.floor(out.length * 0.6)]; if (!(white - black > 25) || worst > (black + white) / 2) return null;
-  const t = (black + white) / 2; let code = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (at(x + 1, y + 1) > t) code |= 1 << (y * 4 + x); const r = look(code); if (!r) return null; return { id: r.id, turn: r.turn };
+  const t = (black + white) / 2; let code = 0; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (at(x + 1, y + 1) > t) code |= 1 << (y * 4 + x); const r = look(code); if (!r) return null; return { id: r.id, turn: r.turn, white };
 }

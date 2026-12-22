@@ -22,7 +22,7 @@ const WHY = {
   'laser-wand': 'Laat de laserlijn ook over de wandkaart lopen', 'laser-schijf': 'Laat de laserlijn over de schijf lopen', vlak: 'Houd de laser stil en recht', snel: 'Draai iets langzamer',
 };
 const angleOk = i => i?.ready && (i.angle === 0 || i.angle >= 14);
-function adviseText(i) { if (!i) return ['', '']; if (i.why) return [WHY[i.why] ?? '', 'let']; if (!angleOk(i)) return ['Zet de laser verder opzij van de telefoon', 'let']; if (!i.points) return ['Laat de laserlijn over het model lopen', 'let']; if (A.view === 'klaarzetten' && i.off > 3) return ['Laat de lijn door het midden van de schijf lopen', 'let']; if (A.view === 'klaarzetten' && i.high < 45) return ['Zet de telefoon hoger: dan is de plooi te zien', 'let']; if (A.view === 'klaarzetten' && i.dist > 430) return ['Zet de telefoon dichterbij', 'let']; return [A.film ? '' : A.view === 'scannen' ? (A.recording ? 'Goed zo, draai rustig door' : 'Gepauzeerd') : 'Alles staat goed', 'ok']; }
+function adviseText(i) { if (!i) return ['', '']; if (i.white > 236 || (i.white > 200 && /^laser|vlak/.test(i.why ?? ''))) return ['Te veel licht: doe een lamp uit of ga uit de zon', 'let']; if (i.why) return [WHY[i.why] ?? '', 'let']; if (!angleOk(i)) return ['Zet de laser verder opzij van de telefoon', 'let']; if (!i.points) return ['Laat de laserlijn over het model lopen', 'let']; if (A.view === 'klaarzetten' && i.off > 3) return ['Laat de lijn door het midden van de schijf lopen', 'let']; if (A.view === 'klaarzetten' && i.high < 45) return ['Zet de telefoon hoger: dan is de plooi te zien', 'let']; if (A.view === 'klaarzetten' && i.dist > 430) return ['Zet de telefoon dichterbij', 'let']; return [A.film ? '' : A.view === 'scannen' ? (A.recording ? 'Goed zo, draai rustig door' : 'Gepauzeerd') : 'Alles staat goed', 'ok']; }
 
 // ---------- schermen ----------
 const VIEWS = {
@@ -65,7 +65,7 @@ function boot() {
   if (worker) return; worker = new Worker(new URL(`./werker.js?v=${VERSION}`, import.meta.url), { type: 'module' });
   worker.onmessage = e => {
     const m = e.data;
-    if (m.type === 'info') { waiting = false; A.info = m; A.frames = m.frames; A.ms = A.ms ? A.ms * 0.9 + m.ms * 0.1 : m.ms; if (m.coverage) A.cover = m.coverage; A.ready = angleOk(m) && m.points && !m.why ? A.ready + 1 : 0; draw(m); if (A.view === 'klaarzetten') patch(); else if (A.view === 'scannen' && m.coverage) show(); A.next?.(); }
+    if (m.type === 'info') { waiting = false; A.info = m; A.frames = m.frames; A.ms = A.ms ? A.ms * 0.9 + m.ms * 0.1 : m.ms; if (m.coverage) A.cover = m.coverage; A.ready = angleOk(m) && m.points && !m.why ? A.ready + 1 : 0; draw(m); if (A.view === 'klaarzetten') dim(m.white); if (A.view === 'klaarzetten') patch(); else if (A.view === 'scannen' && m.coverage) show(); A.next?.(); }
     else if (m.type === 'progress') { A.done = m.v; if (A.view === 'rekenen') show(); }
     else if (m.type === 'built') finish(m);
     else if (m.type === 'error') { waiting = false; if (m.during === 'build') { const known = /^(Te|Er zijn te) weinig /.test(m.message); if (!known) console.error(m.message); A.error = known ? m.message : 'Er ging iets mis bij het rekenen. Probeer het nog eens.'; show('fout'); } else { console.error(m.message); A.next?.(); } }
@@ -92,13 +92,20 @@ function drawMap() { // bovenaanzicht: hoogte als helderheid, ring = welke hoeke
 }
 
 // ---------- camera en film ----------
+// Op wit papier verdwijnt de laserlijn als het beeld te licht is. Kan het toestel de belichting regelen (Android), dan zet het
+// programma die bij het klaarzetten zelf lager, tot het papier lichtgrijs is. Anders zegt de aanwijzing het.
+function exposure(track) { try { const c = track.getCapabilities?.().exposureCompensation, now = track.getSettings?.().exposureCompensation ?? 0; return c && c.max > c.min ? { track, min: Math.max(c.min, -3), step: Math.max(c.step || 0, 0.4), now, at: 0 } : null; } catch { return null; } }
+function dim(white) {
+  const X = A.dim, t = performance.now(); if (!X || !white || t - X.at < 1200) return; const go = white > 195 ? X.now - X.step : white < 115 && X.now < 0 ? Math.min(0, X.now + X.step) : X.now; if (go === X.now || go < X.min) return;
+  X.at = t; X.now = go; X.track.applyConstraints({ advanced: [{ exposureCompensation: go }] }).catch(() => { A.dim = null; });
+}
 async function openCamera() {
   boot(); worker.postMessage({ type: 'reset' }); Object.assign(A, { info: null, cover: null, ready: 0, frames: 0, film: null, recording: false, jaw: null }); job++;
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { A.error = 'De camera werkt hier niet. Open deze pagina in Safari of Chrome via https, of kies Film gebruiken.'; return show('fout'); }
   try {
     const want = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
     A.stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false }).catch(e => { if (e.name === 'OverconstrainedError') return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); throw e; });
-    cam.srcObject = A.stream; await cam.play(); navigator.wakeLock?.request('screen').catch(() => {}); show('klaarzetten'); const id = ++loop, next = () => { if (id !== loop) return; if (!document.hidden && A.view !== 'rekenen' && A.view !== 'klaar') grab(A.view === 'scannen' && A.recording, performance.now()); if (cam.requestVideoFrameCallback) cam.requestVideoFrameCallback(next); else requestAnimationFrame(next); }; next();
+    cam.srcObject = A.stream; A.dim = exposure(A.stream.getVideoTracks()[0]); await cam.play(); navigator.wakeLock?.request('screen').catch(() => {}); show('klaarzetten'); const id = ++loop, next = () => { if (id !== loop) return; if (!document.hidden && A.view !== 'rekenen' && A.view !== 'klaar') grab(A.view === 'scannen' && A.recording, performance.now()); if (cam.requestVideoFrameCallback) cam.requestVideoFrameCallback(next); else requestAnimationFrame(next); }; next();
   } catch (e) { stopCamera(); A.error = e.name === 'NotAllowedError' ? 'De camera is niet toegestaan. Sta hem toe bij de instellingen van deze website en probeer het opnieuw.' : 'De camera ging niet open. Sluit andere apps die de camera gebruiken en probeer het opnieuw.'; show('fout'); }
 }
 function stopCamera() { loop++; A.stream?.getTracks().forEach(t => t.stop()); A.stream = null; cam.srcObject = null; }

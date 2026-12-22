@@ -1690,6 +1690,7 @@ export default {
   "Laser schuin van opzij": ["Laser at an angle from the side", "Laser schräg von der Seite"],
   "Telefoon hoog en dichtbij": ["Phone high and close", "Handy hoch und nah"],
   "Zet de telefoon hoger: dan is de plooi te zien": ["Put the phone higher so the fold can be seen", "Handy höher stellen, damit die Umschlagfalte zu sehen ist"],
+  "Te veel licht: doe een lamp uit of ga uit de zon": ["Too much light: switch off a lamp or move out of the sun", "Zu viel Licht: eine Lampe ausschalten oder aus der Sonne gehen"],
   "Zet de telefoon dichterbij": ["Move the phone closer", "Handy näher stellen"],
   "Lijn door het midden": ["Line through the centre", "Linie durch die Mitte"],
   "Laat de lijn door het midden van de schijf lopen": ["Let the line run through the centre of the disc", "Linie durch die Mitte der Scheibe laufen lassen"],

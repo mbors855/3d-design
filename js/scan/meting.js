@@ -20,7 +20,7 @@ export class Scan {
   // Eén beeld. record = meetellen, t = tijdstip (ms) voor de draaisnelheid; geeft wat de pagina laat zien.
   frame(rgba, w, h, { record = false, t = null } = {}) {
     if (this.size && (this.size[0] !== w || this.size[1] !== h)) this.reset(); this.size = [w, h];
-    const ms = findMarkers(this.grayOf(rgba, w * h), w, h), v = sheets(ms), nd = v.disc.pts.length / 4, nw = v.wall.pts.length / 4, info = { disc: nd, wall: nw, quads: ms.map(m => m.c), laser: 0, points: 0, total: this.count, deg: null, ready: false };
+    const ms = findMarkers(this.grayOf(rgba, w * h), w, h), v = sheets(ms), nd = v.disc.pts.length / 4, nw = v.wall.pts.length / 4, info = { disc: nd, wall: nw, quads: ms.map(m => m.c), white: ms.map(m => m.white).sort((a, b) => a - b)[ms.length >> 1] ?? 0, laser: 0, points: 0, total: this.count, deg: null, ready: false };
     if (nd < 5 || nw < 3) return { ...info, why: nd < 5 ? 'schijf' : 'wand' };
     // precies hetzelfde beeld nog eens (camera of film levert minder beelden dan er gevraagd worden): niet dubbel tellen
     const uv = v.disc.uv, dup = this.seen?.length === uv.length && uv.every((p, i) => p[0] === this.seen[i][0] && p[1] === this.seen[i][1]); this.seen = uv; if (dup && this.prev) return { ...this.prev, total: this.count, dup };
@@ -64,10 +64,12 @@ export class Scan {
     // rond de as van de schijf komt de lijn in elk beeld langs: hooguit 5 punten per vakje van 0,25 mm (scheelt de helft van de rekentijd)
     const C = new Cloud(), errs = [], box = new Map(); let used = 0; const room = p => { const k = (Math.floor(p[0] * 4) + 400) * 800000 + (Math.floor(p[1] * 4) + 400) * 1000 + Math.floor(p[2] * 4), n = box.get(k) ?? 0; if (n >= 5) return false; box.set(k, n + 1); return true; };
     F.forEach((f, i) => { const disc = planarPose(this.K, f.v.disc.pts, f.v.disc.uv), wall = planarPose(this.K, f.v.wall.pts, f.v.wall.uv); if (!disc || !wall) return; const r = triangulate(this.K, disc, wall, f.pk); if (r.why) return; used++; errs.push(r.err); for (const p of r.points) if (room(p)) C.add(p[0] * scale, p[1] * scale, p[2] * scale, r.cam[0], r.cam[1], r.cam[2], p[3] * Math.min(1, p[4] / 120)); if (i % 50 === 0) tell(0.1 + 0.5 * i / F.length); });
-    const o = orient(C); tell(0.75); let soup = surface(C, o, { step }); tell(0.95); soup = largest(soup); if (soup.length < 900) throw Error('Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen?');
+    const o = orient(C); tell(0.75); let soup = surface(C, o, { step }); tell(0.95); soup = largest(soup); if (tooSmall(soup)) throw Error('Er zijn te weinig punten op het model gemeten. Staat het model in het midden van de schijf en loopt de laserlijn eroverheen?');
     const missing = gaps(soup), net = finish(soup); tell(1); return { soup: net.soup, filled: net.filled, gaps: missing, frames: used, points: o.kept, noise: o.noise, rms: this.rms, plane: errs.sort((a, b) => a - b)[errs.length >> 1] ?? 0, coverage: this.coverage() };
   }
 }
+// minder dan ± 12 cm² of korter dan 35 mm: dat is geen kaakmodel maar wat losse ruis
+function tooSmall(s) { let a = 0; const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < s.length; i += 9) { const u = [s[i + 3] - s[i], s[i + 4] - s[i + 1], s[i + 5] - s[i + 2]], v = [s[i + 6] - s[i], s[i + 7] - s[i + 1], s[i + 8] - s[i + 2]]; a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], s[i + k]); hi[k] = Math.max(hi[k], s[i + k]); } } return a < 1200 || Math.max(hi[0] - lo[0], hi[1] - lo[1]) < 35; }
 // Het net afwerken zoals bij elke scan: één samenhangend vel, gaten tot 12 mm dicht met een glad vlak, franjes aan de rand weg.
 // filled = welk deel van het oppervlak is aangevuld (dus niet gemeten).
 export function finish(soup) {

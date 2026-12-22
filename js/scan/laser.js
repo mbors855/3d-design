@@ -4,27 +4,43 @@ import { ray, apply, unapply } from './camera.js';
 import { DISC, WALL } from './blad.js';
 
 const M = { n: 0 };
-// Laserscore per pixel: de laserkleur boven de andere twee, min dezelfde waarde aan weerszijden (gips, huidkleurige kunststof
-// en geel licht geven overal een beetje rood: dat valt zo weg). red = rode laser, anders groen.
+// Laserscore per pixel: de laserkleur boven de andere twee, opgeteld over 3 × 3 pixels (ruis een derde: bij veel licht is de lijn
+// op wit papier maar net te zien), min dezelfde waarde aan weerszijden (gips, huidkleurige kunststof en geel licht geven overal
+// een beetje rood: dat valt zo weg). red = rode laser, anders groen.
 // Geeft pieken als Float32Array van [u, v, sterkte, breedte] in beeldpunten.
-export function laserPeaks(rgba, w, h, { box = [0, 0, w, h], d = 8, thr = 24, red = true } = {}) {
-  const n = w * h; if (M.n < n) { M.n = n; M.s = new Int16Array(n); } const S = M.s, [x0, y0, x1, y1] = [Math.max(0, box[0] | 0), Math.max(0, box[1] | 0), Math.min(w, box[2] | 0), Math.min(h, box[3] | 0)], a = red ? 0 : 1, b = red ? 1 : 0;
-  for (let y = y0; y < y1; y++) { let o = (y * w + x0) * 4; for (let i = y * w + x0, e = y * w + x1; i < e; i++, o += 4) { const p = rgba[o + a], q = rgba[o + b], r = rgba[o + 2]; S[i] = (p << 1) - q - r; } }
+export function laserPeaks(rgba, w, h, { box = [0, 0, w, h], d = 8, thr = 12, red = true } = {}) {
+  const n = w * h, U = 9; if (M.n < n) { M.n = n; M.s = new Int16Array(n); M.h = new Int16Array(n); } const S = M.s, R = M.h, [x0, y0, x1, y1] = [Math.max(1, box[0] | 0), Math.max(1, box[1] | 0), Math.min(w - 1, box[2] | 0), Math.min(h - 1, box[3] | 0)], a = red ? 0 : 1, b = red ? 1 : 0; if (Math.min(x1 - x0, y1 - y0) < 4 * d + 4) { const none = new Float32Array(0); none.split = 0; return none; }
+  for (let y = y0 - 1; y <= y1; y++) { // per rij: score, meteen opgeteld over drie naast elkaar
+    let o = (y * w + x0 - 1) * 4, p = (rgba[o + a] << 1) - rgba[o + b] - rgba[o + 2], q = (rgba[o + 4 + a] << 1) - rgba[o + 4 + b] - rgba[o + 6]; o += 8;
+    for (let i = y * w + x0, e = y * w + x1; i < e; i++, o += 4) { const r = (rgba[o + a] << 1) - rgba[o + b] - rgba[o + 2]; R[i] = p + q + r; p = q; q = r; }
+  }
+  for (let y = y0; y < y1; y++) for (let i = y * w + x0, e = y * w + x1; i < e; i++) S[i] = R[i - w] + R[i] + R[i + w];
   // drempel: ruim boven de ruis van dit beeld (mediaan van de verschillen, op een steekproef)
   const dev = []; for (let y = y0 + 1; y < y1 - d; y += 7) for (let x = x0 + d; x < x1 - d; x += 13) { const i = y * w + x; dev.push(Math.abs(S[i] - (S[i - d] + S[i + d]) / 2)); }
-  if (dev.length) { dev.sort((p, q) => p - q); thr = Math.max(thr, 5.5 * 1.48 * dev[dev.length >> 1]); }
-  const out = [], half = Math.min(d - 1, 9);
+  thr *= U; if (dev.length) { dev.sort((p, q) => p - q); thr = Math.max(thr, 5.5 * 1.48 * dev[dev.length >> 1]); }
+  const out = [], D2 = Math.round(1.65 * d), res = { c: 0, peak: 0, wd: 0 };
+  // midden van de lijn rond k, met aan weerszijden D pixels ruimte: 1 = gevonden, 0 = geen lijn, 2 = breder dan het venster
+  const probe = (base, across, along, k, D, e, A0, A1) => {
+    const i = base + k * across, v = S[i]; let lo = S[i - D * across], hi = S[i + D * across], at = k;
+    // hoger dan béide kanten: een kleurgrens (bruine tafel naast wit papier) is een trap, geen lijn
+    if (v - (lo + hi) / 2 < thr || v - Math.max(lo, hi) < 0.5 * (v - (lo + hi) / 2)) return 0;
+    // dwars op de lijn valt de score sneller weg dan erlangs; anders telt de andere richting
+    const fall = S[i - e * across] + S[i + e * across], keep = S[i - e * along] + S[i + e * along]; if (fall > keep || (fall === keep && across === 1)) return 0;
+    for (let r = 0; r < 2; r++) { // zwaartepunt; daarna het venster één keer bijschuiven naar het midden
+      const j0 = base + at * across, half = D - 1; lo = S[j0 - D * across]; hi = S[j0 + D * across]; const bg = (lo + hi) / 2, peak = v - bg; let m = 0, q = 0, wd = 0; for (let j = -half; j <= half; j++) { const g = S[j0 + j * across] - bg - peak * 0.25; if (g > 0) { m += g; q += g * j; wd++; } }
+      if (wd >= 2 * half) return 2; if (m <= 0 || peak < thr) return 0; res.c = at + q / m; res.peak = peak; res.wd = wd; const n = Math.round(res.c); if (n < A0 + D2 || n >= A1 - D2) return 0; at = n;
+    }
+    return 1;
+  };
   const scan = (along, across, A0, A1, B0, B1) => { // across: richting dwars op de lijn
-    for (let B = B0 + d; B < B1 - d; B++) {
-      const base = B * along;
-      for (let k = A0 + d; k < A1 - d; k++) {
+    for (let B = B0 + D2; B < B1 - D2; B++) {
+      const base = B * along; let last = -99;
+      for (let k = A0 + D2; k < A1 - D2; k++) {
         const i = base + k * across, v = S[i]; if (v < thr || v < S[i - across] || v < S[i + across] || (v === S[i - across])) continue;
-        const bg = (S[i - d * across] + S[i + d * across]) / 2, peak = v - bg; if (peak < thr) continue;
-        // dwars op de lijn valt de score sneller weg dan erlangs; anders telt de andere richting
-        const e = 3, fall = S[i - e * across] + S[i + e * across], keep = S[i - e * along] + S[i + e * along]; if (fall > keep || (fall === keep && across === 1)) continue;
-        let m = 0, s = 0, wd = 0; for (let j = -half; j <= half; j++) { const q = S[i + j * across] - bg; if (q > peak * 0.25) { const g = q - peak * 0.25; m += g; s += g * j; wd++; } }
-        if (wd >= 2 * half || m <= 0) continue; // even breed als het venster: geen lijn
-        const c = k + s / m; out.push(across === 1 ? c : B, across === 1 ? B : c, peak, wd);
+        // op fel verlicht papier is de lijn verzadigd: een platte top van ± 3 mm, dan een ruimer venster (alleen voor een sterke lijn:
+        // een zwakke brede band is een strook gips tussen papier en schaduw)
+        if (probe(base, across, along, k, d, 3, A0, A1) !== 1 && (v < 2.2 * thr || probe(base, across, along, k, D2, Math.round(0.6 * D2), A0, A1) !== 1 || res.peak < 2.2 * thr)) continue; if (Math.abs(res.c - last) < 0.5 * res.wd) continue;
+        last = res.c; out.push(across === 1 ? last : B, across === 1 ? B : last, res.peak / U, res.wd);
       }
     }
   };
@@ -74,12 +90,13 @@ export function triangulate(K, disc, wall, peaks, { maxErr = 0.6, minAngle = 12,
     const a = hitSheet(wall, r); if (a && Math.abs(a[0]) < WALL.width / 2 - 1 && a[1] > 2 && a[1] < WALL.height - 1) onWall.push([a[0], a[1], i]);
     const b = hitSheet(disc, r); if (b && Math.hypot(b[0], b[1]) < DISC.radius - 1) onDisc.push([b[0], b[1], i]);
   }
-  const lw = ransacLine(onWall, 0.35, 18); if (!lw) return { why: 'wand', points: [] }; const ld = ransacLine(onDisc, 0.35, 12); if (!ld) return { why: 'schijf', points: [] };
+  // een echte lijn is dicht bezet met pieken; losse ruis op een rij (te veel licht) niet: dan telt het beeld niet mee
+  const solid = (l, p, min) => l && l.inl.length >= min * l.len * K.f / p.t[2], lw = ransacLine(onWall, 0.35, 18); if (!solid(lw, wall, 0.6)) return { why: 'wand', points: [] }; const ld = ransacLine(onDisc, 0.35, 12); if (!solid(ld, disc, 0.25)) return { why: 'schijf', points: [] };
   const pl = planeFrom([{ p: wall, line: lw }, { p: disc, line: ld }]); if (pl.err > maxErr) return { why: 'vlak', err: pl.err, points: [] };
   const used = new Set([...lw.inl, ...ld.inl].map(p => p[2])), cam = unapply(disc, [0, 0, 0]), nd = [0, 1, 2].map(k => disc.R[k] * pl.n[0] + disc.R[3 + k] * pl.n[1] + disc.R[6 + k] * pl.n[2]), s0 = Math.sin(minAngle * Math.PI / 180), points = []; let ang = 0;
   for (let i = 0; i < n; i++) {
     if (used.has(i)) continue; const r = rays[i], q = dot(pl.n, r), s = Math.abs(q) / Math.hypot(...r); if (s < s0) continue; const t = pl.d / q; if (!(t > 0)) continue;
     const X = unapply(disc, [r[0] * t, r[1] * t, r[2] * t]); if (X[2] < 0.6 || X[2] > top || Math.hypot(X[0], X[1]) > DISC.free + 4) continue; points.push([X[0], X[1], X[2], s, peaks[i * 4 + 2], i]); ang += s;
   }
-  return { points, cam, normal: nd, off: Math.abs(dot(pl.n, disc.t) - pl.d) / (Math.hypot(nd[0], nd[1]) || 1), err: pl.err, angle: points.length ? Math.asin(Math.min(1, ang / points.length)) * 180 / Math.PI : 0 };
+  return { points, cam, lines: { wall: lw, disc: ld }, normal: nd, off: Math.abs(dot(pl.n, disc.t) - pl.d) / (Math.hypot(nd[0], nd[1]) || 1), err: pl.err, angle: points.length ? Math.asin(Math.min(1, ang / points.length)) * 180 / Math.PI : 0 };
 }
