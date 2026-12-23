@@ -1959,4 +1959,8 @@ export default {
   "goed": ["good", "gut"],
   "kan beter": ["could be better", "geht besser"],
   "Voor een volgende film:": ["For your next video:", "Für das nächste Video:"],
+  "elementen boven een lip- of wangbandje:": ["teeth above a lip or cheek frenum:", "Zähne über einem Lippen- oder Wangenbändchen:"],
+  "(tot {0} mm buiten de basisrand). De rand is daar met opzet uitgespaard: teken hem niet ruimer, anders drukt de prothese op het bandje": ["(up to {0} mm outside the base border). The border is notched there on purpose: do not draw it wider, or the denture will press on the frenum", "(bis {0} mm außerhalb des Basisrands). Der Rand ist dort absichtlich ausgespart: nicht weiter zeichnen, sonst drückt die Prothese auf das Bändchen"],
+  "elementen buiten de basisrand:": ["teeth outside the base border:", "Zähne außerhalb des Basisrands:"],
+  "(tot {0} mm). De flens loopt daar terug naar de rand; zet de elementen meer naar de kam of teken de omtrek ruimer": ["(up to {0} mm). The flange curves back to the border there; move the teeth more onto the ridge or draw a wider outline", "(bis {0} mm). Der Flansch läuft dort zum Rand zurück; Zähne mehr auf den Kamm stellen oder den Umriss weiter zeichnen"],
 };

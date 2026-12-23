@@ -2,6 +2,23 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 97: het juiste advies bij een hoektand boven het wangbandje
+
+### Voor de gebruiker
+
+- **Verkeerd advies weg.** Stond een element buiten de basisrand, dan zei het programma altijd *teken de omtrek ruimer*. Staat het element boven een lip- of wangbandje, dan is dat fout: de prothese zou op het bandje drukken. Nu zegt het programma dat de rand daar met opzet is uitgespaard en zo moet blijven.
+- **Alle elementen worden genoemd**, niet alleen het ergste (dus 13 én 23).
+- Is de rand echt te krap, dan blijft het oude advies staan.
+
+### Gemeten
+
+- In v94 tot en met v96 stond dit als open punt: *element 23 staat 1,1 of 1,9 mm buiten de rand* (*T_bk_lang* en *T_bk_regel_tuber*). Oorzaak: op deze nagemaakte kaken ligt het wangbandje precies bij de hoektand. Zonder uitsparing loopt de rand daar 6 à 7 mm verder naar buiten. De 13 staat er net zo goed buiten (1,0 en 1,6 mm).
+- De vorm van de werkstukken is niet veranderd.
+
+### Wat nog niet bewezen is
+
+- Of de uitsparing (7 mm breed, 4 mm diep) goed is op een echte kaak, moet een echte scan laten zien.
+
 ## Nieuw in 96: de film wordt gekeurd voordat het rekenen begint
 
 ### Voor de gebruiker

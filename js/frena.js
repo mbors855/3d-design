@@ -8,6 +8,16 @@ import { resampleLoop, axisBasis } from './trim.js';
 import { roundTips } from './contour.js';
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t), med = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
+// v97: welke elementen staan met de hals buiten de basisrand (> min mm), en komt dat door een bandje? teeth: [{ fdi, over, neck, me, w }]
+// (neck = labiaalste halspunt, me = mesiaal, w = halve halsbreedte). Bij een bandje is de rand met opzet uitgespaard: ruimer
+// tekenen zou de prothese op het bandje laten drukken, dus dat hoort een ander advies te krijgen dan een te krappe omtrek.
+export function teethOverEdge(teeth, analysis, { min = 1, slack = 2.5 } = {}) {
+  const bands = analysis ? analysis.frena.filter(f => f.side !== 'lingual').map(f => ({ p: analysis.profiles[f.i]?.crest, N: analysis.frame.N })).filter(b => b.p) : [], out = { band: [], edge: [] };
+  for (const t of teeth ?? []) { if (!(t.over > min)) continue; const hit = bands.some(({ p, N }) => { const d = sub(p, t.neck), h = dot(d, N), q = d.map((v, k) => v - h * N[k]); return Math.abs(dot(q, t.me)) < t.w + slack && Math.hypot(...q) < 16; }); out[hit ? 'band' : 'edge'].push({ fdi: t.fdi, over: t.over }); }
+  for (const k of ['band', 'edge']) out[k].sort((a, b) => a.fdi - b.fdi);
+  return out;
+}
+
 /** points: gesloten omtrek op de scan (zonder uitsparingen). Geeft { points, frena: [{ side, t, depth, width }] }. */
 export function carveFrena(points, cast, analysis, kind = 'beetplaat', { relief = 0.8, reach = 8, step = 0.4 } = {}) {
   const { frame, profiles, frena } = analysis, short = (RULES[kind] ?? RULES.beetplaat).short, N = frame.N, H = p => dot(sub(p, frame.O), N), flat = v => { const d = dot(v, N); return v.map((x, k) => x - d * N[k]); }, done = [];

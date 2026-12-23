@@ -30,7 +30,7 @@ import { trimByOutline, trimByEdge, axisBasis, resampleLoop } from './trim.js';
 import { WaxLayer } from './wax.js';
 import { splitParts, partZone, keepOutlineClear, barBlocks, footprintField, wallAroundRelief } from './parts.js';
 import { tidyBorder } from './border.js';
-import { carveFrena } from './frena.js';
+import { carveFrena, teethOverEdge } from './frena.js';
 import { gingivaSteps, signedDistanceToSheet, signedDistanceTo, footprintFields } from './gingiva.js';
 import { smoothCapSteps } from './capsmooth.js';
 import { TriBVH } from './bvh.js';
@@ -1845,8 +1845,13 @@ async function anatomicGingiva(base, surface, gap, wall, reverse, teeth) {
   const rep = {}, res = await runSteps(due => gingivaSteps({ frame: S.frame, teeth: T, baseSd, level, footprint, opts: { over: num('gingivaOver'), juga: num('gingivaJuga') / 100, papilla: num('gingivaPapilla') / 100, due } }, rep), L);
   const P = res.positions, I = res.indices, soup = new Float32Array(I.length * 3);
   for (let i = 0; i < I.length; i++) { const v = I[i] * 3; soup[i * 3] = P[v]; soup[i * 3 + 1] = P[v + 1]; soup[i * 3 + 2] = P[v + 2]; }
-  const worst = rep.teeth?.reduce((a, t) => (t.over > (a?.over ?? 0) ? t : a), null);
-  return { soup, overhang: worst?.over ?? 0, overFdi: worst?.fdi ?? null, report: rep };
+  return { soup, over: teethOverEdge(rep.teeth, S.anatomy?.an), report: rep };
+}
+// v97: elementen buiten de basisrand, met het advies dat bij de oorzaak hoort
+function overEdgeText({ band, edge }) {
+  const list = a => `<span translate="no">${a.map(t => t.fdi).join(' + ')}</span>`, most = a => fmt(Math.max(...a.map(t => t.over)), 1);
+  return (band.length ? ` · elementen boven een lip- of wangbandje: ${list(band)} (tot ${most(band)} mm buiten de basisrand). De rand is daar met opzet uitgespaard: teken hem niet ruimer, anders drukt de prothese op het bandje` : '')
+    + (edge.length ? ` · <span class="warn">elementen buiten de basisrand: ${list(edge)} (tot ${most(edge)} mm). De flens loopt daar terug naar de rand; zet de elementen meer naar de kam of teken de omtrek ruimer</span>` : '');
 }
 // wortelstompen inkorten tot 'keep' mm onder het halsvlak (alleen voor het samenvoegen met het anatomische tandvlees)
 async function trimRoots(teeth, keep) {
@@ -1931,7 +1936,7 @@ async function buildBasis() {
       parts.push(anat.soup); gingivaAnat = anat;
       gingivaFallback = { index: parts.length - 1, steps: [() => band({ embed: 9, flare: 3.5, bulge }), () => band({ embed: 3, simple: true })] };
       notes.push((jf > 0 ? `anatomisch tandvlees: festoenen, papillen, wortelreliëf en een vloeiende flens (rand ${fmt(over)} mm boven de halslijn)` : `anatomisch tandvlees: festoenen, papillen en een vloeiende flens (rand ${fmt(over)} mm boven de halslijn)`)
-        + (anat.overhang > 1 ? ` · <span class="warn">element ${anat.overFdi} staat ${fmt(anat.overhang, 1)} mm buiten de basisrand: de flens loopt daar terug naar de rand; zet de elementen meer naar de kam of teken de omtrek ruimer</span>` : ''));
+        + overEdgeText(anat.over));
     } else {
       parts.push(band({ embed: 9, flare: 3.5, bulge }));
       // terugval als de anatomische vorm bij een grillige opstelling niet sluit: eenvoudiger profiel, altijd gesloten
