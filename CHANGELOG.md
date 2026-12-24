@@ -2,6 +2,32 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 100: tanden zonder basis eronder
+
+### Voor de gebruiker
+
+- **Een 7 waar geen basis onder zit, wordt weggelaten** (hals meer dan 2 mm buiten de rand). Hij is de laatste van de rij, dus er ontstaat geen gat. *Controle* meldt het. Niet bij handmatig opstellen, zelf gekozen elementen of een oude prothese als voorbeeld.
+- **Geen wangbandje meer waar de scan ophoudt.** Het programma zag het einde van een scan soms aan voor een wangbandje en maakte daar een extra inkeping in de rand, juist onder de kiezen.
+- **Een tand die buiten de rand staat, steekt daar niet meer in de kaak.**
+
+### Hoe het werkt
+
+- `js/anatomy.js`: een bandje telt alleen als de helling ernaartoe echt gescand is (hooguit 35 % aangevuld).
+- `js/main.js`: het blok waarmee tanden op het tandvlees worden afgesneden hield 1,5 mm voorbij de rand op; het reikt nu tot 1,5 mm voorbij de verst uitstekende tand (`overReach`). Losse tanden in sockets worden daar ook ingekort. `dropUnsupportedSevens` haalt een 7 zonder basis weg.
+
+### Gemeten op nagemaakte onderkaken met steg
+
+| Proef | v99 | v100 |
+|---|---|---|
+| Rand 4 mm naar binnen bij de 37, prothese uit één stuk: diepste punt in de kaak | 0,07 mm | 0 |
+| Zelfde proef, losse tanden (sockets) | 0,41 mm | 0 |
+| Scan houdt linksachter op: verkeerde wangbandjes | 1 of 2 | 0 |
+
+### Wat nog niet bewezen is
+
+- **Niet getoetst op de echte onderkaak met steg** (prothese met sockets: 5,3 mm in de kaak bij element 37 in v98). De proef hierboven lijkt erop, maar gaf een veel kleinere fout. Tot het op dat model gemeten is: sockets daar niet gebruiken.
+- Houdt de scan ook onder een 6 op, dan blijft de 6 staan en steekt hij nog tot 2 mm voorbij de scan naar beneden. Het programma meldt dat hij buiten de rand staat.
+
 ## Nieuw in 99: v97 en v98 samengevoegd
 
 - v97 (het juiste advies bij een element boven een lip- of wangbandje) en v98 (rafelige scans) zijn in twee losse werksessies gemaakt. Dit is de samenvoeging; er zit verder niets nieuws in.

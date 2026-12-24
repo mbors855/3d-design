@@ -93,7 +93,11 @@ function summarizeArch(cast, frame, profiles, form) {
       if (nb.length < 4) continue;
       nb.sort((a, b) => a - b); const ref = nb[Math.floor(nb.length / 2)];
       const isMin = depth[i] <= (depth[i - 1] ?? Infinity) && depth[i] <= (depth[i + 1] ?? Infinity);
-      if (isMin && ref - depth[i] > 2) frena.push({ side, i, t: profiles[i].t, deficit: ref - depth[i], at: profiles[i][side].sulcus.p });
+      if (!isMin || !(ref - depth[i] > 2)) continue;
+      // v100: ligt de helling tussen de kam en deze plek grotendeels op een aangevuld (niet gescand) stuk, dan is het geen bandje maar het
+      // einde van de scan. Dat gaf een inkeping in de rand waar juist basis onder de kiezen hoort (cast.made: ligt dit punt op aanvulling?)
+      if (cast?.made) { const way = profiles[i][side].pts.filter(q => q.d <= profiles[i][side].sulcus.d); if (way.length && way.filter(q => cast.made(q.p)).length > 0.35 * way.length) continue; }
+      frena.push({ side, i, t: profiles[i].t, deficit: ref - depth[i], at: profiles[i][side].sulcus.p });
     }
   }
   // uiteinden: BK tuber/hamulus, OK retromolaire pad — het verlengde van de kam naar achteren volgen

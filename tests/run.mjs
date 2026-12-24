@@ -2117,6 +2117,12 @@ await test('v92 weefselstops: altijd op de lepel, ook als een referentiepunt ern
   assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...cav]), 1e-6)), 0, 'holte is geen los stuk'); assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...box([20, 0, 0], 3), ...box([-20, 0, 0], 3)]), 1e-6)), 2);
 });
 
+await test('v100 geen wangbandje waar de scan ophoudt: een aangevuld stuk telt niet als bandje, een gescand bandje wel', async () => {
+  const { soup } = anatomicJaw({ jaw: 'lower' }), base = verticalCaster(soup), cast = (o, d) => base(o, d), lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'lower', [0, 0, 1]);
+  const side = an => an.frena.filter(f => f.side === 'buccal' && Math.abs(f.t) > 0.2).map(f => Math.sign(f.at[0])).sort();
+  const before = side(A.analyseJaw(cast, frame).an); assert.equal(before.length, 2, 'demokaak: links en rechts een wangbandje');
+  cast.made = p => p[0] > 8; const after = side(A.analyseJaw(cast, frame).an); assert.deepEqual(after, [-1], 'aan de aangevulde kant geen bandje, aan de gescande kant wel');
+});
 await test('v97 element buiten de rand: boven een bandje een ander advies dan bij een te krappe omtrek', async () => {
   const { teethOverEdge } = await import(J + 'frena.js'), an = { frame: { N: [0, 0, 1] }, profiles: [{ crest: [20, 35, 0] }, { crest: [0, 45, 0] }, { crest: [-20, 35, 0] }], frena: [{ side: 'buccal', i: 0 }, { side: 'lingual', i: 1 }] };
   const T = (fdi, over, neck, me) => ({ fdi, over, neck, me, w: 3 }), r = teethOverEdge([T(23, 1.9, [22, 37, 2], [-0.6, 0.8, 0]), T(13, 1.6, [-22, 37, 2], [0.6, 0.8, 0]), T(11, 2.4, [-4, 47, 2], [1, 0, 0]), T(24, 0.6, [22, 33, 2], [-0.4, 0.9, 0])], an);

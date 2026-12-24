@@ -45,6 +45,13 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
   const scanB3 = filterSoup(soup, (x, y) => { const d = crestDist(x, y, y0, k); if (Math.abs(x) < 14.5 && d < -2.2) return false; if (Math.abs(x) < 4 && d < 1.0) return false; return true; });
   save('ok_steg_inham', cat(scanB3, b));
 }
+// K (v100): grotere onderkaak met steg waarvan de scan linksachter aan de wangzijde al op de kam ophoudt (zoals op een echte scan
+// waar flarden weg zijn): bij wang langs 36 én 37, bij zeven alleen bij de 37
+{
+  const { soup: s0, truth } = anatomicJaw({ jaw: 'lower', xEnd: 29 }), g = 1.14, soup = s0.map((v, i) => i % 3 < 2 ? v * g : v), y0 = truth.archY.y0 * g, k = truth.archY.k / g, b = bar({ y0, k });
+const kort = keep => cat(filterSoup(soup, (x, y) => !(x < -22 && keep(y) && crestDist(x, y, y0, k) > -2)), b);
+  save('ok_kort_wang', kort(() => true)); save('ok_kort_zeven', kort(y => y < 9));
+}
 // C: bovenkaak met torus, steg op 4 implantaten (14–24)
 {
   const { soup, truth } = anatomicJaw({ jaw: 'upper', torus: true }), { y0, k } = truth.archY;

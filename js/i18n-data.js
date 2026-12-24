@@ -1967,4 +1967,6 @@ export default {
   "Kruisende flarden zoeken…": ["Looking for crossing flaps…", "Sich kreuzende Lappen werden gesucht…"],
   "{0} facetten weggehaald waar de scan door zichzelf heen liep": ["{0} faces removed where the scan ran through itself", "{0} Facetten entfernt, wo der Scan durch sich selbst lief"],
   "over {0} mm van de rand korter, anders klapte de aanvulling om": ["shorter along {0} mm of the edge, otherwise the extension would fold over", "auf {0} mm des Randes kürzer, sonst wäre die Ergänzung umgeklappt"],
+  "Geen basis eronder: element": ["No base underneath: tooth", "Keine Basis darunter: Zahn"],
+  "weggelaten. De scan houdt daar te vroeg op, of de kam loopt er niet door.": ["left out. The scan ends too early there, or the ridge does not continue.", "weggelassen. Der Scan endet dort zu früh, oder der Kamm geht dort nicht weiter."],
 };
