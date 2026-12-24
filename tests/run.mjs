@@ -2335,4 +2335,23 @@ await blok(async () => {
     const G = new FilmSim({ w: 540, h: 960, frames: 30, ss: 1, surf: 'glad', bump: 0, sheet: false }); let msg = null, m = null; try { m = run(G).m; } catch (e) { msg = e.message; } assert.ok(msg ? /^(Te weinig|Er is te weinig)/.test(msg) : m.soup.length / 9 < 60000, msg ?? `${m.soup.length / 9} driehoeken op een glad model`);
   });
 });
+await test('v98 rafelige scan: een flard dwars door het oppervlak gaat eruit, het gat gaat dicht en de rand wordt aangevuld zonder kruisen', async () => {
+  const { cutCrossings, extendBorderSafe } = await import('../js/kruisingen.js'), { tidyBorder } = await import('../js/border.js'), { selfIntersections, repairSelfIntersections } = await import('../js/meshcheck.js'), { weld, boundaryLoops, quality } = await import('../js/mesh.js');
+  const pairs = s => selfIntersections(weld(s, 1e-6)).pairs, H = (x, y) => 2 * Math.cos(x / 12) + 0.6 * Math.sin(y / 5), strip = (nx, ny, f) => { const o = []; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = f(i, j), b = f(i + 1, j), c = f(i + 1, j + 1), d = f(i, j + 1); o.push(...a, ...b, ...c, ...a, ...c, ...d); } return o; };
+  // veld van 40 × 24 mm met aan de rand y = 0 een tong van 5 mm breed die omkrult en door het veld heen terugkomt
+  const field = strip(100, 60, (i, j) => { const x = -20 + 0.4 * i, y = 0.4 * j; return [x, y, H(x, y)]; });
+  const flap = strip(12, 40, (i, j) => { const x = -2.4 + 0.4 * i, a = j / 40 * Math.PI * 1.35, r = 2.2; return [x, j ? -r * Math.sin(a) * 1.0 : 0, H(x, 0) + (j ? r * (1 - Math.cos(a)) - 0.0 : 0)]; }).map((v, k) => v);
+  for (let k = 1; k < flap.length; k += 3) if (flap[k] > 0) flap[k + 1] -= 4.2 * Math.min(1, flap[k]); // het eind duikt door het veld
+  const down = []; for (let i = 0; i < flap.length; i += 9) down.push(...flap.slice(i, i + 3), ...flap.slice(i + 6, i + 9), ...flap.slice(i + 3, i + 6));
+  const raw = Float32Array.from([...field, ...down]), clean = Float32Array.from(field); assert.ok(pairs(raw) > 0, 'de flard kruist het veld');
+  const same = cutCrossings(clean); assert.equal(same.soup, clean, 'een gave scan blijft precies dezelfde'); assert.equal(same.report.pairs, 0);
+  const c = cutCrossings(raw); assert.equal(c.report.left, 0); assert.ok(c.report.spots.length > 0); assert.equal(pairs(c.soup), 0);
+  const t = tidyBorder(c.soup, { fringe: 1.5, notchWidth: 10, ragged: c.report.spots }), m = weld(t.soup, 1e-5); assert.equal(boundaryLoops(m).loops.length, 1, 'één rand, geen gaten'); assert.equal(pairs(t.soup), 0);
+  let area = 0; for (let i = 0; i < t.soup.length; i += 9) area += Math.abs((t.soup[i + 3] - t.soup[i]) * (t.soup[i + 7] - t.soup[i + 1]) - (t.soup[i + 6] - t.soup[i]) * (t.soup[i + 4] - t.soup[i + 1])) / 2; assert.ok(area > 0.94 * 960, `het gave veld blijft staan (${area.toFixed(0)} van 960 mm²)`);
+  const e = extendBorderSafe(t.soup, { length: 6, down: [0, 0, 1] }); assert.equal(e.report.crossing, 0); assert.ok(e.report.added > 500);
+  // plek voor plek herstellen: een doos met een deukje dat door de onderkant steekt
+  const N = 24, L = 12, g = (i, j, z) => [i * L / N, j * L / N, z], box = []; for (const [z, up] of [[0, false], [0.6, true]]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [g(i, j, z), g(i + 1, j, z), g(i + 1, j + 1, z), g(i, j + 1, z)]; if (up && i > 8 && i < 12 && j > 8 && j < 12) q.forEach(p => { const u = Math.round(p[0] * N / L), v = Math.round(p[1] * N / L); if (u === 10 && v === 10) { p[0] += 0.13; p[1] += 0.07; p[2] = -0.3; } }); up ? box.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]) : box.push(...q[0], ...q[2], ...q[1], ...q[0], ...q[3], ...q[2]); }
+  for (let i = 0; i < N; i++) for (const [a, b] of [[g(i, 0, 0), g(i + 1, 0, 0)], [g(N, i, 0), g(N, i + 1, 0)], [g(N - i, N, 0), g(N - i - 1, N, 0)], [g(0, N - i, 0), g(0, N - i - 1, 0)]]) { const A = [a[0], a[1], 0.6], B = [b[0], b[1], 0.6]; box.push(...a, ...b, ...B, ...a, ...B, ...A); }
+  const B = Float32Array.from(box); assert.ok(pairs(B) > 0); const r = repairSelfIntersections(B); assert.equal(pairs(r.soup), 0); const q = quality(weld(r.soup, 1e-6)); assert.ok(!q.open && !q.nonManifold && q.components === 1, 'gesloten en één deel');
+});
 await finish(); process.exit(0);

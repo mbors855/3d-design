@@ -1963,4 +1963,8 @@ export default {
   "(tot {0} mm buiten de basisrand). De rand is daar met opzet uitgespaard: teken hem niet ruimer, anders drukt de prothese op het bandje": ["(up to {0} mm outside the base border). The border is notched there on purpose: do not draw it wider, or the denture will press on the frenum", "(bis {0} mm außerhalb des Basisrands). Der Rand ist dort absichtlich ausgespart: nicht weiter zeichnen, sonst drückt die Prothese auf das Bändchen"],
   "elementen buiten de basisrand:": ["teeth outside the base border:", "Zähne außerhalb des Basisrands:"],
   "(tot {0} mm). De flens loopt daar terug naar de rand; zet de elementen meer naar de kam of teken de omtrek ruimer": ["(up to {0} mm). The flange curves back to the border there; move the teeth more onto the ridge or draw a wider outline", "(bis {0} mm). Der Flansch läuft dort zum Rand zurück; Zähne mehr auf den Kamm stellen oder den Umriss weiter zeichnen"],
+  "Kruisende flarden": ["Crossing flaps", "Sich kreuzende Lappen"],
+  "Kruisende flarden zoeken…": ["Looking for crossing flaps…", "Sich kreuzende Lappen werden gesucht…"],
+  "{0} facetten weggehaald waar de scan door zichzelf heen liep": ["{0} faces removed where the scan ran through itself", "{0} Facetten entfernt, wo der Scan durch sich selbst lief"],
+  "over {0} mm van de rand korter, anders klapte de aanvulling om": ["shorter along {0} mm of the edge, otherwise the extension would fold over", "auf {0} mm des Randes kürzer, sonst wäre die Ergänzung umgeklappt"],
 };

@@ -8,6 +8,7 @@
 // Scanpunten binnenin worden nooit verschoven; alleen randdriehoeken verdwijnen of komen erbij.
 import { weld, toSoup, boundaryLoops, edgeMap, rimDistances, compact, tidySheet, fillHoles } from './mesh.js';
 import { TriBVH } from './bvh.js';
+import { selfIntersections } from './meshcheck.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(a[0], a[1], a[2]);
@@ -46,18 +47,43 @@ function largestComponent(mesh) {
 }
 
 /** 1. Franjes weg: opening met straal r (mm) over het oppervlak. */
-export function removeFringes(mesh, r, protect = null) {
+export function removeFringes(mesh, r, protect = null, { keepLobe = 0 } = {}) {
   const loops = boundaryLoops(mesh, edgeMap(mesh)).loops; if (!loops.length) return { mesh, removed: 0 };
   const d = rimDistances(mesh, loops, r * 2.5);
   const g = graphDistance(mesh, v => !(d[v] <= r), r * 1.6); // kern: verder dan r van de rand
   const f = mesh.indices, keep = [], lim = r * 1.08 + 1e-6; // padlengte over ribben is ± 8% langer dan de echte afstand
   const P = mesh.positions, safe = t => protect && protect([(P[f[t] * 3] + P[f[t + 1] * 3] + P[f[t + 2] * 3]) / 3, (P[f[t] * 3 + 1] + P[f[t + 1] * 3 + 1] + P[f[t + 2] * 3 + 1]) / 3, (P[f[t] * 3 + 2] + P[f[t + 1] * 3 + 2] + P[f[t + 2] * 3 + 2]) / 3]);
   for (let t = 0; t < f.length; t += 3) if ((g[f[t]] <= lim && g[f[t + 1]] <= lim && g[f[t + 2]] <= lim) || safe(t)) keep.push(f[t], f[t + 1], f[t + 2]);
+  // v98 keepLobe: een groot, gaaf stuk achter een smalle hals (het trigonum achter een inham) is geen rafel: blijft staan als het
+  // ergens keepLobe mm van de rand ligt en minstens 20 mm² groot is
+  if (keepLobe) {
+    const off = [], n = P.length / 3, par = new Int32Array(n).map((_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    for (let t = 0; t < f.length; t += 3) if (!((g[f[t]] <= lim && g[f[t + 1]] <= lim && g[f[t + 2]] <= lim) || safe(t))) { off.push(t); const a = find(f[t]); par[find(f[t + 1])] = a; par[find(f[t + 2])] = a; }
+    const S = new Map(); for (const t of off) { const k = find(f[t]), s = S.get(k) ?? { area: 0, deep: 0 }, q = [0, 1, 2].map(j => [P[f[t + j] * 3], P[f[t + j] * 3 + 1], P[f[t + j] * 3 + 2]]); s.area += len(crs(sub(q[1], q[0]), sub(q[2], q[0]))) / 2; s.deep = Math.max(s.deep, Math.min(9, d[f[t]])); S.set(k, s); }
+    for (const t of off) { const s = S.get(find(f[t])); if (s.area >= 20 && s.deep >= keepLobe) keep.push(f[t], f[t + 1], f[t + 2]); }
+  }
   const removed = f.length / 3 - keep.length / 3;
   if (!removed) return { mesh, removed: 0 };
   let m = compact({ positions: mesh.positions, indices: Uint32Array.from(keep) });
   m = tidySheet(largestComponent(m)).mesh;
   return { mesh: m, removed: f.length / 3 - m.indices.length / 3 };
+}
+
+/** v98: flapjes die aan de rand óver het oppervlak liggen (twee lagen binnen gap mm boven elkaar, zonder te snijden). Alleen
+ *  binnen reach mm van de rand en waar near(punt) geldt: verderop kan een smalle plooi echt zijn. */
+export function dropLaps(mesh, near, { gap = 1, reach = 4 } = {}) {
+  const loops = boundaryLoops(mesh, edgeMap(mesh)).loops; if (!loops.length) return { mesh, removed: 0 };
+  const d = rimDistances(mesh, loops, reach), P = mesh.positions, f = mesh.indices, bvh = new TriBVH(toSoup(mesh)), keep = [];
+  for (let t = 0; t < f.length; t += 3) {
+    let lap = false;
+    if (d[f[t]] < reach && d[f[t + 1]] < reach && d[f[t + 2]] < reach) {
+      const [a, b, c] = [0, 1, 2].map(k => [P[f[t + k] * 3], P[f[t + k] * 3 + 1], P[f[t + k] * 3 + 2]]), q = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3), n = crs(sub(b, a), sub(c, a)), l = len(n);
+      if (l > 1e-12 && near(q)) lap = Number.isFinite(bvh.ray(...q, n[0] / l, n[1] / l, n[2] / l, 0.02, gap)) || Number.isFinite(bvh.ray(...q, -n[0] / l, -n[1] / l, -n[2] / l, 0.02, gap));
+    }
+    if (!lap) keep.push(f[t], f[t + 1], f[t + 2]);
+  }
+  if (keep.length === f.length) return { mesh, removed: 0 };
+  const m = tidySheet(largestComponent(compact({ positions: P, indices: Uint32Array.from(keep) }))).mesh; return { mesh: m, removed: (f.length - m.indices.length) / 3 };
 }
 
 /** 2. Inhammen in de buitenrand overbruggen. width: hoogstens zo breed (mm) is de opening; minDepth: zo diep minstens. */
@@ -114,22 +140,24 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60 } = {
   }
   if (!notches.length) return { mesh, notches: [] };
   const pos = Array.from(P), idx = Array.from(mesh.indices), h = medianEdge(mesh);
+  const done = []; // v98: een brug die het oppervlak zou kruisen (losse flarden in de inham) komt er niet
   for (const nt of notches) {
-    const chain = []; for (let k = nt.i; ; k = (k + 1) % m) { chain.push(L[k]); if (k === nt.j) break; }
+    const n0 = pos.length, chain = []; for (let k = nt.i; ; k = (k + 1) % m) { chain.push(L[k]); if (k === nt.j) break; }
     const A = at(L[nt.i]), B = at(L[nt.j]), nb = Math.max(1, Math.round(len(sub(A, B)) / h));
     const bridge = []; for (let k = 1; k < nb; k++) { const t = k / nb; bridge.push(pos.length / 3); pos.push(B[0] + (A[0] - B[0]) * t, B[1] + (A[1] - B[1]) * t, B[2] + (A[2] - B[2]) * t); }
-    patch(pos, idx, [...chain, ...bridge], h);
+    if (patchClean(pos, idx, [...chain, ...bridge], h)) done.push(nt); else pos.length = n0;
   }
+  if (!done.length) return { mesh, notches: [] };
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
   // de hoeken waar de brug op de rand aansluit iets afronden (anders een scherpe knik: daar maakt de plaatrand een
   // dun vinnetje)
-  const ends = new Set(); for (const nt of notches) { ends.add(L[nt.i]); ends.add(L[nt.j]); }
+  const ends = new Set(); for (const nt of done) { ends.add(L[nt.i]); ends.add(L[nt.j]); }
   const nl = boundaryLoops(out, edgeMap(out)).loops, loop = nl.reduce((x, y) => (y.length > x.length ? y : x), []);
   const Q = out.positions, n = loop.length, move = new Set();
   loop.forEach((v, k) => { if (!ends.has(v)) return; let s = 0; for (let d = 0; d < n && s < 1.5; d++) { const a = loop[(k + d) % n], b = loop[(k + d + 1) % n]; move.add(a); s += Math.hypot(Q[a * 3] - Q[b * 3], Q[a * 3 + 1] - Q[b * 3 + 1], Q[a * 3 + 2] - Q[b * 3 + 2]); }
     s = 0; for (let d = 0; d < n && s < 1.5; d++) { const a = loop[(k - d + n) % n], b = loop[(k - d - 1 + n) % n]; move.add(a); s += Math.hypot(Q[a * 3] - Q[b * 3], Q[a * 3 + 1] - Q[b * 3 + 1], Q[a * 3 + 2] - Q[b * 3 + 2]); } });
   for (let it = 0; it < 8; it++) loop.forEach((v, k) => { if (!move.has(v)) return; const a = loop[(k - 1 + n) % n], b = loop[(k + 1) % n]; for (let c = 0; c < 3; c++) Q[v * 3 + c] = 0.5 * Q[v * 3 + c] + 0.25 * (Q[a * 3 + c] + Q[b * 3 + c]); });
-  return { mesh: out, notches };
+  return { mesh: out, notches: done };
 }
 
 // gemiddelde (oppervlakte-gewogen) normaal van de facetten binnen r mm van een punt
@@ -157,6 +185,27 @@ function medianEdge(mesh) {
   const p = mesh.positions, f = mesh.indices, s = [];
   for (let t = 0; t < f.length && s.length < 4000; t += 3 * Math.max(1, Math.floor(f.length / 12000))) { const a = f[t] * 3, b = f[t + 1] * 3; s.push(Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2])); }
   s.sort((x, y) => x - y); return Math.max(0.15, s[s.length >> 1] || 0.5);
+}
+
+// v98: kruist een nieuw stuk (facetten vanaf index `from` in idx) zichzelf of het oppervlak eromheen?
+function crosses(pos, idx, from) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = from; i < idx.length; i++) for (let k = 0; k < 3; k++) { const x = pos[idx[i] * 3 + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+  const sub = []; let first = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    if (t === from) first = sub.length / 3;
+    let out = false; for (let k = 0; k < 3 && !out; k++) { const a = pos[idx[t] * 3 + k], b = pos[idx[t + 1] * 3 + k], c = pos[idx[t + 2] * 3 + k]; out = Math.min(a, b, c) > hi[k] || Math.max(a, b, c) < lo[k]; }
+    if (!out) sub.push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  const r = selfIntersections({ positions: pos, indices: Uint32Array.from(sub) }, { maxPairs: 2e7 });
+  for (let t = first; t < r.faces.length; t++) if (r.faces[t]) return true;
+  return false;
+}
+// v98: vullen, maar alleen als de vulling niets kruist; anders alles terug zoals het was
+function patchClean(pos, idx, loop, h) {
+  const np = pos.length, ni = idx.length; patch(pos, idx, loop, h);
+  if (!crosses(pos, idx, ni)) return true;
+  pos.length = np; idx.length = ni; return false;
 }
 
 // Een gesloten rand (hoekpunt-indices; volgorde = zoals in het net, de vulling gebruikt de omgekeerde richting)
@@ -293,7 +342,7 @@ export function fillInnerHoles(mesh, { maxSize = 25, near = null } = {}) {
   const P = mesh.positions, at = v => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
   const lens = loops.map(l => { let s = 0; for (let i = 0; i < l.length; i++) s += len(sub(at(l[i]), at(l[(i + 1) % l.length]))); return s; });
   const outer = lens.indexOf(Math.max(...lens)), pos = Array.from(P), idx = Array.from(mesh.indices), h = medianEdge(mesh);
-  let filled = 0;
+  let filled = 0, blocked = [];
   loops.forEach((l, i) => {
     if (i === outer) return;
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
@@ -302,23 +351,43 @@ export function fillInnerHoles(mesh, { maxSize = 25, near = null } = {}) {
     // haalt dat stuk later toch weg, maar zonder vulling hield de plaat daar een tweede rand en mislukte hij
     const under = near && l.filter(v => near(at(v))).length >= 0.7 * l.length;
     if (len(sub(mx, mn)) > maxSize && !under) return;
-    patch(pos, idx, l, h); filled++;
+    if (patchClean(pos, idx, l, h)) filled++; else blocked.push(...l); // v98: kruist de vulling flarden scan, dan openlaten (openRagged)
   });
-  return filled ? { mesh: { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) }, filled } : { mesh, filled: 0 };
+  return { mesh: filled ? { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) } : mesh, filled, blocked };
+}
+
+// v98: een gat dat niet netjes te dichten is ligt tussen losse flarden (mondbodem, tong). Telkens een ring facetten om dat
+// gat weg en opnieuw proberen, tot het dicht kan of aan de buitenrand ligt (dan is het geen gat meer).
+function openRagged(mesh, opts, rounds = 30) {
+  let filled = 0, removed = 0;
+  for (let r = 0; ; r++) {
+    const f = fillInnerHoles(mesh, opts); filled += f.filled; mesh = f.mesh;
+    if (!f.blocked?.length || r >= rounds) return { mesh, filled, removed, left: f.blocked?.length ? 1 : 0 };
+    const hit = new Uint8Array(mesh.positions.length / 3), I = mesh.indices, keep = []; for (const v of f.blocked) hit[v] = 1;
+    for (let t = 0; t < I.length; t += 3) if (!hit[I[t]] && !hit[I[t + 1]] && !hit[I[t + 2]]) keep.push(I[t], I[t + 1], I[t + 2]);
+    const m = tidySheet(compact({ positions: mesh.positions, indices: Uint32Array.from(keep) })).mesh; removed += (I.length - m.indices.length) / 3; mesh = m;
+  }
 }
 
 /** Alles samen. designedFrom: facetten vanaf deze index waren al ontworpen (aangevulde plooi).
  *  Geeft { soup, designedFrom, report: { fringeFaces, notches: [{ width, depth }], holes } }. Gedichte gaten en
  *  inhammen horen bij het scanoppervlak (een werkstuk 'langs de scanrand' gaat er dus overheen); alleen wat al
  *  ontworpen was blijft achteraan (paars). */
-export function tidyBorder(soup, { designedFrom = null, fringe = 1.5, notchWidth = 7, notchMinDepth = 1.5, protect = null, holeSize = 25, holeNear = protect } = {}) {
+export function tidyBorder(soup, { designedFrom = null, fringe = 1.5, notchWidth = 7, notchMinDepth = 1.5, protect = null, holeSize = 25, holeNear = protect, ragged = [], raggedFringe = 3, raggedReach = 5 } = {}) {
   const nIn = soup.length / 9, inKeys = faceKeys(soup), designed = new Set();
   for (let t = designedFrom ?? nIn; t < nIn; t++) designed.add(inKeys[t]);
   let mesh = weld(soup, 1e-5);
   mesh = tidySheet(mesh).mesh;
-  const holes = fillInnerHoles(mesh, { maxSize: holeSize, near: holeNear }); mesh = holes.mesh;
-  const report = { fringeFaces: 0, notches: [], holes: holes.filled };
+  const holes = openRagged(mesh, { maxSize: holeSize, near: holeNear }); mesh = holes.mesh;
+  const report = { fringeFaces: 0, notches: [], holes: holes.filled, ragged: holes.removed };
   if (fringe > 0) { const r = removeFringes(mesh, fringe, protect); mesh = r.mesh; report.fringeFaces = r.removed; }
+  // v98: rond plekken waar de scan zichzelf kruiste (ragged) een ruimere opening: rafels van mondbodem en tong tot 2 × raggedFringe
+  // breed weg. Daarbuiten blijft de rand zoals hij is.
+  if (fringe > 0 && ragged.length) {
+    const at = p => ragged.some(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < raggedReach);
+    const lap = dropLaps(mesh, at), o = openRagged(lap.mesh, { maxSize: holeSize, near: holeNear }), r = removeFringes(o.mesh, raggedFringe, p => protect?.(p) || !at(p), { keepLobe: 2 });
+    mesh = r.mesh; report.fringeFaces += lap.removed + o.removed + r.removed; report.holes += o.filled;
+  }
   if (notchWidth > 0) { const r = fillNotches(mesh, { width: notchWidth, minDepth: notchMinDepth }); mesh = r.mesh; report.notches = r.notches.map(({ width, depth }) => ({ width, depth })); }
   const out = toSoup(mesh), keys = faceKeys(out), n = out.length / 9, a = [], b = [];
   for (let t = 0; t < n; t++) (designed.has(keys[t]) ? b : a).push(t);

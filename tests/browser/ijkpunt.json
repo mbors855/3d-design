@@ -1,5 +1,5 @@
 {
- "versie": "95.0",
+ "versie": "99.0",
  "gevallen": {
   "A_lepel": {"platen":{"lepel":{"faces":151070,"volume":7864.3,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"pas":0.028}}},
   "B_lepel_scanrand": {"platen":{"lepel":{"faces":133764,"volume":6812,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"pas":0.035}}},
@@ -23,8 +23,8 @@
   "A_prothese_sockets_zonder": {"platen":{"basis":{"faces":146616,"volume":5696,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":3,"pas":0.002},"elementen":{"faces":57780,"volume":2901.4,"open":0,"nonManifold":0,"components":12,"selfPairs":0}},"tanden":{"n":12,"bron":"geschat","voor":null,"achter":0.96,"lengte":8.66,"naast":1.12}},
   "W_bk_wallen": {"platen":{"monoblock":{"faces":165892,"volume":10327.9,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002},"elementen":{"faces":46758,"volume":3638.5,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":null,"achter":0.88,"lengte":9.64,"naast":null}},
   "W_ok_wallen": {"platen":{"monoblock":{"faces":171142,"volume":9725.6,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002},"elementen":{"faces":46060,"volume":2968.8,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"geschat","voor":null,"achter":0.88,"lengte":8.31,"naast":null}},
-  "F_prothese_vinnen": {"platen":{"monoblock":{"faces":173124,"volume":11656.4,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002},"elementen":{"faces":46740,"volume":4739.4,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":1.09,"achter":0.89,"lengte":11.41,"naast":0.95}},
-  "F_beet_vinnen": {"platen":{"beetplaat":{"faces":71308,"volume":5088.7,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":4,"pas":0.002}}},
+  "F_prothese_vinnen": {"platen":{"monoblock":{"faces":173568,"volume":11621.6,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002},"elementen":{"faces":46738,"volume":4714,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":1.09,"achter":0.89,"lengte":11.39,"naast":0.95}},
+  "F_beet_vinnen": {"platen":{"beetplaat":{"faces":71212,"volume":5091.2,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002}}},
   "F_prothese_glad": {"platen":{"monoblock":{"faces":172458,"volume":11570.7,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":0,"pas":0.002},"elementen":{"faces":46742,"volume":4747.9,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":1.08,"achter":0.88,"lengte":11.37,"naast":1.25}},
   "T_bk_wal_tuber": {"platen":{"monoblock":{"faces":196956,"volume":13833,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":6,"pas":0.002},"elementen":{"faces":46974,"volume":4647.4,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":0.93,"achter":1.05,"lengte":9.99,"naast":0.13}},
   "T_bk_regel_tuber": {"platen":{"monoblock":{"faces":195920,"volume":14338.9,"open":0,"nonManifold":0,"components":1,"selfPairs":0,"weefsel":0,"randjes":6,"pas":0.002},"elementen":{"faces":46988,"volume":5447.4,"open":0,"nonManifold":0,"components":1,"selfPairs":0}},"tanden":{"n":12,"bron":"papil","voor":1.1,"achter":1.02,"lengte":11.94,"naast":0.1}},
