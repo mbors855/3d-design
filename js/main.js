@@ -19,13 +19,14 @@ import { trimToFloor, crownClearance, roomPlan } from './sockets.js';
 import { labelFor, findLabelSite, labelStamp } from './label.js';
 import { flattenChannels } from './channel.js';
 // v76: samenvoegen/aftrekken van lepel, beetplaat en basis in een worker-thread (de pagina bevriest niet meer)
-import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync, removeFinsAsync } from './csg-async.js';
+import { unionSubtract, unionSubtractClip, unionSubtractClipHealed, selfIntersectionsAsync, simplifySoupAsync, extractIntaglioAsync, repairSelfIntersectionsAsync, removeFinsAsync, cutCrossingsAsync, extendBorderAsync } from './csg-async.js';
 import { demoJaw, demoAntagonist, anatomicJaw } from './demo.js';
 import { makeZip } from './zip.js';
 import { saveFile, PREVIEW } from './bewaren.js'; // v92: bewaren op één plek, ook in een voorbeeldpagina
 import { takeHandoff } from './handoff.js';
 import { Sculpt, TOOLS } from './sculpt.js';
 import { analyzeScan, repairScan, extendBorder, keepComponentNear } from './prep.js';
+import { extendBorderSafe } from './kruisingen.js';
 import { trimByOutline, trimByEdge, axisBasis, resampleLoop } from './trim.js';
 import { WaxLayer } from './wax.js';
 import { splitParts, partZone, keepOutlineClear, barBlocks, footprintField, wallAroundRelief } from './parts.js';
@@ -1109,16 +1110,20 @@ function surroundParts(kinds = CONTOUR_KINDS) {
     tidy = tidyBorder(S.scan, { designedFrom: srcDesigned, fringe: 1.5, notchWidth: 0, protect: p => !near(p), holeSize: 0, holeNear: near });
     if (tidy.report.fringeFaces || tidy.report.holes) { src = tidy.soup; srcDesigned = tidy.designedFrom; got = tryExtend(src); }
   }
+  if (!got) { // v98: niet overal even lang: alleen korter waar de aanvulling anders omklapt
+    const e = extendBorderSafe(src, { length: full, step: 0.5, weight });
+    if (e.report.added && !e.report.crossing) got = { e, length: full, partly: Math.round(e.report.shorter) };
+  }
   if (!got) { S.surroundFail = S.scan; return { failed: true, gapBefore: Math.max(0, minD), clear }; }
   const ext = got.e, length = got.length;
   S.history.push({ soup: S.scan, aux: snapshotAux() }); noteAction('scan'); if (S.history.length > 8) S.history.shift(); S.future = [];
   setScan(ext.soup, S.scanName, { reset: false, designedFrom: Math.min(srcDesigned ?? Infinity, ext.report.designedFrom), keepWax: true });
   SURROUND_DONE.set(S.scan, key);
-  return { gapBefore: Math.max(0, minD), length, clear, faces: ext.report.added, shorter: length < full - 0.05, flaps: tidy?.report.fringeFaces ?? 0, holes: tidy?.report.holes ?? 0 };
+  return { gapBefore: Math.max(0, minD), length, clear, faces: ext.report.added, partly: got.partly ?? 0, shorter: length < full - 0.05, flaps: tidy?.report.fringeFaces ?? 0, holes: tidy?.report.holes ?? 0 };
 }
 const surroundText = r => { const de = partDe(S.parts[0]); return r.failed
   ? `<span class="warn">de scan houdt ${fmt(r.gapBefore, 1)} mm naast ${de} op (nodig is ${fmt(r.clear, 1)} mm) en de rand kon daar niet zonder kruisen worden aangevuld: scan het tandvlees rond ${de} mee, of teken de omtrek zelf</span>`
-  : `scanrand rond ${de} aangevuld (paars = ontworpen, niet gescand): de scan hield ${fmt(r.gapBefore, 1)} mm naast ${de} op, nodig is ${fmt(r.clear, 1)} mm${r.shorter ? ` · ${fmt(r.length, 1)} mm verlengd, verder klapte de aanvulling om` : ''}${r.flaps ? ` · eerst ${int(r.flaps)} facetten losse flarden naast ${de} weggehaald` : ''}${r.holes ? ` · ${r.holes === 1 ? '1 gat' : `${r.holes} gaten`} onder ${de} gedicht` : ''}`; };
+  : `scanrand rond ${de} aangevuld (paars = ontworpen, niet gescand): de scan hield ${fmt(r.gapBefore, 1)} mm naast ${de} op, nodig is ${fmt(r.clear, 1)} mm${r.shorter ? ` · ${fmt(r.length, 1)} mm verlengd, verder klapte de aanvulling om` : ''}${r.partly ? ` · over ${r.partly} mm van de rand korter, anders klapte de aanvulling om` : ''}${r.flaps ? ` · eerst ${int(r.flaps)} facetten losse flarden naast ${de} weggehaald` : ''}${r.holes ? ` · ${r.holes === 1 ? '1 gat' : `${r.holes} gaten`} onder ${de} gedicht` : ''}`; };
 function updatePartsUI() {
   const has = S.parts.length > 0;
   $('partsBox').classList.toggle('hide', !has);
@@ -3007,7 +3012,11 @@ async function prepareScan({ forKind = null } = {}) {
   lines.push(`<b>Reparatie</b>: ${r.duplicate + r.flat + r.invalid} kapotte/dubbele facetten · ${r.islands} losse delen (${int(r.islandFaces)} facetten) · ${r.spikes} spikes · ${r.nonManifold} niet-manifold · ${r.holesFilled} gaten gedicht`);
   // v92: grotere gaten (tot 25 mm) dicht vóór het bijsnijden. Sneed de snijlijn eerst door zo'n gat, dan werd het een inham in
   // de rand en liep de omtrek erin vast (scans van een telefoon-app of van de lijnscan hebben vaker gaten)
-  if (r.holesLeft > 0) {
+  // v98: flarden scan die over elkaar heen liggen (wang, tong, mondbodem) eerst weg: anders snijdt het werkstuk daar zichzelf
+  await tick('Kruisende flarden zoeken…');
+  const cx = await cutCrossingsAsync(S.scan, { designedFrom: S.designedFrom ?? null });
+  if (cx.report.pairs) { setScan(cx.soup, name, { reset: false, designedFrom: cx.designedFrom, keepWax: true }); lines.push(`<b>Kruisende flarden</b>: ${int(cx.report.faces)} facetten weggehaald waar de scan door zichzelf heen liep`); }
+  if (r.holesLeft > 0 || cx.report.pairs) {
     await tick('Gaten dichten…');
     const t = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, fringe: 0, notchWidth: 0, protect: partProtect() });
     if (t.report.holes) { setScan(t.soup, name, { reset: false, designedFrom: t.designedFrom, keepWax: true }); lines.push(`<b>Gaten</b>: ${t.report.holes} ga${t.report.holes === 1 ? 't' : 'ten'} gedicht met een glad vlak`); }
@@ -3037,7 +3046,7 @@ async function prepareScan({ forKind = null } = {}) {
   const to = tidyOptions();
   if (to.fringe > 0 || to.notchWidth > 0) {
     await tick('Rand strak maken…');
-    const r = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, ...to, protect: partProtect() });
+    const r = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, ...to, protect: partProtect(), ragged: cx.report.spots });
     await tick();
     setScan(r.soup, name, { reset: false, designedFrom: r.designedFrom, keepWax: true });
     lines.push(tidyLine(r.report));
@@ -3057,10 +3066,14 @@ async function prepareScan({ forKind = null } = {}) {
     const st = a.an.stats;
     if (st.edge > st.profiles * 0.3) {
       await tick('Rand aanvullen…');
-      const ext = extendBorder(S.scan, { length: num('prepExtend') });
+      const ext = await extendBorderAsync(S.scan, { length: num('prepExtend'), down: contourAxis() }); // v98: korter waar hij anders omklapt
+      if (ext.report.crossing) { // een enkel plekje blijft kruisen: daar eruit en opnieuw dicht
+        const c = await cutCrossingsAsync(ext.soup, { designedFrom: ext.report.designedFrom }), t = tidyBorder(c.soup, { designedFrom: c.designedFrom, fringe: 0, notchWidth: 0 });
+        ext.soup = t.soup; ext.report.designedFrom = t.designedFrom ?? Infinity;
+      }
       setScan(ext.soup, name, { reset: false, designedFrom: Math.min(S.designedFrom ?? Infinity, ext.report.designedFrom), keepWax: true });
-      a = runAnatomy();
-      lines.push(`<b>Aanvullen</b>: plooi op ${Math.round(st.edge / st.profiles * 100)}% van de boog niet gescand → rand ${fmt(num('prepExtend'))} mm vloeiend verlengd (paars = ontworpen, niet gescand) · verwachte plooidiepte ${fmt(proposeOutline(a.cast, a.an, 'basis').sulcus.buccal.depth)} mm`);
+      a = runAnatomy(); const short = Math.round(ext.report.shorter ?? 0);
+      lines.push(`<b>Aanvullen</b>: plooi op ${Math.round(st.edge / st.profiles * 100)}% van de boog niet gescand → rand ${fmt(num('prepExtend'))} mm vloeiend verlengd (paars = ontworpen, niet gescand) · verwachte plooidiepte ${fmt(proposeOutline(a.cast, a.an, 'basis').sulcus.buccal.depth)} mm${short ? ` · over ${short} mm van de rand korter, anders klapte de aanvulling om` : ''}`);
     } else lines.push('<b>Aanvullen</b>: niet nodig, de plooi is gescand');
   }
   // v89: weefselzijde van een product: dunne vinnen (beide kanten van een flapje van het product, rug aan rug) eruit en

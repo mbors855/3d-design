@@ -115,5 +115,16 @@ export async function removeFinsAsync(soup, opts = {}) {
     return rep.fins ? { soup: out, designedFrom, report: rep } : { soup, designedFrom: opts.designedFrom ?? null, report: rep };
   } catch (err) { if (err?.workerCrash) return fallback(); throw err; }
 }
+/** v98: kruisende flarden uit een scan (kruisingen.cutCrossings) in de worker: { soup, designedFrom, report }. */
+export const cutCrossingsAsync = (soup, opts = {}) => crossJob('crossings', 'cutCrossings', soup, opts);
+/** v98: rand aanvullen zonder kruisen (kruisingen.extendBorderSafe) in de worker: { soup, report }. */
+export const extendBorderAsync = (soup, opts = {}) => crossJob('extend', 'extendBorderSafe', soup, opts);
+async function crossJob(op, fn, soup, opts) {
+  const report = {}, fallback = async () => (await import('./kruisingen.js'))[fn](soup, opts);
+  const p = run(op, { soups: [soup], extra: { opts } }, report);
+  if (!p) return fallback();
+  try { const out = await p, rep = report.crossings; return { soup: op === 'crossings' && !rep.pairs ? soup : out, designedFrom: rep.designedFrom, report: rep }; }
+  catch (err) { if (err?.workerCrash) return fallback(); throw err; }
+}
 /** Voor tests: de worker uitzetten (alles in de pagina). */
 export function disableCsgWorker() { dead = true; }

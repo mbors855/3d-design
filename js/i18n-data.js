@@ -1959,4 +1959,8 @@ export default {
   "goed": ["good", "gut"],
   "kan beter": ["could be better", "geht besser"],
   "Voor een volgende film:": ["For your next video:", "Für das nächste Video:"],
+  "Kruisende flarden": ["Crossing flaps", "Sich kreuzende Lappen"],
+  "Kruisende flarden zoeken…": ["Looking for crossing flaps…", "Sich kreuzende Lappen werden gesucht…"],
+  "{0} facetten weggehaald waar de scan door zichzelf heen liep": ["{0} faces removed where the scan ran through itself", "{0} Facetten entfernt, wo der Scan durch sich selbst lief"],
+  "over {0} mm van de rand korter, anders klapte de aanvulling om": ["shorter along {0} mm of the edge, otherwise the extension would fold over", "auf {0} mm des Randes kürzer, sonst wäre die Ergänzung umgeklappt"],
 };

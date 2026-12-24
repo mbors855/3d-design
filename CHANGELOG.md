@@ -2,6 +2,42 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 98: rafelige scans, zoals ze echt van de scanner komen
+
+### Voor de gebruiker
+
+- **Een echte scan met losse flarden** (tong, wang, mondbodem) geeft nu een werkstuk zonder flarden. Vroeger bouwde het programma de plaat ook op stukken scan die over elkaar heen lagen: de plaat sneed zichzelf en stak in de kaak.
+- *Scan voorbereiden* meldt hoeveel facetten zijn weggehaald waar de scan door zichzelf heen liep.
+- Het aanvullen van de rand wordt vanzelf korter waar het anders zou omklappen. Loopt de rand recht naar beneden, dan komt er hooguit 3 mm bij (de prothese kreeg een flap van 12 mm aan de tongzijde).
+
+### Hoe het werkt
+
+- `js/kruisingen.js`: `cutCrossings` haalt snijdende facetten met één ring buren weg; `extendBorderSafe` maakt de aanvulling plaatselijk korter. Scanpunten worden niet verschoven.
+- `js/border.js`: een vulling die iets kruist wordt niet gemaakt; het gat wordt dan ruimer geopend. Rond kruisende plekken gaan rafels tot 6 mm breed weg, en flapjes die binnen 1 mm over het oppervlak liggen. Een gaaf stuk achter een smalle hals (het trigonum) blijft staan.
+- `js/meshcheck.js`: snijdende plekken in een werkstuk worden één voor één hersteld; een laatste spikkel wordt gladgestreken (hooguit 0,15 mm per punt).
+
+### Gemeten op één echte onderkaak met steg (286.000 facetten, in Chrome)
+
+| Werkstuk | Snijdende paren v96 → v98 | Diepste punt in de kaak v96 → v98 |
+|---|---|---|
+| Beetplaat over de steg | 16.117 → 0 | 2,11 → 0 mm |
+| Beetplaat zonder steg | 4.511 → 0 | 2,11 → 0 mm |
+| Lepel over de steg | 13.157 → 0 | 3,76 → 0,03 mm |
+| Lepel zonder steg | 1.653 → 0 | 2,69 → 0,03 mm |
+| Prothese uit één stuk, over de steg | 5.214 → 0 | 2,28 → 0 mm |
+| Prothese uit één stuk, zonder steg | 7.089 → 0 | 2,28 → 0 mm |
+| Prothese met sockets, over de steg | 7.913 → 803 | 2,28 → 5,3 mm (één punt) |
+
+- De zes goede werkstukken zijn gesloten en uit één deel. Pasvlak van beetplaat en prothese uit één stuk: 99 % binnen 0,002 mm van de scan.
+
+- De 33 vaste testgevallen: 31 precies gelijk, 2 (oude beetplaat met vinnen) minder dan 0,6 % anders, geen fouten.
+
+### Wat nog niet goed is
+
+- Prothese met losse tanden (sockets) op dit model: nog snijdende plekken achter links, waar element 37 3 mm buiten de basis staat.
+- De prothese heeft op dit model een puntige uitloper in de wangrand rechts achter: de aanvulling is daar grillig. Nakijken en de lijn verslepen.
+- Voorbereiden duurt op deze scan ruim 20 seconden langer. Niet getest op een telefoon en niet geprint.
+
 ## Nieuw in 96: de film wordt gekeurd voordat het rekenen begint
 
 ### Voor de gebruiker
