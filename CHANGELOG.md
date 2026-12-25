@@ -2,6 +2,37 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 102: brede inhammen in de scanrand
+
+### Voor de gebruiker
+
+- **Brede inhammen in de scanrand (tot 14 mm) worden netjes aangevuld**, in plaats van open te blijven of de rand te laten inspringen. Het aangevulde stuk is paars (niet gescand) en staat in het verslag van *Scan voorbereiden*.
+- **Geen vleugels meer aan de basis.** Waar de plooi niet gescand is, liep de rand soms 12 mm de wang in. Nu hooguit 1,5 mm verder van de kam dan op het gescande deel.
+- **Geen scherpe punt meer** tussen een uitgespaard bandje en de rand ernaast.
+
+### Hoe het werkt
+
+- `js/border.js`: `fillInlets` vult inhammen tot 2 × de ingestelde inhambreedte. Slaat de vulling dubbel, dan wordt hij in een andere richting geknipt; lukt dat niet, dan gaat er een smal randje van de rafelige scanwand af (hooguit vijf driehoeken breed) en wordt opnieuw gevuld. Lukt het nog niet, dan blijft de scan zoals hij was. Een opening aan de tongzijde binnen de driehoek van de referentiepunten telt niet als inham.
+- `js/anatomy.js`: `proposeOutline` begrenst de rand op aangevuld gebied (`limits`).
+- `js/main.js`: `roundTips` nog eens na `carveFrena`, met straal 1,5 mm.
+
+### Gemeten op nagemaakte onderkaken met steg en een grillige rand
+
+| Werkstuk | v101 fout | v102 fout |
+|---|---|---|
+| Lepel | 1 van 9 | 0 van 17 |
+| Prothese uit één stuk | 2 van 9 | 0 van 17 |
+| Prothese met losse tanden | 1 van 5 | 0 van 13 |
+
+- Acht van deze kaken zijn pas na het bouwen gemaakt en getest. In alle 47 werkstukken: 0 mm in de kaak, 0 snijdende driehoeken, hooguit 0,04 mm te krap.
+- De 37 vaste testgevallen: allemaal gesloten, zonder snijdende driehoeken, 0 mm in de kaak. 33 veranderden hooguit 0,2 % in volume. *B_lepel_scanrand* (+8,5 %) en *B_beet_wal_regels* (+12 %) werden groter: de plaat stond naast de steg open en is nu dicht. *G_grillig_lepel* −0,7 %, *G_grillig_prothese* +1,8 %.
+
+### Wat nog niet goed is
+
+- Bij 2 van de 17 lepels zit nog een hoek van ongeveer 80° in de rand naast een inham.
+- In *B_lepel_scanrand* zit een ondiep kuiltje aan de buitenkant naast de steg; de plaat is daar even dik.
+- **Niet getoetst op de echte onderkaak met steg.** Niet geprint en niet op een telefoon geprobeerd.
+
 ## Nieuw in 101: grillige scanrand met diepe inhammen
 
 ### Voor de gebruiker

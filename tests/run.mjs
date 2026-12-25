@@ -2371,4 +2371,14 @@ await test('v101 één plat driehoekje laat geen heel onderdeel wegvallen, en ee
   const pos = [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0], idx = [0, 1, 2, 0, 2, 3]; assert.equal(foldLength([...pos, 4, 1, 0.3], [...idx, 1, 4, 2], 6), 0); assert.ok(Math.abs(foldLength([...pos, 0.5, 1, 0.3], [...idx, 1, 4, 2], 6) - 2) < 1e-6);
   const flat = Float32Array.from([0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 20, 20, 0, 0, 20, 0]); assert.equal(extendBorder(flat, { scale: [0.05, 0.05, 0.05, 0.05] }).report.added, 0, 'bijna niets aanvullen: dan niets'); assert.ok(extendBorder(flat, {}).report.added > 0);
 });
+await test('v102 brede inham dicht als ontworpen stuk, ook met een rafelige wand; tongzijde en gewone rand blijven', async () => {
+  const { tidyBorder } = await import(J + 'border.js'), { boundaryLoops, edgeMap } = await import(J + 'mesh.js');
+  // golvend vlak van 60 × 40 mm (0,5 mm raster) met aan de voorkant een inham van 11 mm breed en 9 mm diep, wand in trapjes
+  const z = (x, y) => 0.6 * Math.sin(x / 9) + 0.02 * y * y / 10, sheet = hole => { const o = []; for (let x = -30; x < 30; x += 0.5) for (let y = 0; y < 40; y += 0.5) { if (hole(x + 0.25, y + 0.25)) continue; const p = (a, b) => [a, b, z(a, b)]; o.push(...p(x, y), ...p(x + 0.5, y), ...p(x + 0.5, y + 0.5), ...p(x, y), ...p(x + 0.5, y + 0.5), ...p(x, y + 0.5)); } return Float32Array.from(o); };
+  const soup = sheet((x, y) => y > 31 && Math.abs(x) < 5.5 - 0.7 * Math.sin(y * 3)), opt = { fringe: 0, notchWidth: 3, inletWidth: 14, axis: [0, 0, 1], holeSize: 0 };
+  const old = tidyBorder(soup, { ...opt, inletWidth: 0 }), r = tidyBorder(soup, opt); assert.equal(old.designedFrom, null); assert.ok(r.report.inlets.length >= 1); assert.ok(r.designedFrom < r.soup.length / 9, 'aangevuld = ontworpen');
+  let area = 0, off = 0; for (let t = r.designedFrom * 9; t < r.soup.length; t += 9) { const s = r.soup; area += Math.abs((s[t + 3] - s[t]) * (s[t + 7] - s[t + 1]) - (s[t + 4] - s[t + 1]) * (s[t + 6] - s[t])) / 2; for (let k = 0; k < 9; k += 3) off = Math.max(off, Math.abs(s[t + k + 2] - z(s[t + k], s[t + k + 1]))); }
+  assert.ok(area > 85 && area < 130, 'oppervlak ' + area); assert.ok(off < 0.4, 'volgt het vlak: ' + off); const m = weld(r.soup, 1e-5); assert.equal(boundaryLoops(m, edgeMap(m)).loops.length, 1); assert.equal(quality(m).nonManifold, 0);
+  assert.equal(tidyBorder(soup, { ...opt, inletSkip: () => true }).report.inlets.length, 0); assert.equal(tidyBorder(sheet(() => false), opt).report.inlets.length, 0);
+});
 await finish(); process.exit(0);

@@ -27,24 +27,24 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **2330–2381** project opslaan / openen: `projectData`, `openProjectData`, `autosaveSoon`
 - **2382–2505** navigatie en sneltoetsen: `stepBy`, `noteAction`, `undoAny`, `stepUndo`, `syncUndoButtons`, `syncHeaderNav`, `syncWorkSteps`
 - **2506–2555** anatomie & weefsel: `scanCaster`, `ensureFrame`, `runAnatomy`
-- **2556–2681** v93: hoektanden en middellijn in de modelanalyse (rekenkern: canines.js, beeld en slepen: steps/hoektanden.js): `canineNow`, `midlineOffset`, `canineText`, `updateCanineInfo`, `canineChanged`, `canineGoal`, `canineOffsets`, `unprepare`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
-- **2682–2879** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
-- **2880–2991** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
-- **2992–3037** ⚡ alles automatisch: `autoAll`, `autoAllInner`
-- **3038–3166** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `tidyOptions`, `tidyLine`
-- **3167–3210** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
+- **2556–2682** v93: hoektanden en middellijn in de modelanalyse (rekenkern: canines.js, beeld en slepen: steps/hoektanden.js): `canineNow`, `midlineOffset`, `canineText`, `updateCanineInfo`, `canineChanged`, `canineGoal`, `canineOffsets`, `unprepare`, `scanEndsAtEdge`, `edgeMode`, `edgeWanted`, `edgeContour`, `autoContour`
+- **2683–2880** vrij bewerken (penselen): `fillSculptTargets`, `setSculptTool`, `sculptParams`, `updateSculptLabels`, `updateSculptInfo`, `sculptSync`, `sculptCommit`, `hitSculpt`, `sculptDown`, `sculptMove`, `sculptUp`, `showThickness`, `finishSculpt`
+- **2881–2992** start: `applyScanEdit`, `cutFrame`, `handleParams`, `writeHandleParams`, `handleOpts`
+- **2993–3038** ⚡ alles automatisch: `autoAll`, `autoAllInner`
+- **3039–3173** 🧹 scan voorbereiden: `prepareScan`, `isTissueSide`, `finLine`, `partProtect`, `insideArch`, `tidyOptions`, `tidyLine`
+- **3174–3217** 🕯 was (ondersnijdingen opvullen, bewerkbaar): `ensureWax`, `showWax`, `waxChanged`, `waxBlockout`, `waxHit`, `waxDab`, `waxDown`, `waxMove`, `waxUp`
 
 ## Modules van het ontwerpprogramma
 
 - **js/aes.js** (5 kB) WinZip-AES (AE-1/AE-2) ontsleuteling voor ZIP-methode 99. `expandKey`, `encryptBlock`, `ctrWinZip`, `decryptWinZip`
 - **js/analysis.js** (16 kB) Scananalyse: occlusale as, automatische referentiepunten, ondersnijdingen. `vec`, `occlusalAxis`, `symmetryAxis`, `autoLandmarks`, `undercutMarks`, `planeFrom3`, `autoLandmarksRefined`
-- **js/anatomy.js** (37 kB) Anatomische analyse van een tandeloze kaak. `ZONE`, `ZONE_LABEL`, `RULES`, `surfaceAt`, `analyseArch`, `crossSection`, `analyseJaw`, `trimCrestEnds`, `crestArch`, `toothOffsetRule`, `setupArch`, `fitDentition`, `FOLD_RULE_DEPTH`, `occlusalPlaneRule` + 6
+- **js/anatomy.js** (38 kB) Anatomische analyse van een tandeloze kaak. `ZONE`, `ZONE_LABEL`, `RULES`, `surfaceAt`, `analyseArch`, `crossSection`, `analyseJaw`, `trimCrestEnds`, `crestArch`, `toothOffsetRule`, `setupArch`, `fitDentition`, `FOLD_RULE_DEPTH`, `occlusalPlaneRule` + 6
 - **js/arrange.js** (30 kB) Rij-logica voor de tandopstelling. `ArchRow`, `rowState`, `extents`, `moveAlong`, `alignToRow`, `frontRelation`, `packRow`, `gapBetween`, `groupOf`, `morph`, `rotateLocal`, `contactMasks`, `crownDistance`, `contactPack` + 3
 - **js/articulator.js** (5 kB) Virtuele half-instelbare articulator (Bonwill-driehoek, Balkwill-hoek). `ARTICULATOR_DEFAULTS`, `articulatorPoints`, `rigidFrom3`, `mandiblePose`, `excursionPoses`
 - **js/autosave.js** (1 kB) v92: het laatste werkstuk vanzelf bewaren op dit apparaat (IndexedDB), zodat een herladen of weggegooid tabblad op de telefoon geen werk kost. `putAutosave`, `autosaveInfo`, `getAutosave`, `clearAutosave`
 - **js/bewaren.js** (1 kB) v92: een bestand bewaren, op één plek voor alle pagina's. `PREVIEW`, `saveFile`
 - **js/biterim.js** (44 kB) v82: opstellen op een beetwal. `curveOf`, `surfacePoints`, `analyseRim`, `rimMidline`, `rimPlan`, `rimToothFit`, `rimSummary`, `splitJaws`, `analyseOppRim`, `rimDentitionFit`, `rimSymmetryAxis`
-- **js/border.js** (31 kB) v72: scanrand strak maken, zoals een technicus een model bijwerkt. `removeFringes`, `dropLaps`, `fillNotches`, `nearNormals`, `foldLength`, `fillInnerHoles`, `tidyBorder`
+- **js/border.js** (35 kB) v72: scanrand strak maken, zoals een technicus een model bijwerkt. `removeFringes`, `dropLaps`, `fillNotches`, `fillInlets`, `nearNormals`, `foldLength`, `fillInnerHoles`, `tidyBorder`
 - **js/bvh.js** (11 kB) Statische BVH (bounding volume hierarchy) over de driehoeken van een soup, voor 'dichtstbijzijnd punt'-vragen. `pointTriangle2`, `TriBVH`, `bvhFor`
 - **js/canines.js** (16 kB) v93: de hoektanden in de modelanalyse. `toothWidths`, `canineReach`, `archSides`, `findPapilla`, `canineAnalysis`, `fixedCanines`, `fitToCanines`, `refineToCanines`
 - **js/capsmooth.js** (6 kB) v75: kap over de steg als glad, afgerond lichaam, zoals een technicus hem in was zou boetseren. `smoothCapSteps`, `largestPart`
@@ -135,7 +135,7 @@ De interface van het ontwerpprogramma. Regelnummers horen bij deze versie.
 - **tests/blade.mjs** (7 kB) Testhulp (v89): een dun flapje van een product in een open oppervlak zetten, zoals dat bij het halen van de weefselzijde meekomt (intaglio.js neemt dan beide kanten mee). `insertBlade`, `gridSheet`
 - **tests/filmsim.mjs** (10 kB) v95: nagebootste film voor het scannen zonder laser. `FilmSim`
 - **tests/lijnsim.mjs** (10 kB) v92: nagebootste camerabeelden voor de lijnscan. `plaster`, `RES`, `LijnSim`
-- **tests/run.mjs** (242 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
+- **tests/run.mjs** (244 kB) Headless tests (Node 20+): node tests/run.mjs (--snel, --alleen=<tekst>, --taken=<n>; zie tests/verdeel.mjs) Dekken de rekenmodules die in v61 zijn toegevoegd of op echte scans zijn aangepast
 - **tests/setup.mjs** (1 kB) v92: de tests gebruiken three uit vendor/
 - **tests/vendor-hook.mjs** (0 kB) 
 - **tests/verdeel.mjs** (4 kB) v92: tests verdelen over de rekenkernen. `isChild`, `claim`, `report`, `finish`, `runParallel`

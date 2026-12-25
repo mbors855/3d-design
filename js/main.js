@@ -2668,6 +2668,7 @@ function autoContour(kind) {
   // v77: bolle punten (pad, tuber, hamulus) minstens 3,5 mm rond: daar sneed de afgeronde plaatrand anders zichzelf
   pts = resampleLoop(roundTips(pts, axisBasis(axis), { radius: 3.5 }), 0.6);
   const notch = carveFrena(pts, S.anatomy.cast, S.anatomy.an, kind); pts = notch.points;
+  if (notch.frena.length) pts = resampleLoop(roundTips(pts, axisBasis(axis), { radius: 1.5 }), 0.6); // v102: geen spits tussen een uitsparing en de rand ernaast
   // v72/v73: over een steg heen: de plaat omsluit de steg ruim (afstand per werkstuk, zie partClear); vereniging van
   // plaatgebied en verbrede voetafdruk, dus nooit een zelfkruisende omtrek
   const inc = includedParts(); if (inc.length) pts = keepOutlineClear(pts, inc.map(p => p.soup), axis, partClear(kind), { depthAt: scanDepthAt(axis), minClear: partClear(kind, true) });
@@ -3145,17 +3146,23 @@ function finLine(rep) {
 // Direct onder een steg geen franjes weghalen (smalle strook van 1 mm rond de voetafdruk). Een bredere zone hield
 // ook de losse flarden scan naast de steg (tong) over, en daarop mislukte de plaat.
 function partProtect() { return S.parts.length ? partZone(S.parts.map(p => p.soup), contourAxis(), 1) : null; }
-function tidyOptions() { return { fringe: Math.max(0, num('prepFringe') || 0) / 2, notchWidth: Math.max(0, num('prepNotch') || 0) }; }
+// v102: ligt een punt binnen de driehoek van de referentiepunten (tong, mondbodem, gehemelte)? Een opening daar is geen inham in de rand
+function insideArch() {
+  const { M, L, R } = S.landmarks ?? {}; if (!M || !L || !R || !S.frame) return null;
+  const { project } = axisBasis(S.frame.N), [m, l, r] = [M, L, R].map(p => project(p)), side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]), s = Math.sign(side(m, l, r));
+  return q => { const p = project(q); return side(m, l, p) * s > 0 && side(r, m, p) * s > 0; };
+}
+function tidyOptions() { return { fringe: Math.max(0, num('prepFringe') || 0) / 2, notchWidth: Math.max(0, num('prepNotch') || 0), inletWidth: 2 * Math.max(0, num('prepNotch') || 0), axis: contourAxis(), inletSkip: insideArch() }; }
 function tidyLine(rep) {
   const n = rep.notches.length;
-  return `<b>Rand strak</b>: ${rep.fringeFaces ? `franjes weg (${int(rep.fringeFaces)} facetten)` : 'geen franjes'} · ${n ? `${n} inham${n === 1 ? '' : 'men'} dicht (${rep.notches.map(x => fmt(x.width, 1)).join(', ')} mm breed)` : 'geen inhammen'}${rep.holes ? ` · ${rep.holes} ga${rep.holes === 1 ? 't' : 'ten'} gedicht` : ''}`;
+  return `<b>Rand strak</b>: ${rep.fringeFaces ? `franjes weg (${int(rep.fringeFaces)} facetten)` : 'geen franjes'} · ${n ? `${n} inham${n === 1 ? '' : 'men'} dicht (${rep.notches.map(x => fmt(x.width, 1)).join(', ')} mm breed)` : 'geen inhammen'}${rep.inlets?.length ? ` · ${rep.inlets.length} brede inham${rep.inlets.length === 1 ? '' : 'men'} aangevuld (${rep.inlets.map(x => fmt(x.width, 1)).join(', ')} mm, paars = niet gescand)` : ''}${rep.holes ? ` · ${rep.holes} ga${rep.holes === 1 ? 't' : 'ten'} gedicht` : ''}`;
 }
 $('scanTidy').onclick = () => busy('Rand strak maken…', async () => {
   if (!S.scan) throw Error('Laad eerst een scan.');
   const to = tidyOptions();
   if (!(to.fringe > 0 || to.notchWidth > 0)) throw Error('Zet bij Scan voorbereiden de franjes of de inhammen op meer dan 0 mm.');
   const r = tidyBorder(S.scan, { designedFrom: S.designedFrom ?? null, ...to, protect: partProtect() });
-  if (!r.report.fringeFaces && !r.report.notches.length && !r.report.holes) return status('De rand is al strak: geen franjes of inhammen gevonden.');
+  if (!r.report.fringeFaces && !r.report.notches.length && !r.report.inlets.length && !r.report.holes) return status('De rand is al strak: geen franjes of inhammen gevonden.');
   S.history.push({ soup: S.scan, aux: snapshotAux() }); noteAction('scan'); if (S.history.length > 8) S.history.shift(); S.future = [];
   const keep = keepDesign();
   setScan(r.soup, S.scanName, { reset: false, designedFrom: r.designedFrom, keepWax: true });

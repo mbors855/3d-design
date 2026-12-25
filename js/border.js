@@ -87,14 +87,14 @@ export function dropLaps(mesh, near, { gap = 1, reach = 4 } = {}) {
 }
 
 /** 2. Inhammen in de buitenrand overbruggen. width: hoogstens zo breed (mm) is de opening; minDepth: zo diep minstens. */
-export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxFold = 2 } = {}) {
+export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxFold = 2, axis = null, look = 1.5, skip = null } = {}) {
   const { loops } = boundaryLoops(mesh, edgeMap(mesh)); if (!loops.length) return { mesh, notches: [] };
   const P = mesh.positions, at = v => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
   const lens = loops.map(l => { let s = 0; for (let i = 0; i < l.length; i++) s += len(sub(at(l[i]), at(l[(i + 1) % l.length]))); return s; });
   const L = loops[lens.indexOf(Math.max(...lens))], m = L.length, total = Math.max(...lens);
   const cum = new Float64Array(m + 1); for (let i = 1; i <= m; i++) cum[i] = cum[i - 1] + len(sub(at(L[i - 1]), at(L[i % m])));
   const arc = (i, j) => (j >= i ? cum[j] - cum[i] : total - cum[i] + cum[j]);
-  const normalNear = nearNormals(mesh, 1.5);
+  const normalNear = nearNormals(mesh, look);
   // kandidaten: voor elk randpunt het verste punt verderop (langs de rand) dat dichtbij ligt én waarvan de brug
   // helemaal door lege ruimte loopt (een te brede brug schampt anders over het oppervlak naast de inham)
   const bvh = new TriBVH(toSoup(mesh)), clear = (A, B) => {
@@ -122,6 +122,7 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxF
     let free = true; for (let k = c.i; k !== (c.j + 1) % m; k = (k + 1) % m) if (used[k]) { free = false; break; }
     if (!free) continue;
     const A = at(L[c.i]), B = at(L[c.j]), AB = sub(B, A), ab = len(AB) || 1;
+    if (skip?.(A.map((x, k) => (x + B[k]) / 2))) continue;
     // diepte van de inham en: ligt de brug echt in een opening (niet over het oppervlak, zoals bij een bolle kampunt)?
     let depth = 0; for (let k = c.i; k !== c.j; k = (k + 1) % m) { const q = sub(at(L[k]), A), t = Math.max(0, Math.min(1, dot(q, AB) / (ab * ab))); depth = Math.max(depth, len(sub(q, AB.map(x => x * t)))); }
     if (depth < Math.max(minDepth, 0.25 * ab)) continue; // ondiep en breed = gewoon een bocht in de rand
@@ -140,13 +141,17 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxF
     if (area >= 0) continue;
     const n0 = pos.length, i0 = idx.length, chain = []; for (let k = c.i; ; k = (k + 1) % m) { chain.push(L[k]); if (k === c.j) break; }
     const nb = Math.max(1, Math.round(ab / h)), bridge = []; for (let k = 1; k < nb; k++) { const t = k / nb; bridge.push(pos.length / 3); pos.push(B[0] + (A[0] - B[0]) * t, B[1] + (A[1] - B[1]) * t, B[2] + (A[2] - B[2]) * t); }
-    let fine = patchClean(pos, idx, [...chain, ...bridge], h);
-    if (fine && foldLength(pos, idx, i0) > maxFold) { fine = false; idx.length = i0; } // v101: de vulling slaat dubbel over de scan
+    // v101: slaat de vulling dubbel over de scan, dan telt hij niet. v102: dan nog eens geknipt in een andere richting: die van het
+    // oppervlak naast de inham, de occlusale as en daartussen. In een diepe inham ligt het best passende vlak er vaak dwars op
+    const ring = [...chain, ...bridge], n1 = pos.length, flat = nm.map(x => x / nl), tries = [null, flat, ...(axis ? [axis, unit3(flat.map((x, k) => x + axis[k])), ...[nA, nB].map(q => unit3(q.map((x, k) => x + axis[k])))] : [])];
+    let fine = false;
+    for (const ax of tries) { fine = patchClean(pos, idx, ring, h, ax); if (fine && foldLength(pos, idx, i0) <= maxFold) break; fine = false; pos.length = n1; idx.length = i0; }
     if (!fine) { pos.length = n0; failed.push(c); continue; }
     for (let k = c.i; k !== (c.j + 1) % m; k = (k + 1) % m) used[k] = 1;
-    done.push({ i: c.i, j: c.j, width: ab, depth, arc: c.arc });
+    done.push({ i: c.i, j: c.j, width: ab, depth, arc: c.arc, at: chain.map(at) });
   }
-  if (!done.length) return { mesh, notches: [] };
+  const missed = failed.map(c => { const v = []; for (let k = c.i; ; k = (k + 1) % m) { v.push(L[k]); if (k === c.j) break; } return { arc: c.arc, verts: v }; });
+  if (!done.length) return { mesh, notches: [], missed };
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
   // de hoeken waar de brug op de rand aansluit iets afronden (anders een scherpe knik: daar maakt de plaatrand een
   // dun vinnetje)
@@ -156,7 +161,35 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxF
   loop.forEach((v, k) => { if (!ends.has(v)) return; let s = 0; for (let d = 0; d < n && s < 1.5; d++) { const a = loop[(k + d) % n], b = loop[(k + d + 1) % n]; move.add(a); s += Math.hypot(Q[a * 3] - Q[b * 3], Q[a * 3 + 1] - Q[b * 3 + 1], Q[a * 3 + 2] - Q[b * 3 + 2]); }
     s = 0; for (let d = 0; d < n && s < 1.5; d++) { const a = loop[(k - d + n) % n], b = loop[(k - d - 1 + n) % n]; move.add(a); s += Math.hypot(Q[a * 3] - Q[b * 3], Q[a * 3 + 1] - Q[b * 3 + 1], Q[a * 3 + 2] - Q[b * 3 + 2]); } });
   for (let it = 0; it < 8; it++) loop.forEach((v, k) => { if (!move.has(v)) return; const a = loop[(k - 1 + n) % n], b = loop[(k + 1) % n]; for (let c = 0; c < 3; c++) Q[v * 3 + c] = 0.5 * Q[v * 3 + c] + 0.25 * (Q[a * 3 + c] + Q[b * 3 + c]); });
-  return { mesh: out, notches: done };
+  return { mesh: out, notches: done, missed };
+}
+
+/** v102: ook brede inhammen (tot `width` mm) dicht. Past er geen nette vulling op de rafelige wand van de inham, dan daar telkens één
+ *  randje driehoeken (hooguit `peel` keer) terug en opnieuw. Lukt het dan nog niet, dan blijft de scan daar precies zoals hij was. */
+export function fillInlets(mesh, opts = {}) {
+  // de richting van het oppervlak naast de inham over 1,5, 6 en 3 mm bekeken: op een rafelige wand geeft één maat soms een verkeerd beeld
+  let m = mesh, peeled = 0; const notches = [];
+  for (const look of [1.5, 6, 3]) { const r = inletPass(m, { ...opts, look }); m = r.mesh; peeled += r.peeled; notches.push(...r.notches); }
+  return { mesh: m, notches, peeled };
+}
+function inletPass(mesh, { width = 14, minDepth = 3, axis = null, peel = 5, look = 1.5, skip = null } = {}) {
+  const notches = [], given = [], dist = (p, q) => len(sub(p, q)); let peeled = 0;
+  const step = m => fillNotches(m, { width, minDepth, axis, look, skip }), at = (m, v) => [m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]];
+  let cur = step(mesh); notches.push(...cur.notches);
+  for (let guard = 0; guard < 8; guard++) {
+    const f = cur.missed.map(x => ({ ...x, mid: at(cur.mesh0 ?? mesh, x.verts[x.verts.length >> 1]) })).filter(x => !given.some(q => dist(q, x.mid) < 6)).sort((a, b) => b.arc - a.arc)[0];
+    if (!f) break; given.push(f.mid);
+    // alleen op deze plek: randje eraf, opnieuw vullen
+    let m = cur.mesh, base = m, hit = new Set(f.verts.map(v => at(cur.mesh0 ?? mesh, v).map(x => x.toFixed(4)).join())), ok = null, lost = 0;
+    for (let k = 0; k < peel && !ok; k++) {
+      const F = m.indices, on = new Uint8Array(m.positions.length / 3); for (let v = 0; v < on.length; v++) if (hit.has(at(m, v).map(x => x.toFixed(4)).join())) on[v] = 1;
+      const keep = [], next = new Set(); for (let t = 0; t < F.length; t += 3) { if (on[F[t]] || on[F[t + 1]] || on[F[t + 2]]) { lost++; for (let q = 0; q < 3; q++) next.add(at(m, F[t + q]).map(x => x.toFixed(4)).join()); } else keep.push(F[t], F[t + 1], F[t + 2]); }
+      m = tidySheet(largestComponent(compact({ positions: m.positions, indices: Uint32Array.from(keep) }))).mesh; hit = next;
+      const r = step(m); if (r.notches.some(n => n.at.some(p => dist(p, f.mid) < 6 + k))) ok = { ...r, mesh0: m };
+    }
+    if (ok) { cur = ok; notches.push(...ok.notches); peeled += lost; } else cur = { ...cur, mesh: base };
+  }
+  return { mesh: cur.mesh, notches, peeled };
 }
 
 // gemiddelde (oppervlakte-gewogen) normaal van de facetten binnen r mm van een punt
@@ -201,8 +234,9 @@ function crosses(pos, idx, from) {
   return false;
 }
 // v98: vullen, maar alleen als de vulling niets kruist; anders alles terug zoals het was
-function patchClean(pos, idx, loop, h) {
-  const np = pos.length, ni = idx.length; patch(pos, idx, loop, h);
+const unit3 = a => { const l = len(a) || 1; return a.map(x => x / l); };
+function patchClean(pos, idx, loop, h, axis = null) {
+  const np = pos.length, ni = idx.length; if (patch(pos, idx, loop, h, axis) === false) { pos.length = np; idx.length = ni; return false; }
   if (!crosses(pos, idx, ni)) return true;
   pos.length = np; idx.length = ni; return false;
 }
@@ -222,15 +256,17 @@ export function foldLength(pos, idx, from, turn = 100) {
 // Een gesloten rand (hoekpunt-indices; volgorde = zoals in het net, de vulling gebruikt de omgekeerde richting)
 // vullen: oren knippen in het best passende vlak, dan punten bijzetten in grote driehoeken met ribbe-omklappen
 // (± Delaunay), en de nieuwe punten glad laten 'hangen' tussen de rand (vaste rand, Laplace).
-function patch(pos, idx, loop, h) {
+function patch(pos, idx, loop, h, axis = null) {
   const n = loop.length, at = v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]];
   const rev = loop.slice().reverse(), pts = rev.map(at);
   const c = pts.reduce((s, q) => s.map((x, k) => x + q[k] / n), [0, 0, 0]);
   let N = [0, 0, 0]; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; N = [N[0] + (a[1] - b[1]) * (a[2] + b[2]), N[1] + (a[2] - b[2]) * (a[0] + b[0]), N[2] + (a[0] - b[0]) * (a[1] + b[1])]; }
   const ln = len(N) || 1; N = N.map(x => x / ln);
+  if (axis) { if (Math.abs(dot(axis, N)) < 0.1) return false; N = dot(axis, N) < 0 ? axis.map(x => -x) : axis; } // v102: gekozen kniprichting
   let U = Math.abs(N[0]) < 0.9 ? crs(N, [1, 0, 0]) : crs(N, [0, 1, 0]); const lu = len(U); U = U.map(x => x / lu); const V = crs(N, U);
   const uv = v => { const d = sub(at(v), c); return [dot(d, U), dot(d, V)]; };
   let verts = rev.slice(), tris = earClip2(verts.map(uv));
+  if (!tris && axis) return false;
   if (!tris) { // terugval: waaier vanuit het midden
     const ci = pos.length / 3; pos.push(...c);
     for (let i = 0; i < n; i++) idx.push(rev[i], rev[(i + 1) % n], ci);
@@ -384,7 +420,7 @@ function openRagged(mesh, opts, rounds = 30) {
  *  Geeft { soup, designedFrom, report: { fringeFaces, notches: [{ width, depth }], holes } }. Gedichte gaten en
  *  inhammen horen bij het scanoppervlak (een werkstuk 'langs de scanrand' gaat er dus overheen); alleen wat al
  *  ontworpen was blijft achteraan (paars). */
-export function tidyBorder(soup, { designedFrom = null, fringe = 1.5, notchWidth = 7, notchMinDepth = 1.5, protect = null, holeSize = 25, holeNear = protect, ragged = [], raggedFringe = 3, raggedReach = 5 } = {}) {
+export function tidyBorder(soup, { designedFrom = null, fringe = 1.5, notchWidth = 7, notchMinDepth = 1.5, protect = null, holeSize = 25, holeNear = protect, ragged = [], raggedFringe = 3, raggedReach = 5, inletWidth = 0, axis = null, inletSkip = null } = {}) {
   const nIn = soup.length / 9, inKeys = faceKeys(soup), designed = new Set();
   for (let t = designedFrom ?? nIn; t < nIn; t++) designed.add(inKeys[t]);
   let mesh = weld(soup, 1e-5);
@@ -400,8 +436,11 @@ export function tidyBorder(soup, { designedFrom = null, fringe = 1.5, notchWidth
     mesh = r.mesh; report.fringeFaces += lap.removed + o.removed + r.removed; report.holes += o.filled;
   }
   if (notchWidth > 0) { const r = fillNotches(mesh, { width: notchWidth, minDepth: notchMinDepth }); mesh = r.mesh; report.notches = r.notches.map(({ width, depth }) => ({ width, depth })); }
+  // v102: bredere inhammen: een stuk van enkele mm² tot een paar cm² dat niet gescand is, dus het telt als ontworpen (paars)
+  let known = null; report.inlets = [];
+  if (inletWidth > notchWidth) { const r = fillInlets(mesh, { width: inletWidth, axis, skip: inletSkip }); if (r.notches.length) { known = new Set(faceKeys(toSoup(mesh))); mesh = r.mesh; report.inlets = r.notches.map(({ width, depth }) => ({ width, depth })); } }
   const out = toSoup(mesh), keys = faceKeys(out), n = out.length / 9, a = [], b = [];
-  for (let t = 0; t < n; t++) (designed.has(keys[t]) ? b : a).push(t);
+  for (let t = 0; t < n; t++) (designed.has(keys[t]) || (known && !known.has(keys[t])) ? b : a).push(t);
   const res = new Float32Array(out.length);
   [...a, ...b].forEach((t, i) => res.set(out.subarray(t * 9, t * 9 + 9), i * 9));
   return { soup: res, designedFrom: b.length ? a.length : null, report };

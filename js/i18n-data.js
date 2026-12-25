@@ -1970,4 +1970,6 @@ export default {
   "Geen basis eronder: element": ["No base underneath: tooth", "Keine Basis darunter: Zahn"],
   "weggelaten. De scan houdt daar te vroeg op, of de kam loopt er niet door.": ["left out. The scan ends too early there, or the ridge does not continue.", "weggelassen. Der Scan endet dort zu früh, oder der Kamm geht dort nicht weiter."],
   "Niet gebruiken: dit werkstuk ligt niet op de kaak, er ontbreekt een stuk. Teken de omtrek iets krapper (binnen de scan) en maak het opnieuw.": ["Do not use: this piece does not sit on the jaw, part of it is missing. Draw the outline a little tighter (inside the scan) and build it again.", "Nicht verwenden: Dieses Werkstück liegt nicht auf dem Kiefer auf, ein Teil fehlt. Zeichnen Sie den Umriss etwas enger (innerhalb des Scans) und erstellen Sie es neu."],
+  "{0} brede inham aangevuld ({1} mm, paars = niet gescand)": ["{0} wide notch filled in ({1} mm, purple = not scanned)", "{0} breite Einbuchtung aufgefüllt ({1} mm, violett = nicht gescannt)"],
+  "{0} brede inhammen aangevuld ({1} mm, paars = niet gescand)": ["{0} wide notches filled in ({1} mm, purple = not scanned)", "{0} breite Einbuchtungen aufgefüllt ({1} mm, violett = nicht gescannt)"],
 };
