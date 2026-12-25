@@ -160,7 +160,7 @@ export function extendBorder(soup, { length = 6, step = 0.6, bend = null, onlyWh
   });
   // v73: weight(punt) ∈ [0, 1] = deel van de lengte (zachte overgang naar 0, bijv. alleen rond een steg)
   const wt = loop.map(v => weight ? Math.max(0, Math.min(1, weight(P(v)) || 0)) : onlyWhere ? (onlyWhere(P(v)) ? 1 : 0) : 1).map((x, i) => {
-    if (scale) x *= scale[i];
+    if (scale) { x *= scale[i]; if (scale[i] < 0.08) x = 0; } // v101: bijna niets aanvullen gaf alleen piepkleine, dubbelgeslagen driehoekjes
     // v98: down = de occlusale as. Loopt de rand (bijna) recht naar beneden, dan hooguit maxDrop mm: van boven gezien valt
     // zo'n lap binnen elke omtrek, en de prothese kreeg er een flap van 12 mm diep langs de tongzijde
     if (down) { const steep = Math.max(0, Math.min(1, (-dt(D[i], down) - 0.8) / 0.12)); x *= 1 - steep * (1 - Math.min(1, maxDrop / length)); }

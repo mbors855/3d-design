@@ -52,6 +52,14 @@ function save(name, soup) { const buf = writeSTL(soup, name); const data = buf i
 const kort = keep => cat(filterSoup(soup, (x, y) => !(x < -22 && keep(y) && crestDist(x, y, y0, k) > -2)), b);
   save('ok_kort_wang', kort(() => true)); save('ok_kort_zeven', kort(y => y < 9));
 }
+// G (v101): onderkaak met steg waarvan de scanrand aan de wangzijde grillig is, met een diepe inham bij de hoektanden (zoals waar
+// flarden wang weg zijn). Tot v100 sloeg de vulling van de inham daar dubbel over de scan
+{
+  const { soup, truth } = anatomicJaw({ jaw: 'lower' }), { y0, k } = truth.archY;
+  const lim = t => Math.max(1.5, 5.2 + [[1.1, 1.3, 1.9], [0.45, 4.1, 1.2], [0.8, 2.6, 1.5]].reduce((s, [f, p, a]) => s + a * Math.sin(f * t * 1.6 + p), 0));
+  const foot = (x, y) => { let b = Infinity, bt = 0; for (let t = -32; t <= 32; t += 0.1) { const d = Math.hypot(x - t, y - (y0 - k * t * t)); if (d < b) { b = d; bt = t; } } return [y > y0 - k * bt * bt ? b : -b, bt]; };
+  save('ok_grillig', cat(filterSoup(soup, (x, y) => { const [d, t] = foot(x, y); return !(Math.abs(t) > 13 && d > lim(t + (t > 0 ? 40 : 0))); }), bar({ y0, k })));
+}
 // C: bovenkaak met torus, steg op 4 implantaten (14–24)
 {
   const { soup, truth } = anatomicJaw({ jaw: 'upper', torus: true }), { y0, k } = truth.archY;

@@ -1239,6 +1239,10 @@ const rimBandOf = rep => rep?.rimSmoothed > 0.02 ? 0.5 : 0;
 function waxNote() { const st = S.wax && S.wax.soup === S.scan ? S.wax.stats() : null; return (st?.points ? ` · was op ${int(st.points)} punten (max ${fmt(st.max, 2)} mm): daar ligt de plaat bewust vrij van de scan` : ''); }
 // Pasvlak-controle: afstand scan → plaat t.o.v. de ingestelde ruimte; het aangevulde (ontworpen) deel telt niet mee.
 S.fit = {};
+// v101: ligt nog niet de helft van het pasvlak op de scan (zonder ingestelde ruimte), dan ontbreekt er een stuk van het werkstuk. Eerst
+// stond daar alleen een rood percentage, met 'gesloten ✓' ervoor.
+const NO_SEAT = 'Niet gebruiken: dit werkstuk ligt niet op de kaak, er ontbreekt een stuk. Teken de omtrek iets krapper (binnen de scan) en maak het opnieuw.';
+const noSeat = () => Object.entries(S.fit).some(([k, f]) => f && !f.gap && f.within < 0.5 && (S.plates[k] || (k === 'basis' && S.plates.monoblock)));
 function fitCheck(kind, surface, soup, gap, rimSeal = 0, rimBand = 0) {
   const s = S.contours.get(kind); let skip = s?.splitIndex != null && s.splitIndex < surface.length / 9 ? s.splitIndex : null;
   // v72: onder een steg die bij de scan hoort is bewust ruimte uitgespaard: daar niet meten
@@ -1256,6 +1260,7 @@ function fitCheck(kind, surface, soup, gap, rimSeal = 0, rimBand = 0) {
   S.fit[kind] = f ? { ...f, gap, designed: skip != null } : null;
   if (!f) return '';
   const tail = (skip != null ? ' · aangevuld deel niet meegeteld' : '') + (rimBand > 0 ? ` · kartelige scanrand gladgestreken (laatste ${fmt(rimBand, 1)} mm niet meegeteld)` : '') + barTail;
+  if (!gap && f.within < 0.5) toast(NO_SEAT, true);
   if (!gap) { const ok = f.p99 <= 0.05; return ` · <span class="${ok ? 'ok' : 'err'}">pasvlak ${Math.round(f.within * 1000) / 10}% binnen 0,05 mm van de scan, 99% ≤ ${fmt(f.p99, 3)} mm</span>${tail}`; }
   const ok = f.closeP99 <= 0.05;
   return ` · <span class="${ok ? 'ok' : 'err'}">afdrukruimte ${fmt(gap, 2)} mm: ${Math.round(f.within * 1000) / 10}% binnen 0,05 mm, nergens meer dan ${fmt(f.closeP99, 3)} mm te dicht (99%)</span>${f.bridged > 0.005 ? ` · ${Math.round(f.bridged * 1000) / 10}% overbrugd (smalle plooien)` : ''}${tail}`;
@@ -2186,6 +2191,7 @@ function runChecks() {
       }
     }
   }
+  if (noSeat()) add('warn', NO_SEAT); // v101
   for (const [k, f] of Object.entries(S.fit)) if (f && (S.plates[k] || (k === 'basis' && (S.plates.monoblock || S.plates.basis)))) add((f.gap ? f.closeP99 : f.p99) <= 0.05 ? 'ok' : 'warn', f.gap ? `Afdrukruimte ${k}: ${fmt(f.gap, 2)} mm, 99% nergens meer dan ${fmt(f.closeP99, 3)} mm te dicht bij de scan (doel ≤ 0,05 mm)${f.bridged > 0.005 ? `, ${Math.round(f.bridged * 1000) / 10}% overbrugd` : ''}` : `Pasvlak ${k}: 99% ≤ ${fmt(f.p99, 3)} mm van de scan (doel ≤ 0,05 mm), mediaan ${fmt(f.median, 3)} mm${f.designed ? ' · aangevuld deel apart' : ''}`);
   // v85: losse elementen in sockets: basaal aangepast aan de kam, bodem onder de sockets
   if (S.plates.basis && S.socketFloor) { const F = S.socketFloor; add(F.bottom >= F.floor - 0.1 ? 'ok' : 'warn', `Sockets: ${F.cut === 1 ? '1 element' : `${F.cut} elementen`} basaal aangepast aan de kam, bodem onder de sockets minstens ${fmt(F.bottom, 2)} mm (ingesteld ${fmt(F.floor, 1)} mm)`); }

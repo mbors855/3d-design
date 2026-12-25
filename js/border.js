@@ -87,7 +87,7 @@ export function dropLaps(mesh, near, { gap = 1, reach = 4 } = {}) {
 }
 
 /** 2. Inhammen in de buitenrand overbruggen. width: hoogstens zo breed (mm) is de opening; minDepth: zo diep minstens. */
-export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60 } = {}) {
+export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60, maxFold = 2 } = {}) {
   const { loops } = boundaryLoops(mesh, edgeMap(mesh)); if (!loops.length) return { mesh, notches: [] };
   const P = mesh.positions, at = v => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
   const lens = loops.map(l => { let s = 0; for (let i = 0; i < l.length; i++) s += len(sub(at(l[i]), at(l[(i + 1) % l.length]))); return s; });
@@ -114,8 +114,11 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60 } = {
     for (const o of opts.slice(0, 12)) if (clear(a, at(L[o.j]))) { cand.push({ i, j: o.j, arc: o.s }); break; }
   }
   cand.sort((x, y) => y.arc - x.arc);
-  const used = new Uint8Array(m), notches = [];
+  const used = new Uint8Array(m), done = [], failed = []; // v98: een brug die het oppervlak zou kruisen (losse flarden in de inham) komt er niet
+  const pos = Array.from(P), idx = Array.from(mesh.indices), h = medianEdge(mesh);
   for (const c of cand) {
+    // v101: lukte een inham op deze plek niet, dan alleen nog een duidelijk kleinere proberen (het binnenste deel van de inham)
+    if (failed.some(f => c.arc > 0.8 * f.arc && arc(f.i, c.i) <= f.arc && arc(f.i, c.j) <= f.arc)) continue;
     let free = true; for (let k = c.i; k !== (c.j + 1) % m; k = (k + 1) % m) if (used[k]) { free = false; break; }
     if (!free) continue;
     const A = at(L[c.i]), B = at(L[c.j]), AB = sub(B, A), ab = len(AB) || 1;
@@ -135,17 +138,13 @@ export function fillNotches(mesh, { width = 7, minDepth = 1.5, maxArc = 60 } = {
     const nm = nA.map((x, k) => x + nB[k]), nl = len(nm) || 1; let area = 0;
     for (let k = c.i; ; k = (k + 1) % m) { const p = at(L[k]), q = k === c.j ? A : at(L[(k + 1) % m]); area += dot(crs(p, q), nm) / nl / 2; if (k === c.j) break; }
     if (area >= 0) continue;
+    const n0 = pos.length, i0 = idx.length, chain = []; for (let k = c.i; ; k = (k + 1) % m) { chain.push(L[k]); if (k === c.j) break; }
+    const nb = Math.max(1, Math.round(ab / h)), bridge = []; for (let k = 1; k < nb; k++) { const t = k / nb; bridge.push(pos.length / 3); pos.push(B[0] + (A[0] - B[0]) * t, B[1] + (A[1] - B[1]) * t, B[2] + (A[2] - B[2]) * t); }
+    let fine = patchClean(pos, idx, [...chain, ...bridge], h);
+    if (fine && foldLength(pos, idx, i0) > maxFold) { fine = false; idx.length = i0; } // v101: de vulling slaat dubbel over de scan
+    if (!fine) { pos.length = n0; failed.push(c); continue; }
     for (let k = c.i; k !== (c.j + 1) % m; k = (k + 1) % m) used[k] = 1;
-    notches.push({ i: c.i, j: c.j, width: ab, depth, arc: c.arc });
-  }
-  if (!notches.length) return { mesh, notches: [] };
-  const pos = Array.from(P), idx = Array.from(mesh.indices), h = medianEdge(mesh);
-  const done = []; // v98: een brug die het oppervlak zou kruisen (losse flarden in de inham) komt er niet
-  for (const nt of notches) {
-    const n0 = pos.length, chain = []; for (let k = nt.i; ; k = (k + 1) % m) { chain.push(L[k]); if (k === nt.j) break; }
-    const A = at(L[nt.i]), B = at(L[nt.j]), nb = Math.max(1, Math.round(len(sub(A, B)) / h));
-    const bridge = []; for (let k = 1; k < nb; k++) { const t = k / nb; bridge.push(pos.length / 3); pos.push(B[0] + (A[0] - B[0]) * t, B[1] + (A[1] - B[1]) * t, B[2] + (A[2] - B[2]) * t); }
-    if (patchClean(pos, idx, [...chain, ...bridge], h)) done.push(nt); else pos.length = n0;
+    done.push({ i: c.i, j: c.j, width: ab, depth, arc: c.arc });
   }
   if (!done.length) return { mesh, notches: [] };
   const out = { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
@@ -206,6 +205,18 @@ function patchClean(pos, idx, loop, h) {
   const np = pos.length, ni = idx.length; patch(pos, idx, loop, h);
   if (!crosses(pos, idx, ni)) return true;
   pos.length = np; idx.length = ni; return false;
+}
+
+// v101: slaat een nieuw stuk (facetten vanaf index `from` in idx) dubbel tegen het oppervlak ernaast? Lengte (mm) van de ribben
+// waar vulling en scan (of twee vulfacetten) meer dan `turn` graden geknikt zijn. Zo'n lap kruist niets en telde dus als goed, maar
+// op een grillige scanrand klapte hij terug over de scan: een scherpe richel midden in het pasvlak.
+export function foldLength(pos, idx, from, turn = 100) {
+  const K = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a), at = v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], lim = Math.cos(turn * Math.PI / 180), edges = new Map();
+  const normal = t => { const a = at(idx[t]), n = crs(sub(at(idx[t + 1]), a), sub(at(idx[t + 2]), a)), l = len(n); return l > 1e-6 ? n.map(x => x / l) : null; };
+  for (let t = from; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const e = K(idx[t + k], idx[t + (k + 1) % 3]), l = edges.get(e); if (l) l.push(t); else edges.set(e, [t]); }
+  for (let t = 0; t < from; t += 3) for (let k = 0; k < 3; k++) edges.get(K(idx[t + k], idx[t + (k + 1) % 3]))?.push(t);
+  let sum = 0; for (const [e, l] of edges) { if (l.length !== 2) continue; const n = normal(l[0]), m = normal(l[1]); if (n && m && dot(n, m) < lim) { const b = e % 4194304; sum += len(sub(at((e - b) / 4194304), at(b))); } }
+  return sum;
 }
 
 // Een gesloten rand (hoekpunt-indices; volgorde = zoals in het net, de vulling gebruikt de omgekeerde richting)

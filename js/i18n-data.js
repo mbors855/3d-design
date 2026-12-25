@@ -1969,4 +1969,5 @@ export default {
   "over {0} mm van de rand korter, anders klapte de aanvulling om": ["shorter along {0} mm of the edge, otherwise the extension would fold over", "auf {0} mm des Randes kürzer, sonst wäre die Ergänzung umgeklappt"],
   "Geen basis eronder: element": ["No base underneath: tooth", "Keine Basis darunter: Zahn"],
   "weggelaten. De scan houdt daar te vroeg op, of de kam loopt er niet door.": ["left out. The scan ends too early there, or the ridge does not continue.", "weggelassen. Der Scan endet dort zu früh, oder der Kamm geht dort nicht weiter."],
+  "Niet gebruiken: dit werkstuk ligt niet op de kaak, er ontbreekt een stuk. Teken de omtrek iets krapper (binnen de scan) en maak het opnieuw.": ["Do not use: this piece does not sit on the jaw, part of it is missing. Draw the outline a little tighter (inside the scan) and build it again.", "Nicht verwenden: Dieses Werkstück liegt nicht auf dem Kiefer auf, ein Teil fehlt. Zeichnen Sie den Umriss etwas enger (innerhalb des Scans) und erstellen Sie es neu."],
 };

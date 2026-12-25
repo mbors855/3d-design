@@ -257,5 +257,17 @@
   "file": "out/cases/ok_kort_zeven.stl",
   "jaw": "onder",
   "work": "prothese"
+ },
+ {
+  "name": "G_grillig_lepel",
+  "file": "out/cases/ok_grillig.stl",
+  "jaw": "onder",
+  "work": "lepel"
+ },
+ {
+  "name": "G_grillig_prothese",
+  "file": "out/cases/ok_grillig.stl",
+  "jaw": "onder",
+  "work": "prothese"
  }
 ]

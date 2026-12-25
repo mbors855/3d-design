@@ -2360,4 +2360,15 @@ await test('v98 rafelige scan: een flard dwars door het oppervlak gaat eruit, he
   for (let i = 0; i < N; i++) for (const [a, b] of [[g(i, 0, 0), g(i + 1, 0, 0)], [g(N, i, 0), g(N, i + 1, 0)], [g(N - i, N, 0), g(N - i - 1, N, 0)], [g(0, N - i, 0), g(0, N - i - 1, 0)]]) { const A = [a[0], a[1], 0.6], B = [b[0], b[1], 0.6]; box.push(...a, ...b, ...B, ...a, ...B, ...A); }
   const B = Float32Array.from(box); assert.ok(pairs(B) > 0); const r = repairSelfIntersections(B); assert.equal(pairs(r.soup), 0); const q = quality(weld(r.soup, 1e-6)); assert.ok(!q.open && !q.nonManifold && q.components === 1, 'gesloten en één deel');
 });
+await test('v101 één plat driehoekje laat geen heel onderdeel wegvallen, en een dubbelgeslagen vulling wordt herkend', async () => {
+  const { toManifold } = await import(J + 'csg.js'), { foldLength } = await import(J + 'border.js'), { extendBorder } = await import(J + 'prep.js');
+  // doos van 10 mm; op één ribbe een extra punt aan één kant, aan de andere kant gesloten met een plat driehoekje (oppervlak 0)
+  const v = (x, y, z) => [x * 10, y * 10, z * 10], quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], m = [5, 0, 10];
+  const box = Float32Array.from([...quad(v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)), ...quad(v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)), ...quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)), ...quad(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)),
+    ...quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)), ...v(0, 0, 1), ...m, ...v(0, 1, 1), ...m, ...v(1, 0, 1), ...v(0, 1, 1), ...v(1, 0, 1), ...v(1, 1, 1), ...v(0, 1, 1), ...v(0, 0, 1), ...v(1, 0, 1), ...m]);
+  const q = quality(weld(box, 1e-6)); assert.ok(!q.open && !q.nonManifold, 'de proefdoos is gesloten'); const man = await toManifold(box); assert.ok(Math.abs(man.volume() - 1000) < 0.01); man.delete();
+  // vlak van twee driehoeken + een lap die eraan vastzit: ernaast (goed) of teruggeslagen (fout)
+  const pos = [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0], idx = [0, 1, 2, 0, 2, 3]; assert.equal(foldLength([...pos, 4, 1, 0.3], [...idx, 1, 4, 2], 6), 0); assert.ok(Math.abs(foldLength([...pos, 0.5, 1, 0.3], [...idx, 1, 4, 2], 6) - 2) < 1e-6);
+  const flat = Float32Array.from([0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 20, 20, 0, 0, 20, 0]); assert.equal(extendBorder(flat, { scale: [0.05, 0.05, 0.05, 0.05] }).report.added, 0, 'bijna niets aanvullen: dan niets'); assert.ok(extendBorder(flat, {}).report.added > 0);
+});
 await finish(); process.exit(0);

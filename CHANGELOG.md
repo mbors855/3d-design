@@ -2,6 +2,36 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 101: grillige scanrand met diepe inhammen
+
+### Voor de gebruiker
+
+- **Een scan met een diepe, grillige inham in de rand** geeft veel minder vaak een werkstuk dat in de kaak steekt of te krap zit.
+- **De basis kan niet meer stil wegvallen.** Ligt een werkstuk niet op de kaak omdat er een stuk ontbreekt, dan zegt het programma nu: niet gebruiken, en wat je kunt doen.
+
+### Hoe het werkt
+
+- `js/border.js`: een vulling van een inham die dubbelslaat over de scan wordt geweigerd (`foldLength`); daarna wordt alleen het binnenste, kleinere deel van de inham geprobeerd.
+- `js/kruisingen.js`: groeien twee stukken aanvulling in een inham over elkaar heen, dan worden ze daar korter (`layeredColumns`). Ze kruisten niet, dus dat bleef onopgemerkt.
+- `js/csg.js`: een onderdeel met één vrijwel plat driehoekje werd als 'niet gesloten' afgekeurd. Die fout zat er al langer in en kwam bij het bouwen van deze versie aan het licht: de hele basis viel weg terwijl er 'gesloten ✓' stond.
+
+### Gemeten op 9 nagemaakte onderkaken met steg en een grillige rand
+
+| Werkstuk | v100 fout | v101 fout | Diepste punt in de kaak v100 → v101 |
+|---|---|---|---|
+| Lepel (9) | 3 | 1 | 5,01 → 0,33 mm |
+| Prothese uit één stuk (9) | 3 | 2 | 5,97 → 0,66 mm |
+| Prothese met losse tanden (5) | 3 | 1 | 2,31 → 0 mm |
+
+- Fout = meer dan 0,2 mm in de kaak, meer dan 0,2 mm te krap, of meer dan 50 snijdende paren. Eén lepel zat in v100 1,7 mm te krap; nu hooguit 0,07 mm.
+- De 35 bestaande testgevallen: 22 gelijk, 13 anders, allemaal hooguit 0,07 % in volume, gesloten en zonder snijdende driehoeken.
+
+### Wat nog niet goed is
+
+- Twee van de negen prothesen die in v100 goed waren, zijn het nu niet: één steekt 0,66 mm in de kaak onder een steil aangevuld stuk, één heeft 66 snijdende paren bij een open gebleven inham (dat laatste meldt het programma). Eén lepel steekt 0,33 mm in de kaak, één andere heeft één snijdend paar.
+- Scherpe hoeken in de rand van de lepel naast een inham zijn er nog.
+- **Niet getoetst op de echte onderkaak met steg.** Niet geprint en niet op een telefoon geprobeerd.
+
 ## Nieuw in 100: tanden zonder basis eronder
 
 ### Voor de gebruiker

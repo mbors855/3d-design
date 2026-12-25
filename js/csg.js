@@ -9,14 +9,17 @@ export function loadManifold() {
 }
 
 export async function toManifold(soup) {
-  const w = await loadManifold();
-  const m = clean(weld(soup, 1e-5)).mesh;
-  const mesh = new w.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
-  mesh.merge();
-  const man = new w.Manifold(mesh);
-  const status = man.status();
-  if (status !== 'NoError') { man.delete(); throw Error('Geometrie is niet gesloten/manifold (' + status + ').'); }
-  return man;
+  const w = await loadManifold(), welded = weld(soup, 1e-5);
+  const make = m => {
+    const mesh = new w.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
+    mesh.merge();
+    const man = new w.Manifold(mesh), status = man.status();
+    if (status !== 'NoError') { man.delete(); throw Error('Geometrie is niet gesloten/manifold (' + status + ').'); }
+    return man;
+  };
+  // v101: opschonen haalt ook vrijwel platte facetten weg. Is het lichaam gesloten, dan slaat dat juist een gaatje: één driehoekje
+  // van < 1e-10 mm² liet de hele prothesebasis afkeuren (en wegvallen). Lukt het niet, dan zonder opschonen.
+  try { return make(clean(welded).mesh); } catch (e) { try { return make(welded); } catch { throw e; } }
 }
 
 // Na een booleaanse bewerking: microscopische splinters samenvoegen zodat de STL na float32-export gesloten blijft.

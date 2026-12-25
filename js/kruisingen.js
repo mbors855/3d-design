@@ -6,6 +6,7 @@
 import { weld, toSoup, compact, tidySheet } from './mesh.js';
 import { selfIntersections } from './meshcheck.js';
 import { extendBorder } from './prep.js';
+import { TriBVH } from './bvh.js';
 
 const faceKeys = soup => { const n = soup.length / 9, out = new Array(n); for (let t = 0; t < n; t++) { const v = [0, 3, 6].map(k => `${Math.round(soup[t * 9 + k] * 1e4)},${Math.round(soup[t * 9 + k + 1] * 1e4)},${Math.round(soup[t * 9 + k + 2] * 1e4)}`); out[t] = v.sort().join('|'); } return out; };
 
@@ -40,8 +41,20 @@ export function cutCrossings(soup, { designedFrom = null, rings = 1, passes = 8 
   return { soup: res, designedFrom: df, report: { pairs, left: si.pairs, faces: n0 - n, spots } };
 }
 
+// v101: waar liggen twee stukken aanvulling (van verschillende plekken langs de rand) boven elkaar, gezien langs de occlusale as? In een
+// diepe inham groeien ze van twee kanten over elkaar heen zonder te kruisen; het werkstuk krijgt daar dan twee lagen pasvlak.
+// Geeft de kolommen (randpunten) van beide lagen.
+function layeredColumns(e, up, { near = 3, high = 6 } = {}) {
+  const from = e.report.designedFrom, S = e.soup.subarray(from * 9), n = S.length / 9, col = e.report.columns, cum = e.report.arc, total = cum[cum.length - 1], B = new TriBVH(S), hit = new Set();
+  for (let t = 0; t < n; t++) {
+    const c = [0, 1, 2].map(k => (S[t * 9 + k] + S[t * 9 + 3 + k] + S[t * 9 + 6 + k]) / 3 + up[k] * 0.02), d = B.ray(...c, ...up); if (!(d < high)) continue;
+    const a = col[t], b = col[B.face], x = Math.abs(cum[a] - cum[b]); if (Math.min(x, total - x) > near) hit.add(a).add(b);
+  }
+  return hit;
+}
+
 /** extendBorder, maar zonder omklappen: waar de aanvulling zichzelf of de scan kruist, wordt hij daar (en vloeiend
- *  ernaast) korter gemaakt en opnieuw geprobeerd. report.shorter = mm rand met minder dan de helft van de lengte,
+ *  ernaast) korter gemaakt en opnieuw geprobeerd; v101: ook waar twee stukken aanvulling boven elkaar komen (met opts.down). report.shorter = mm rand met minder dan de helft van de lengte,
  *  report.crossing = facetten die dan nog kruisen (0 = goed). */
 export function extendBorderSafe(soup, opts = {}, { rounds = 7 } = {}) {
   let scale = null, e = null, bad = 0, best = null;
@@ -49,7 +62,8 @@ export function extendBorderSafe(soup, opts = {}, { rounds = 7 } = {}) {
     e = extendBorder(soup, { ...opts, scale }); if (!e.report.added) return e;
     const si = selfIntersections(weld(e.soup, 1e-6), { maxPairs: 2e7 }), col = e.report.columns, cum = e.report.arc, m = cum.length - 1, total = cum[m], hit = new Set();
     bad = 0; for (let t = e.report.designedFrom; t < si.faces.length; t++) if (si.faces[t]) { bad++; hit.add(col[t - e.report.designedFrom]); }
-    if (!best || bad < best.bad) best = { e, bad, scale }; if (!bad) break;
+    const laps = opts.down ? layeredColumns(e, opts.down) : hit, score = bad * 1e4 + (opts.down ? laps.size : 0); for (const c of laps) hit.add(c);
+    if (!best || score < best.score) best = { e, bad, scale, score }; if (!score) break;
     const s = scale ? scale.slice() : new Float64Array(m).fill(1), at = [...hit].map(i => cum[i]), low = r >= rounds - 3 ? 0 : 0.6;
     for (let i = 0; i < m; i++) { let d = Infinity; for (const a of at) { const x = Math.abs(cum[i] - a); d = Math.min(d, x, total - x); } if (d < 10) { const t = Math.max(0, d - 3) / 7, w = t * t * (3 - 2 * t); s[i] *= low + (1 - low) * w; } }
     scale = s;
