@@ -124,7 +124,7 @@ export function repairScan(soup, { minShare = 0.05, maxHoleEdges = 60, spikes = 
  * onlyWhere(punt) kan beperken tot randdelen waar het nodig is (bijv. waar de plooi niet gescand is).
  * Nieuwe facetten komen achteraan; report.designedFrom = eerste nieuwe facet.
  */
-export function extendBorder(soup, { length = 6, step = 0.6, bend = null, onlyWhere = null, weight = null } = {}) {
+export function extendBorder(soup, { length = 6, step = 0.6, bend = null, onlyWhere = null, weight = null, scale = null, down = null, maxDrop = 3 } = {}) {
   const mesh = weld(soup, 1e-6), p = mesh.positions, f = mesh.indices, edges = edgeMap(mesh);
   const { loops } = boundaryLoops(mesh, edges);
   if (!loops.length) return { soup, report: { extended: 0, designedFrom: soup.length / 9 } };
@@ -159,7 +159,13 @@ export function extendBorder(soup, { length = 6, step = 0.6, bend = null, onlyWh
     return nrm(acc);
   });
   // v73: weight(punt) ∈ [0, 1] = deel van de lengte (zachte overgang naar 0, bijv. alleen rond een steg)
-  const wt = loop.map(v => weight ? Math.max(0, Math.min(1, weight(P(v)) || 0)) : onlyWhere ? (onlyWhere(P(v)) ? 1 : 0) : 1), active = wt.map(x => x > 1e-3);
+  const wt = loop.map(v => weight ? Math.max(0, Math.min(1, weight(P(v)) || 0)) : onlyWhere ? (onlyWhere(P(v)) ? 1 : 0) : 1).map((x, i) => {
+    if (scale) { x *= scale[i]; if (scale[i] < 0.08) x = 0; } // v101: bijna niets aanvullen gaf alleen piepkleine, dubbelgeslagen driehoekjes
+    // v98: down = de occlusale as. Loopt de rand (bijna) recht naar beneden, dan hooguit maxDrop mm: van boven gezien valt
+    // zo'n lap binnen elke omtrek, en de prothese kreeg er een flap van 12 mm diep langs de tongzijde
+    if (down) { const steep = Math.max(0, Math.min(1, (-dt(D[i], down) - 0.8) / 0.12)); x *= 1 - steep * (1 - Math.min(1, maxDrop / length)); }
+    return x;
+  }), active = wt.map(x => x > 1e-3);
   const rings = [loop.map(P)], steps = Math.max(1, Math.round(length / step));
   for (let s = 1; s <= steps; s++) {
     const prev = rings[s - 1];
@@ -174,15 +180,15 @@ export function extendBorder(soup, { length = 6, step = 0.6, bend = null, onlyWh
     const R = rings[s];
     for (let it = 0; it < 2 + Math.floor(s / 3); it++) { const c = R.map(q => q.slice()); for (let i = 0; i < m; i++) if (active[i]) for (let k = 0; k < 3; k++) R[i][k] = 0.25 * c[(i - 1 + m) % m][k] + 0.5 * c[i][k] + 0.25 * c[(i + 1) % m][k]; }
   }
-  const out = Array.from(soup), designedFrom = soup.length / 9;
+  const out = Array.from(soup), designedFrom = soup.length / 9, columns = []; // v98: columns = randpunt waar elk nieuw facet bij hoort
   // oriëntatie: randrand a→b behoort bij een bestaand facet; nieuwe facetten gebruiken b→a
   for (let s = 0; s < steps; s++) for (let i = 0; i < m; i++) {
     const j = (i + 1) % m; if (!active[i] && !active[j]) continue;
     const a0 = rings[s][i], b0 = rings[s][j], a1 = rings[s + 1][i], b1 = rings[s + 1][j];
-    const tri = (x, y, z) => { const ar = Math.hypot(...crs(sub(y, x), sub(z, x))); if (ar > 1e-9) out.push(...x, ...y, ...z); };
+    const tri = (x, y, z) => { const ar = Math.hypot(...crs(sub(y, x), sub(z, x))); if (ar > 1e-9) { out.push(...x, ...y, ...z); columns.push(i); } };
     tri(b0, a0, a1); tri(b0, a1, b1);
   }
-  return { soup: Float32Array.from(out), report: { extended: active.filter(Boolean).length, rings: steps, designedFrom, added: out.length / 9 - designedFrom } };
+  return { soup: Float32Array.from(out), report: { extended: active.filter(Boolean).length, rings: steps, designedFrom, added: out.length / 9 - designedFrom, columns, arc: cum } };
 }
 
 /** Alleen het samenhangende deel dat het punt bevat (bijv. de kamtop) houden: sokkel/tafel onder de kaak valt weg. */

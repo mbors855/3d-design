@@ -39,6 +39,9 @@ self.onmessage = async e => {
     } else if (op === 'fins') { // v89: dunne vinnen uit een weefselzijde (fins.js; 300.000 facetten ± 1–2 s)
       const F = await import(`./fins.js${v ? '?v=' + v : ''}`), r = F.removeFins(m.soups[0], m.opts || {});
       report.fins = { ...r.report, designedFrom: r.designedFrom }; result = r.soup;
+    } else if (op === 'crossings' || op === 'extend') { // v98: kruisende flarden scan weg / rand aanvullen zonder kruisen (kruisingen.js)
+      const K = await import(`./kruisingen.js${v ? '?v=' + v : ''}`), r = op === 'extend' ? K.extendBorderSafe(m.soups[0], m.opts || {}) : K.cutCrossings(m.soups[0], m.opts || {});
+      report.crossings = { ...r.report, designedFrom: r.designedFrom ?? r.report.designedFrom ?? null }; result = r.soup;
     } else if (op === 'unionSubtractClip') result = await C.unionSubtractClip(m.soups, m.cutters, makers, report, { spacer });
     else if (op === 'unionSubtractClipHealed') result = await C.healedResult(await C.unionSubtractClip(m.soups, m.cutters, makers, report, { spacer }), report, m.healMax);
     else if (op === 'unionSubtract') result = await C.unionSubtract(m.soups, m.cutters, report);

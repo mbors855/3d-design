@@ -2117,6 +2117,18 @@ await test('v92 weefselstops: altijd op de lepel, ook als een referentiepunt ern
   assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...cav]), 1e-6)), 0, 'holte is geen los stuk'); assert.equal(looseParts(weld(Float32Array.from([...box([0, 0, 0], 10), ...box([20, 0, 0], 3), ...box([-20, 0, 0], 3)]), 1e-6)), 2);
 });
 
+await test('v100 geen wangbandje waar de scan ophoudt: een aangevuld stuk telt niet als bandje, een gescand bandje wel', async () => {
+  const { soup } = anatomicJaw({ jaw: 'lower' }), base = verticalCaster(soup), cast = (o, d) => base(o, d), lm = autoLandmarks(soup, { ...occlusalAxis(soup), axis: [0, 0, 1] }), frame = archFrame(lm, 'lower', [0, 0, 1]);
+  const side = an => an.frena.filter(f => f.side === 'buccal' && Math.abs(f.t) > 0.2).map(f => Math.sign(f.at[0])).sort();
+  const before = side(A.analyseJaw(cast, frame).an); assert.equal(before.length, 2, 'demokaak: links en rechts een wangbandje');
+  cast.made = p => p[0] > 8; const after = side(A.analyseJaw(cast, frame).an); assert.deepEqual(after, [-1], 'aan de aangevulde kant geen bandje, aan de gescande kant wel');
+});
+await test('v97 element buiten de rand: boven een bandje een ander advies dan bij een te krappe omtrek', async () => {
+  const { teethOverEdge } = await import(J + 'frena.js'), an = { frame: { N: [0, 0, 1] }, profiles: [{ crest: [20, 35, 0] }, { crest: [0, 45, 0] }, { crest: [-20, 35, 0] }], frena: [{ side: 'buccal', i: 0 }, { side: 'lingual', i: 1 }] };
+  const T = (fdi, over, neck, me) => ({ fdi, over, neck, me, w: 3 }), r = teethOverEdge([T(23, 1.9, [22, 37, 2], [-0.6, 0.8, 0]), T(13, 1.6, [-22, 37, 2], [0.6, 0.8, 0]), T(11, 2.4, [-4, 47, 2], [1, 0, 0]), T(24, 0.6, [22, 33, 2], [-0.4, 0.9, 0])], an);
+  assert.deepEqual([r.band.map(t => t.fdi), r.edge.map(t => t.fdi)], [[23], [11, 13]], 'alleen 23 staat boven een wangbandje; een tongriem telt niet mee; onder 1 mm geen melding');
+  assert.deepEqual(teethOverEdge(null, null), { band: [], edge: [] });
+});
 await test('v92 lip- en wangbandjes: smalle uitsparing precies om het bandje, ernaast blijft de rand in de plooi', async () => {
   const { carveFrena } = await import(J + 'frena.js'), { resampleLoop, axisBasis } = await import(J + 'trim.js'), { smoothOutline } = await import(J + 'scan-edit.js'), { roundTips } = await import(J + 'contour.js'), { TriBVH } = await import(J + 'bvh.js');
   for (const jaw of ['upper', 'lower']) {
@@ -2328,5 +2340,45 @@ await blok(async () => {
     const S = new FilmSim({ w: 540, h: 960, frames: 20, ss: 1 }), one = S.frame(3), F = new Film(); for (let i = 0; i < 20; i++) F.add(one, S.w, S.h, i / 10); assert.throws(() => F.solve({}), /^Error: Te weinig/);
     const G = new FilmSim({ w: 540, h: 960, frames: 30, ss: 1, surf: 'glad', bump: 0, sheet: false }); let msg = null, m = null; try { m = run(G).m; } catch (e) { msg = e.message; } assert.ok(msg ? /^(Te weinig|Er is te weinig)/.test(msg) : m.soup.length / 9 < 60000, msg ?? `${m.soup.length / 9} driehoeken op een glad model`);
   });
+});
+await test('v98 rafelige scan: een flard dwars door het oppervlak gaat eruit, het gat gaat dicht en de rand wordt aangevuld zonder kruisen', async () => {
+  const { cutCrossings, extendBorderSafe } = await import('../js/kruisingen.js'), { tidyBorder } = await import('../js/border.js'), { selfIntersections, repairSelfIntersections } = await import('../js/meshcheck.js'), { weld, boundaryLoops, quality } = await import('../js/mesh.js');
+  const pairs = s => selfIntersections(weld(s, 1e-6)).pairs, H = (x, y) => 2 * Math.cos(x / 12) + 0.6 * Math.sin(y / 5), strip = (nx, ny, f) => { const o = []; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = f(i, j), b = f(i + 1, j), c = f(i + 1, j + 1), d = f(i, j + 1); o.push(...a, ...b, ...c, ...a, ...c, ...d); } return o; };
+  // veld van 40 × 24 mm met aan de rand y = 0 een tong van 5 mm breed die omkrult en door het veld heen terugkomt
+  const field = strip(100, 60, (i, j) => { const x = -20 + 0.4 * i, y = 0.4 * j; return [x, y, H(x, y)]; });
+  const flap = strip(12, 40, (i, j) => { const x = -2.4 + 0.4 * i, a = j / 40 * Math.PI * 1.35, r = 2.2; return [x, j ? -r * Math.sin(a) * 1.0 : 0, H(x, 0) + (j ? r * (1 - Math.cos(a)) - 0.0 : 0)]; }).map((v, k) => v);
+  for (let k = 1; k < flap.length; k += 3) if (flap[k] > 0) flap[k + 1] -= 4.2 * Math.min(1, flap[k]); // het eind duikt door het veld
+  const down = []; for (let i = 0; i < flap.length; i += 9) down.push(...flap.slice(i, i + 3), ...flap.slice(i + 6, i + 9), ...flap.slice(i + 3, i + 6));
+  const raw = Float32Array.from([...field, ...down]), clean = Float32Array.from(field); assert.ok(pairs(raw) > 0, 'de flard kruist het veld');
+  const same = cutCrossings(clean); assert.equal(same.soup, clean, 'een gave scan blijft precies dezelfde'); assert.equal(same.report.pairs, 0);
+  const c = cutCrossings(raw); assert.equal(c.report.left, 0); assert.ok(c.report.spots.length > 0); assert.equal(pairs(c.soup), 0);
+  const t = tidyBorder(c.soup, { fringe: 1.5, notchWidth: 10, ragged: c.report.spots }), m = weld(t.soup, 1e-5); assert.equal(boundaryLoops(m).loops.length, 1, 'één rand, geen gaten'); assert.equal(pairs(t.soup), 0);
+  let area = 0; for (let i = 0; i < t.soup.length; i += 9) area += Math.abs((t.soup[i + 3] - t.soup[i]) * (t.soup[i + 7] - t.soup[i + 1]) - (t.soup[i + 6] - t.soup[i]) * (t.soup[i + 4] - t.soup[i + 1])) / 2; assert.ok(area > 0.94 * 960, `het gave veld blijft staan (${area.toFixed(0)} van 960 mm²)`);
+  const e = extendBorderSafe(t.soup, { length: 6, down: [0, 0, 1] }); assert.equal(e.report.crossing, 0); assert.ok(e.report.added > 500);
+  // plek voor plek herstellen: een doos met een deukje dat door de onderkant steekt
+  const N = 24, L = 12, g = (i, j, z) => [i * L / N, j * L / N, z], box = []; for (const [z, up] of [[0, false], [0.6, true]]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [g(i, j, z), g(i + 1, j, z), g(i + 1, j + 1, z), g(i, j + 1, z)]; if (up && i > 8 && i < 12 && j > 8 && j < 12) q.forEach(p => { const u = Math.round(p[0] * N / L), v = Math.round(p[1] * N / L); if (u === 10 && v === 10) { p[0] += 0.13; p[1] += 0.07; p[2] = -0.3; } }); up ? box.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]) : box.push(...q[0], ...q[2], ...q[1], ...q[0], ...q[3], ...q[2]); }
+  for (let i = 0; i < N; i++) for (const [a, b] of [[g(i, 0, 0), g(i + 1, 0, 0)], [g(N, i, 0), g(N, i + 1, 0)], [g(N - i, N, 0), g(N - i - 1, N, 0)], [g(0, N - i, 0), g(0, N - i - 1, 0)]]) { const A = [a[0], a[1], 0.6], B = [b[0], b[1], 0.6]; box.push(...a, ...b, ...B, ...a, ...B, ...A); }
+  const B = Float32Array.from(box); assert.ok(pairs(B) > 0); const r = repairSelfIntersections(B); assert.equal(pairs(r.soup), 0); const q = quality(weld(r.soup, 1e-6)); assert.ok(!q.open && !q.nonManifold && q.components === 1, 'gesloten en één deel');
+});
+await test('v101 één plat driehoekje laat geen heel onderdeel wegvallen, en een dubbelgeslagen vulling wordt herkend', async () => {
+  const { toManifold } = await import(J + 'csg.js'), { foldLength } = await import(J + 'border.js'), { extendBorder } = await import(J + 'prep.js');
+  // doos van 10 mm; op één ribbe een extra punt aan één kant, aan de andere kant gesloten met een plat driehoekje (oppervlak 0)
+  const v = (x, y, z) => [x * 10, y * 10, z * 10], quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], m = [5, 0, 10];
+  const box = Float32Array.from([...quad(v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)), ...quad(v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)), ...quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)), ...quad(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)),
+    ...quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)), ...v(0, 0, 1), ...m, ...v(0, 1, 1), ...m, ...v(1, 0, 1), ...v(0, 1, 1), ...v(1, 0, 1), ...v(1, 1, 1), ...v(0, 1, 1), ...v(0, 0, 1), ...v(1, 0, 1), ...m]);
+  const q = quality(weld(box, 1e-6)); assert.ok(!q.open && !q.nonManifold, 'de proefdoos is gesloten'); const man = await toManifold(box); assert.ok(Math.abs(man.volume() - 1000) < 0.01); man.delete();
+  // vlak van twee driehoeken + een lap die eraan vastzit: ernaast (goed) of teruggeslagen (fout)
+  const pos = [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0], idx = [0, 1, 2, 0, 2, 3]; assert.equal(foldLength([...pos, 4, 1, 0.3], [...idx, 1, 4, 2], 6), 0); assert.ok(Math.abs(foldLength([...pos, 0.5, 1, 0.3], [...idx, 1, 4, 2], 6) - 2) < 1e-6);
+  const flat = Float32Array.from([0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 20, 20, 0, 0, 20, 0]); assert.equal(extendBorder(flat, { scale: [0.05, 0.05, 0.05, 0.05] }).report.added, 0, 'bijna niets aanvullen: dan niets'); assert.ok(extendBorder(flat, {}).report.added > 0);
+});
+await test('v102 brede inham dicht als ontworpen stuk, ook met een rafelige wand; tongzijde en gewone rand blijven', async () => {
+  const { tidyBorder } = await import(J + 'border.js'), { boundaryLoops, edgeMap } = await import(J + 'mesh.js');
+  // golvend vlak van 60 × 40 mm (0,5 mm raster) met aan de voorkant een inham van 11 mm breed en 9 mm diep, wand in trapjes
+  const z = (x, y) => 0.6 * Math.sin(x / 9) + 0.02 * y * y / 10, sheet = hole => { const o = []; for (let x = -30; x < 30; x += 0.5) for (let y = 0; y < 40; y += 0.5) { if (hole(x + 0.25, y + 0.25)) continue; const p = (a, b) => [a, b, z(a, b)]; o.push(...p(x, y), ...p(x + 0.5, y), ...p(x + 0.5, y + 0.5), ...p(x, y), ...p(x + 0.5, y + 0.5), ...p(x, y + 0.5)); } return Float32Array.from(o); };
+  const soup = sheet((x, y) => y > 31 && Math.abs(x) < 5.5 - 0.7 * Math.sin(y * 3)), opt = { fringe: 0, notchWidth: 3, inletWidth: 14, axis: [0, 0, 1], holeSize: 0 };
+  const old = tidyBorder(soup, { ...opt, inletWidth: 0 }), r = tidyBorder(soup, opt); assert.equal(old.designedFrom, null); assert.ok(r.report.inlets.length >= 1); assert.ok(r.designedFrom < r.soup.length / 9, 'aangevuld = ontworpen');
+  let area = 0, off = 0; for (let t = r.designedFrom * 9; t < r.soup.length; t += 9) { const s = r.soup; area += Math.abs((s[t + 3] - s[t]) * (s[t + 7] - s[t + 1]) - (s[t + 4] - s[t + 1]) * (s[t + 6] - s[t])) / 2; for (let k = 0; k < 9; k += 3) off = Math.max(off, Math.abs(s[t + k + 2] - z(s[t + k], s[t + k + 1]))); }
+  assert.ok(area > 85 && area < 130, 'oppervlak ' + area); assert.ok(off < 0.4, 'volgt het vlak: ' + off); const m = weld(r.soup, 1e-5); assert.equal(boundaryLoops(m, edgeMap(m)).loops.length, 1); assert.equal(quality(m).nonManifold, 0);
+  assert.equal(tidyBorder(soup, { ...opt, inletSkip: () => true }).report.inlets.length, 0); assert.equal(tidyBorder(sheet(() => false), opt).report.inlets.length, 0);
 });
 await finish(); process.exit(0);

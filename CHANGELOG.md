@@ -2,6 +2,153 @@
 
 Nieuwste versie bovenaan, met wat er veranderde, waarom, en de meetresultaten. De [README](README.md) beschrijft hoe het programma nu werkt.
 
+## Nieuw in 102: brede inhammen in de scanrand
+
+### Voor de gebruiker
+
+- **Brede inhammen in de scanrand (tot 14 mm) worden netjes aangevuld**, in plaats van open te blijven of de rand te laten inspringen. Het aangevulde stuk is paars (niet gescand) en staat in het verslag van *Scan voorbereiden*.
+- **Geen vleugels meer aan de basis.** Waar de plooi niet gescand is, liep de rand soms 12 mm de wang in. Nu hooguit 1,5 mm verder van de kam dan op het gescande deel.
+- **Geen scherpe punt meer** tussen een uitgespaard bandje en de rand ernaast.
+
+### Hoe het werkt
+
+- `js/border.js`: `fillInlets` vult inhammen tot 2 × de ingestelde inhambreedte. Slaat de vulling dubbel, dan wordt hij in een andere richting geknipt; lukt dat niet, dan gaat er een smal randje van de rafelige scanwand af (hooguit vijf driehoeken breed) en wordt opnieuw gevuld. Lukt het nog niet, dan blijft de scan zoals hij was. Een opening aan de tongzijde binnen de driehoek van de referentiepunten telt niet als inham.
+- `js/anatomy.js`: `proposeOutline` begrenst de rand op aangevuld gebied (`limits`).
+- `js/main.js`: `roundTips` nog eens na `carveFrena`, met straal 1,5 mm.
+
+### Gemeten op nagemaakte onderkaken met steg en een grillige rand
+
+| Werkstuk | v101 fout | v102 fout |
+|---|---|---|
+| Lepel | 1 van 9 | 0 van 17 |
+| Prothese uit één stuk | 2 van 9 | 0 van 17 |
+| Prothese met losse tanden | 1 van 5 | 0 van 13 |
+
+- Acht van deze kaken zijn pas na het bouwen gemaakt en getest. In alle 47 werkstukken: 0 mm in de kaak, 0 snijdende driehoeken, hooguit 0,04 mm te krap.
+- De 37 vaste testgevallen: allemaal gesloten, zonder snijdende driehoeken, 0 mm in de kaak. 33 veranderden hooguit 0,2 % in volume. *B_lepel_scanrand* (+8,5 %) en *B_beet_wal_regels* (+12 %) werden groter: de plaat stond naast de steg open en is nu dicht. *G_grillig_lepel* −0,7 %, *G_grillig_prothese* +1,8 %.
+
+### Wat nog niet goed is
+
+- Bij 2 van de 17 lepels zit nog een hoek van ongeveer 80° in de rand naast een inham.
+- In *B_lepel_scanrand* zit een ondiep kuiltje aan de buitenkant naast de steg; de plaat is daar even dik.
+- **Niet getoetst op de echte onderkaak met steg.** Niet geprint en niet op een telefoon geprobeerd.
+
+## Nieuw in 101: grillige scanrand met diepe inhammen
+
+### Voor de gebruiker
+
+- **Een scan met een diepe, grillige inham in de rand** geeft veel minder vaak een werkstuk dat in de kaak steekt of te krap zit.
+- **De basis kan niet meer stil wegvallen.** Ligt een werkstuk niet op de kaak omdat er een stuk ontbreekt, dan zegt het programma nu: niet gebruiken, en wat je kunt doen.
+
+### Hoe het werkt
+
+- `js/border.js`: een vulling van een inham die dubbelslaat over de scan wordt geweigerd (`foldLength`); daarna wordt alleen het binnenste, kleinere deel van de inham geprobeerd.
+- `js/kruisingen.js`: groeien twee stukken aanvulling in een inham over elkaar heen, dan worden ze daar korter (`layeredColumns`). Ze kruisten niet, dus dat bleef onopgemerkt.
+- `js/csg.js`: een onderdeel met één vrijwel plat driehoekje werd als 'niet gesloten' afgekeurd. Die fout zat er al langer in en kwam bij het bouwen van deze versie aan het licht: de hele basis viel weg terwijl er 'gesloten ✓' stond.
+
+### Gemeten op 9 nagemaakte onderkaken met steg en een grillige rand
+
+| Werkstuk | v100 fout | v101 fout | Diepste punt in de kaak v100 → v101 |
+|---|---|---|---|
+| Lepel (9) | 3 | 1 | 5,01 → 0,33 mm |
+| Prothese uit één stuk (9) | 3 | 2 | 5,97 → 0,66 mm |
+| Prothese met losse tanden (5) | 3 | 1 | 2,31 → 0 mm |
+
+- Fout = meer dan 0,2 mm in de kaak, meer dan 0,2 mm te krap, of meer dan 50 snijdende paren. Eén lepel zat in v100 1,7 mm te krap; nu hooguit 0,07 mm.
+- De 35 bestaande testgevallen: 22 gelijk, 13 anders, allemaal hooguit 0,07 % in volume, gesloten en zonder snijdende driehoeken.
+
+### Wat nog niet goed is
+
+- Twee van de negen prothesen die in v100 goed waren, zijn het nu niet: één steekt 0,66 mm in de kaak onder een steil aangevuld stuk, één heeft 66 snijdende paren bij een open gebleven inham (dat laatste meldt het programma). Eén lepel steekt 0,33 mm in de kaak, één andere heeft één snijdend paar.
+- Scherpe hoeken in de rand van de lepel naast een inham zijn er nog.
+- **Niet getoetst op de echte onderkaak met steg.** Niet geprint en niet op een telefoon geprobeerd.
+
+## Nieuw in 100: tanden zonder basis eronder
+
+### Voor de gebruiker
+
+- **Een 7 waar geen basis onder zit, wordt weggelaten** (hals meer dan 2 mm buiten de rand). Hij is de laatste van de rij, dus er ontstaat geen gat. *Controle* meldt het. Niet bij handmatig opstellen, zelf gekozen elementen of een oude prothese als voorbeeld.
+- **Geen wangbandje meer waar de scan ophoudt.** Het programma zag het einde van een scan soms aan voor een wangbandje en maakte daar een extra inkeping in de rand, juist onder de kiezen.
+- **Een tand die buiten de rand staat, steekt daar niet meer in de kaak.**
+
+### Hoe het werkt
+
+- `js/anatomy.js`: een bandje telt alleen als de helling ernaartoe echt gescand is (hooguit 35 % aangevuld).
+- `js/main.js`: het blok waarmee tanden op het tandvlees worden afgesneden hield 1,5 mm voorbij de rand op; het reikt nu tot 1,5 mm voorbij de verst uitstekende tand (`overReach`). Losse tanden in sockets worden daar ook ingekort. `dropUnsupportedSevens` haalt een 7 zonder basis weg.
+
+### Gemeten op nagemaakte onderkaken met steg
+
+| Proef | v99 | v100 |
+|---|---|---|
+| Rand 4 mm naar binnen bij de 37, prothese uit één stuk: diepste punt in de kaak | 0,07 mm | 0 |
+| Zelfde proef, losse tanden (sockets) | 0,41 mm | 0 |
+| Scan houdt linksachter op: verkeerde wangbandjes | 1 of 2 | 0 |
+
+### Wat nog niet bewezen is
+
+- **Niet getoetst op de echte onderkaak met steg** (prothese met sockets: 5,3 mm in de kaak bij element 37 in v98). De proef hierboven lijkt erop, maar gaf een veel kleinere fout. Tot het op dat model gemeten is: sockets daar niet gebruiken.
+- Houdt de scan ook onder een 6 op, dan blijft de 6 staan en steekt hij nog tot 2 mm voorbij de scan naar beneden. Het programma meldt dat hij buiten de rand staat.
+
+## Nieuw in 99: v97 en v98 samengevoegd
+
+- v97 (het juiste advies bij een element boven een lip- of wangbandje) en v98 (rafelige scans) zijn in twee losse werksessies gemaakt. Dit is de samenvoeging; er zit verder niets nieuws in.
+- v98 is teruggezet uit die andere sessie; de programmabestanden waren gelijk aan de voorbeeldpagina van v98.
+- **Niet opnieuw gemeten op de echte onderkaak met steg:** dat bestand was er bij het samenvoegen niet. De getallen onder v98 zijn van v98 zelf. v97 veranderde alleen een melding, geen vormen.
+
+## Nieuw in 98: rafelige scans, zoals ze echt van de scanner komen
+
+### Voor de gebruiker
+
+- **Een echte scan met losse flarden** (tong, wang, mondbodem) geeft nu een werkstuk zonder flarden. Vroeger bouwde het programma de plaat ook op stukken scan die over elkaar heen lagen: de plaat sneed zichzelf en stak in de kaak.
+- *Scan voorbereiden* meldt hoeveel facetten zijn weggehaald waar de scan door zichzelf heen liep.
+- Het aanvullen van de rand wordt vanzelf korter waar het anders zou omklappen. Loopt de rand recht naar beneden, dan komt er hooguit 3 mm bij (de prothese kreeg een flap van 12 mm aan de tongzijde).
+
+### Hoe het werkt
+
+- `js/kruisingen.js`: `cutCrossings` haalt snijdende facetten met één ring buren weg; `extendBorderSafe` maakt de aanvulling plaatselijk korter. Scanpunten worden niet verschoven.
+- `js/border.js`: een vulling die iets kruist wordt niet gemaakt; het gat wordt dan ruimer geopend. Rond kruisende plekken gaan rafels tot 6 mm breed weg, en flapjes die binnen 1 mm over het oppervlak liggen. Een gaaf stuk achter een smalle hals (het trigonum) blijft staan.
+- `js/meshcheck.js`: snijdende plekken in een werkstuk worden één voor één hersteld; een laatste spikkel wordt gladgestreken (hooguit 0,15 mm per punt).
+
+### Gemeten op één echte onderkaak met steg (286.000 facetten, in Chrome)
+
+| Werkstuk | Snijdende paren v96 → v98 | Diepste punt in de kaak v96 → v98 |
+|---|---|---|
+| Beetplaat over de steg | 16.117 → 0 | 2,11 → 0 mm |
+| Beetplaat zonder steg | 4.511 → 0 | 2,11 → 0 mm |
+| Lepel over de steg | 13.157 → 0 | 3,76 → 0,03 mm |
+| Lepel zonder steg | 1.653 → 0 | 2,69 → 0,03 mm |
+| Prothese uit één stuk, over de steg | 5.214 → 0 | 2,28 → 0 mm |
+| Prothese uit één stuk, zonder steg | 7.089 → 0 | 2,28 → 0 mm |
+| Prothese met sockets, over de steg | 7.913 → 803 | 2,28 → 5,3 mm (één punt) |
+
+- De zes goede werkstukken zijn gesloten en uit één deel. Pasvlak van beetplaat en prothese uit één stuk: 99 % binnen 0,002 mm van de scan.
+
+- De 33 vaste testgevallen: 31 precies gelijk, 2 (oude beetplaat met vinnen) minder dan 0,6 % anders, geen fouten.
+
+### Wat nog niet goed is
+
+- Prothese met losse tanden (sockets) op dit model: nog snijdende plekken achter links, waar element 37 3 mm buiten de basis staat.
+- De prothese heeft op dit model een puntige uitloper in de wangrand rechts achter: de aanvulling is daar grillig. Nakijken en de lijn verslepen.
+- Voorbereiden duurt op deze scan ruim 20 seconden langer. Niet getest op een telefoon en niet geprint.
+
+## Nieuw in 97: het juiste advies bij een hoektand boven het wangbandje
+
+### Voor de gebruiker
+
+- **Verkeerd advies weg.** Stond een element buiten de basisrand, dan zei het programma altijd *teken de omtrek ruimer*. Staat het element boven een lip- of wangbandje, dan is dat fout: de prothese zou op het bandje drukken. Nu zegt het programma dat de rand daar met opzet is uitgespaard en zo moet blijven.
+- **Alle elementen worden genoemd**, niet alleen het ergste (dus 13 én 23).
+- Is de rand echt te krap, dan blijft het oude advies staan.
+
+### Gemeten
+
+- In v94 tot en met v96 stond dit als open punt: *element 23 staat 1,1 of 1,9 mm buiten de rand* (*T_bk_lang* en *T_bk_regel_tuber*). Oorzaak: op deze nagemaakte kaken ligt het wangbandje precies bij de hoektand. Zonder uitsparing loopt de rand daar 6 à 7 mm verder naar buiten. De 13 staat er net zo goed buiten (1,0 en 1,6 mm).
+- De vorm van de werkstukken is niet veranderd.
+
+### Wat nog niet bewezen is
+
+- Of de uitsparing (7 mm breed, 4 mm diep) goed is op een echte kaak, moet een echte scan laten zien.
+
+
 ## Nieuw in 96: de film wordt gekeurd voordat het rekenen begint
 
 ### Voor de gebruiker

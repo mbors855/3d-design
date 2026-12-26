@@ -84,7 +84,8 @@ export function repairSelfIntersections(soup, { maxPairs = 1500, rounds = 4, max
   let m = M.weld(soup, 1e-6); const q0 = M.quality(m);
   let r = selfIntersections(m);
   const out = { before: r.pairs, after: r.pairs, removed: 0, changed: false, nmBefore: q0.nonManifold };
-  if ((!r.pairs && !q0.nonManifold) || r.pairs > maxPairs || q0.open || q0.nonManifold > maxNonManifold) return { soup, ...out };
+  if ((!r.pairs && !q0.nonManifold) || q0.open) return { soup, ...out };
+  if (r.pairs > maxPairs || q0.nonManifold > maxNonManifold) return repairSpots(soup, m, r, q0, out);
   const flagsOf = (mesh, rr) => { const fl = rr.faces.slice(); for (const t of nonManifoldFaces(mesh)) fl[t] = 1; return fl; };
   // score: een niet-manifold rib weegt zwaarder dan een snijdend paar
   const score = (pairs, nm) => pairs + 50 * nm;
@@ -97,9 +98,85 @@ export function repairSelfIntersections(soup, { maxPairs = 1500, rounds = 4, max
     if (!r2.pairs && !q.nonManifold) break;
     if (score(r2.pairs, q.nonManifold) <= score(cur.r.pairs, cur.nm)) cur = { mesh: res.mesh, r: r2, nm: q.nonManifold };
   }
-  if (!best) return { soup, ...out };
+  if (!best || best.pairs) { // v98: alles tegelijk lukt niet: plek voor plek
+    const base = best ? best.mesh : m, spots = repairSpots(soup, base, best ? selfIntersections(base) : r, M.quality(base), out);
+    if (spots.changed || !best) return spots;
+  }
   const fixed = M.toSoup(best.mesh);
   return { soup: fixed, before: out.before, after: best.pairs, removed: best.removed, changed: true, nmBefore: q0.nonManifold, maxDev: patchDeviation(soup, fixed) };
+}
+/**
+ * v98: snijdende plekken één voor één herstellen. Op een echte scan met een rafelige tongrand zitten er tien plekken in een
+ * plaat; één lastige plek hield dan het herstel van alle andere tegen. Per plek: de snijdende vlakken met 1–8 ringen buren
+ * eruit, het gat dicht met het kleinste oppervlak, en alleen houden als het daar gesloten is en niets meer snijdt.
+ */
+function repairSpots(soup, mesh, r, q0, out, { passes = 4, maxFaces = 40000 } = {}) {
+  let P = mesh.positions, I = mesh.indices, removed = 0, pairs = r.pairs, best = { I, pairs, nm: q0.nonManifold }, faces = r.faces;
+  for (let pass = 0; pass < passes && (pairs || best.nm); pass++) {
+    const nf = I.length / 3, nv = P.length / 3, flag = faces.slice(); for (const t of nonManifoldFaces({ positions: P, indices: I })) flag[t] = 1;
+    const start = new Int32Array(nv + 1); for (const v of I) start[v + 1]++; for (let v = 0; v < nv; v++) start[v + 1] += start[v];
+    const vf = new Int32Array(I.length), fill = start.slice(0, nv); for (let i = 0; i < I.length; i++) vf[fill[I[i]]++] = (i / 3) | 0;
+    const ring = set => { const next = new Set(set); for (const t of set) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]; for (let j = start[v]; j < start[v + 1]; j++) next.add(vf[j]); } return next; };
+    // plekken: gemarkeerde vlakken die binnen 0,6 mm bij elkaar liggen
+    const list = []; for (let t = 0; t < nf; t++) if (flag[t]) list.push(t); if (list.length > maxFaces) break;
+    const cen = t => [0, 1, 2].map(k => (P[I[t * 3] * 3 + k] + P[I[t * 3 + 1] * 3 + k] + P[I[t * 3 + 2] * 3 + k]) / 3), cells = new Map(), par = list.map((_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    list.forEach((t, i) => { const c = cen(t).map(x => Math.floor(x / 0.6)); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) { const o = cells.get(`${c[0] + a},${c[1] + b},${c[2] + d}`); if (o !== undefined) par[find(i)] = find(o); } cells.set(c.join(), i); });
+    const spots = new Map(); list.forEach((t, i) => { const k = find(i); (spots.get(k) ?? spots.set(k, new Set()).get(k)).add(t); });
+    const dead = new Uint8Array(nf), added = [], busy = new Uint8Array(nf);
+    for (const spot of spots.values()) {
+      let reg = spot;
+      for (let k = 1; k <= 8 + pass * 3; k++) {
+        reg = ring(reg);
+        // een lap mag geen stuk van het werkstuk afhappen: het gebied blijft klein (hoogstens 3 mm in elke richting groter dan de plek zelf)
+        { const ext = set => { let d = 0; for (let q = 0; q < 3; q++) { let a = Infinity, b = -Infinity; for (const t of set) for (let e = 0; e < 3; e++) { const x = P[I[t * 3 + e] * 3 + q]; if (x < a) a = x; if (x > b) b = x; } d = Math.max(d, b - a); } return d; }; if (ext(reg) > Math.min(6, ext(spot) + 3)) break; }
+        let clash = false; for (const t of reg) if (busy[t]) { clash = true; break; } if (clash) break;
+        // losse eilandjes binnen het gat horen er ook bij: rand van het gebied volgen
+        const next = new Map(); let bow = false;
+        for (const t of reg) for (let e = 0; e < 3; e++) { const a = I[t * 3 + e], b = I[t * 3 + (e + 1) % 3]; let twin = false; for (let j = start[a]; j < start[a + 1] && !twin; j++) { const u = vf[j]; if (u !== t && reg.has(u)) for (let q = 0; q < 3; q++) if (I[u * 3 + q] === b && I[u * 3 + (q + 1) % 3] === a) twin = true; } if (!twin) { if (next.has(a)) bow = true; next.set(a, b); } }
+        if (bow || !next.size) continue;
+        const loops = [], seen = new Set(); let ok = true;
+        for (const s of next.keys()) { if (seen.has(s)) continue; const l = []; let v = s; while (!seen.has(v)) { seen.add(v); l.push(v); v = next.get(v); if (v === undefined) { ok = false; break; } } if (!ok || v !== s) { ok = false; break; } loops.push(l); }
+        if (!ok || loops.some(l => l.length > 500)) continue;
+        // ribben die buiten het gebied al bestaan mogen niet nog eens gebruikt worden
+        const key = (a, b) => a < b ? a * nv + b : b * nv + a, has = new Set();
+        for (const l of loops) for (const v of l) for (let j = start[v]; j < start[v + 1]; j++) { const u = vf[j]; if (!reg.has(u)) for (let q = 0; q < 3; q++) has.add(key(I[u * 3 + q], I[u * 3 + (q + 1) % 3])); }
+        const tris = []; for (const l of loops) { const tr = minAreaTriangulation(P, l, (a, b) => has.has(key(a, b))); if (!tr) { ok = false; break; } for (const t of tr) { tris.push(t); for (let q = 0; q < 3; q++) has.add(key(t[q], t[(q + 1) % 3])); } }
+        if (!ok) continue;
+        // snijdt de lap iets in de buurt?
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const t of tris) for (const v of t) for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], P[v * 3 + q]); hi[q] = Math.max(hi[q], P[v * 3 + q]); }
+        const sub = tris.flat(), n1 = tris.length, inBox = (a, b, c) => { for (let q = 0; q < 3; q++) if (Math.min(P[a * 3 + q], P[b * 3 + q], P[c * 3 + q]) > hi[q] || Math.max(P[a * 3 + q], P[b * 3 + q], P[c * 3 + q]) < lo[q]) return false; return true; };
+        for (let t = 0; t < nf; t++) if (!dead[t] && !reg.has(t) && inBox(I[t * 3], I[t * 3 + 1], I[t * 3 + 2])) sub.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]);
+        for (const t of added) if (inBox(...t)) sub.push(...t);
+        const c = selfIntersections({ positions: P, indices: Uint32Array.from(sub) }); let bad = false; for (let t = 0; t < n1; t++) if (c.faces[t]) { bad = true; break; } if (bad) continue;
+        { const lap = new Float32Array(n1 * 9); tris.forEach((t, i) => t.forEach((v, j) => { for (let q = 0; q < 3; q++) lap[i * 9 + j * 3 + q] = P[v * 3 + q]; })); const B = new TriBVH(lap); let far = false; for (const t of reg) if (!spot.has(t)) { const c = cen(t); if (B.closest(c[0], c[1], c[2], 1) > 0.8) { far = true; break; } } if (far) continue; } // weggehaald oppervlak hooguit 0,8 mm van de lap
+        for (const t of reg) dead[t] = 1; for (const t of ring(reg)) busy[t] = 1; removed += reg.size; added.push(...tris); break;
+      }
+    }
+    if (!added.length) break;
+    const keep = []; for (let t = 0; t < nf; t++) if (!dead[t]) keep.push(I[t * 3], I[t * 3 + 1], I[t * 3 + 2]); for (const t of added) keep.push(...t);
+    const clean = compact({ positions: P, indices: Uint32Array.from(keep) }), q = quality(clean), s = selfIntersections(clean);
+    if (q.open || q.components !== q0.components || q.nonManifold > best.nm || s.pairs + 50 * q.nonManifold >= best.pairs + 50 * best.nm) break;
+    P = clean.positions; I = clean.indices; pairs = s.pairs; faces = s.faces; best = { P, I, pairs, nm: q.nonManifold };
+  }
+  if (pairs && pairs <= 200) { const r = relaxSpots({ positions: P, indices: I }, faces, pairs); if (r) { P = r.positions; best = { P, I, pairs: r.pairs, nm: best.nm }; } }
+  if (!best.P) return { soup, ...out };
+  const fixed = toSoup({ positions: best.P, indices: best.I });
+  return { soup: fixed, before: out.before, after: best.pairs, removed, changed: true, nmBefore: out.nmBefore, maxDev: patchDeviation(soup, fixed) };
+}
+// v98: een laatste spikkel: de punten van de snijdende vlakken en twee ringen eromheen gladstrijken, hooguit 0,15 mm per punt
+function relaxSpots(mesh, faces, pairs, { limit = 0.15 } = {}) {
+  const I = mesh.indices, P0 = mesh.positions, P = P0.slice(), nv = P.length / 3, nf = I.length / 3; let best = null, fl = faces;
+  for (let round = 0; round < 6; round++) {
+    let on = new Uint8Array(nv); for (let t = 0; t < nf; t++) if (fl[t]) for (let k = 0; k < 3; k++) on[I[t * 3 + k]] = 1;
+    for (let r = 0; r < 2; r++) { const nx = on.slice(); for (let t = 0; t < nf; t++) if (on[I[t * 3]] || on[I[t * 3 + 1]] || on[I[t * 3 + 2]]) nx[I[t * 3]] = nx[I[t * 3 + 1]] = nx[I[t * 3 + 2]] = 1; on = nx; }
+    const near = []; for (let t = 0; t < nf; t++) if (on[I[t * 3]] || on[I[t * 3 + 1]] || on[I[t * 3 + 2]]) near.push(t);
+    for (let it = 0; it < 5; it++) {
+      const S = new Map(); for (const t of near) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]; if (!on[v]) continue; const s = S.get(v) ?? S.set(v, [0, 0, 0, 0]).get(v); for (const w of [I[t * 3 + (k + 1) % 3], I[t * 3 + (k + 2) % 3]]) { for (let q = 0; q < 3; q++) s[q] += P[w * 3 + q]; s[3]++; } }
+      for (const [v, s] of S) { const d = [0, 1, 2].map(q => 0.5 * P[v * 3 + q] + 0.5 * s[q] / s[3] - P0[v * 3 + q]), l = Math.hypot(...d), c = l > limit ? limit / l : 1; for (let q = 0; q < 3; q++) P[v * 3 + q] = P0[v * 3 + q] + d[q] * c; }
+    }
+    const r = selfIntersections({ positions: P, indices: I }); if (r.pairs < (best?.pairs ?? pairs)) best = { positions: P.slice(), pairs: r.pairs }; if (!r.pairs) break; fl = r.faces;
+  }
+  return best;
 }
 // vlakken aan een rib met meer dan twee vlakken
 function nonManifoldFaces(mesh) {

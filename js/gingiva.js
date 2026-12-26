@@ -252,7 +252,7 @@ export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, o
     t.nNeck = dot(sub(t.o, O), N);
     if (footprint) { // labiaalste halspunt: hoe ver staat het buiten de basisrand (mm)?
       const q = [0, 1, 2].map(k => t.o[k] + t.bu[k] * t.vmax + t.me[k] * t.uc), d = sub(q, O);
-      t.over = Math.max(0, -footprint.fp(dot(d, X), dot(d, Y)));
+      t.over = Math.max(0, -footprint.fp(dot(d, X), dot(d, Y))); t.neck = q;
     } else t.over = 0;
   }
   report.sections = performance.now() - t0;
@@ -350,6 +350,6 @@ export function* gingivaSteps({ frame, teeth, baseSd, level, footprint = null, o
   let m = orient(lc.mesh).mesh;
   { const P = m.positions, F = m.indices; let v = 0; for (let i = 0; i < F.length; i += 3) { const a = F[i] * 3, b = F[i + 1] * 3, c = F[i + 2] * 3; v += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]); } if (v < 0) m = flipAll(m); }
   report.dropped = lc.dropped;
-  report.stats = r.stats; report.ms = performance.now() - t0; report.teeth = T.map(t => ({ fdi: t.fdi, over: t.over }));
+  report.stats = r.stats; report.ms = performance.now() - t0; report.teeth = T.map(t => ({ fdi: t.fdi, over: t.over, neck: t.neck, me: t.me, w: t.w }));
   return { positions: m.positions, indices: m.indices, stats: r.stats };
 }

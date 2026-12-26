@@ -93,7 +93,11 @@ function summarizeArch(cast, frame, profiles, form) {
       if (nb.length < 4) continue;
       nb.sort((a, b) => a - b); const ref = nb[Math.floor(nb.length / 2)];
       const isMin = depth[i] <= (depth[i - 1] ?? Infinity) && depth[i] <= (depth[i + 1] ?? Infinity);
-      if (isMin && ref - depth[i] > 2) frena.push({ side, i, t: profiles[i].t, deficit: ref - depth[i], at: profiles[i][side].sulcus.p });
+      if (!isMin || !(ref - depth[i] > 2)) continue;
+      // v100: ligt de helling tussen de kam en deze plek grotendeels op een aangevuld (niet gescand) stuk, dan is het geen bandje maar het
+      // einde van de scan. Dat gaf een inkeping in de rand waar juist basis onder de kiezen hoort (cast.made: ligt dit punt op aanvulling?)
+      if (cast?.made) { const way = profiles[i][side].pts.filter(q => q.d <= profiles[i][side].sulcus.d); if (way.length && way.filter(q => cast.made(q.p)).length > 0.35 * way.length) continue; }
+      frena.push({ side, i, t: profiles[i].t, deficit: ref - depth[i], at: profiles[i][side].sulcus.p });
     }
   }
   // uiteinden: BK tuber/hamulus, OK retromolaire pad — het verlengde van de kam naar achteren volgen
@@ -331,17 +335,17 @@ const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) =
 /** Punt op het profiel waar de hoogte de plooidiepte + 'short' bereikt (vanaf de plooi terug naar de kam).
  * Is de plooi niet gescand (profiel loopt door tot de scanrand of het aangevulde deel), dan geldt de verwachte
  * plooidiepte 'expected' (mm onder de kam, uit de rest van de kaak of uit de literatuur). */
-function borderPoint(side, short, crestH = null, expected = null) {
+function borderPoint(side, short, crestH = null, expected = null, limit = null) {
   if (!side?.pts?.length) return null;
   let s = side.sulcus ?? side.pts.at(-1);
   if (side.edge && expected != null && crestH != null) {
     const target = crestH - expected, hit = side.pts.find(q => q.h <= target);
     s = hit ?? side.pts.at(-1);
   }
-  const iS = side.pts.indexOf(s);
-  if (short <= 0) return s.p;
-  for (let k = iS; k >= 0; k--) if (side.pts[k].h >= s.h + short) return side.pts[k].p;
-  return side.pts[0].p;
+  const iS = side.pts.indexOf(s); let q = s;
+  if (short > 0) { q = side.pts[0]; for (let k = iS; k >= 0; k--) if (side.pts[k].h >= s.h + short) { q = side.pts[k]; break; } }
+  if (limit && q.d > limit.reach && limit.made(q.p)) { for (const w of side.pts) { if (w.d > limit.reach) break; q = w; } } // v102
+  return q.p;
 }
 
 /** Verwachte plooidiepte (mm onder de kam): mediaan van de profielen waar de plooi wél gescand is, anders literatuur/labwaarde. */
@@ -366,7 +370,15 @@ export function proposeOutline(cast, analysis, kind = 'beetplaat', { frenumRelie
     const k = Math.abs(f.i - i); return f.deficit * (k === 0 ? 1 : k === 1 ? 0.6 : 0.3) + frenumRelief;
   };
   const exp = { buccal: expectedSulcus(analysis, 'buccal'), lingual: upper ? null : expectedSulcus(analysis, 'lingual') };
-  const sideLine = side => profiles.map((p, i) => p.missing ? null : borderPoint(p[side], rule.short + extra(side, i), p.h, exp[side]?.depth)).filter(Boolean);
+  // v102: op een aangevuld stuk is niet te zien waar de plooi ligt. Loopt de aanvulling vlak door, dan zocht de regel de plooidiepte steeds
+  // verder naar buiten en kreeg de basis een vleugel van 12 mm in de wang. Daar daarom hooguit 1,5 mm verder van de kam dan op het gescande deel
+  const limits = side => {
+    if (!cast.made) return null;
+    const d = profiles.filter(p => !p.missing && p[side]?.sulcus && !p[side].edge && !cast.made(p[side].sulcus.p)).map(p => p[side].sulcus.d);
+    return { made: cast.made, reach: (d.length >= 5 ? Math.max(5, Math.min(10, median(d))) : 7) + 1.5 };
+  };
+  const lim = { buccal: limits('buccal'), lingual: upper ? null : limits('lingual') };
+  const sideLine = side => profiles.map((p, i) => p.missing ? null : borderPoint(p[side], rule.short + extra(side, i), p.h, exp[side]?.depth, lim[side])).filter(Boolean);
   let buccal = sideLine('buccal');
   if (buccal.length < 5) throw Error('Te weinig vestibulum gevonden. Controleer de referentiepunten (stap Analyse) of teken de omtrek met de hand.');
   buccal = smoothLine(buccal, smooth);

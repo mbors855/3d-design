@@ -1,0 +1,2 @@
+{0} brede inham aangevuld ({1} mm, paars = niet gescand) ⟫ {0} wide notch filled in ({1} mm, purple = not scanned) ⟫ {0} breite Einbuchtung aufgefüllt ({1} mm, violett = nicht gescannt)
+{0} brede inhammen aangevuld ({1} mm, paars = niet gescand) ⟫ {0} wide notches filled in ({1} mm, purple = not scanned) ⟫ {0} breite Einbuchtungen aufgefüllt ({1} mm, violett = nicht gescannt)

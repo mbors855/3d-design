@@ -244,5 +244,30 @@
   "jaw": "boven",
   "work": "prothese",
   "snel": true
+ },
+ {
+  "name": "K_zeven_zonder_basis",
+  "file": "out/cases/ok_lang_steg.stl",
+  "jaw": "onder",
+  "work": "prothese",
+  "evalAfter": "const S=window.ddcad.S;const s=S.contours.get('basis');const F=S.frame,dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];\nconst ss=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};\nconst pts=s.points.map(p=>{const w=p[0]<-29?ss(13,8,p[1])*ss(-6.5,-3,p[1]):0;return [p[0]+(-29.5-p[0])*0.92*w*(p[0]<-29.5?1:0),p[1],p[2]];});\nconst c=S.anatomy.cast,N=F.N;for(const p of pts){const h=c([0,1,2].map(k=>p[k]+N[k]*40),N.map(v=>-v));if(h){const q=h.point;for(let k=0;k<3;k++)p[k]=q[k];}}\nS.contours.setPoints('basis',pts,N);const voor=S.teeth.length;window.ddcad.dropSevens();const zonder=S.noBase.slice();await window.ddcad.buildBasis();if(voor!==14||zonder.join()!=='37'||S.teeth.length!==13)throw Error('element 37 had weg moeten vallen: '+voor+' → '+S.teeth.length+' ('+zonder+')');return {voor,zonder,na:S.teeth.length}"
+ },
+ {
+  "name": "K_scan_houdt_op",
+  "file": "out/cases/ok_kort_zeven.stl",
+  "jaw": "onder",
+  "work": "prothese"
+ },
+ {
+  "name": "G_grillig_lepel",
+  "file": "out/cases/ok_grillig.stl",
+  "jaw": "onder",
+  "work": "lepel"
+ },
+ {
+  "name": "G_grillig_prothese",
+  "file": "out/cases/ok_grillig.stl",
+  "jaw": "onder",
+  "work": "prothese"
  }
 ]
